@@ -74,7 +74,7 @@ VoiceInputController chatVoiceInput(WidgetRef ref, TextEditingController input, 
   });
   // Opting into a Remote recognizer can make the microphone available.
   ref.listenManual(voiceSettingsProvider, (_, _) {
-    if (mounted() && ref.read(passiveActiveConnectionProvider)?.kind == HostKind.relay) {
+    if (mounted() && isRemoteVoiceHostKind(ref.read(passiveActiveConnectionProvider)?.kind ?? HostKind.local)) {
       unawaited(voice.refreshAfterModelChange());
     }
   });

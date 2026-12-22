@@ -10,6 +10,7 @@ import 'package:dsh_app/state/voice_settings.dart';
 import 'package:dsh_app/ui/chat/voice/voice_controller.dart';
 import 'package:dsh_app/ui/settings/voice_settings_page.dart';
 import 'package:dsh_remote/dsh_remote.dart' as remote;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,16 +88,23 @@ class _Host implements remote.RemoteRpcClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<ProviderContainer> _page(WidgetTester tester, _Host host, {VoiceCloud? fallback}) async {
+HostRef _hostRef(HostKind kind, [String id = 'pc']) => kind == HostKind.ssh ? HostRef.ssh(id) : HostRef.relay(id);
+
+Future<ProviderContainer> _page(
+  WidgetTester tester,
+  _Host host, {
+  VoiceCloud? fallback,
+  HostKind kind = HostKind.relay,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(360, 1800);
   addTearDown(tester.view.reset);
-  final link = HostConnection(client: host.client, isLocal: false, kind: HostKind.relay, hostId: 'pc');
+  final link = HostConnection(client: host.client, isLocal: false, kind: kind, hostId: 'pc');
   await tester.pumpWidget(
     testApp(
       const VoiceSettingsPage(),
       overrides: [
-        activeHostProvider.overrideWith(() => FixedActiveHost(const HostRef.relay('pc'))),
+        activeHostProvider.overrideWith(() => FixedActiveHost(_hostRef(kind))),
         activeConnectionProvider.overrideWithValue(AsyncData(link)),
         voiceCloudProvider.overrideWithValue((_) async => fallback),
       ],
@@ -141,17 +149,32 @@ void main() {
     await action();
     expect(host.selected, _model);
     expect(scope.read(voiceSettingsProvider), VoiceMode.system);
-    expect([for (final (e, a) in host.calls) if (e != 'speech/catalog') [e, a]], [
-      ['speech/prepare', {'providerId': _model}],
-      ['speech/cancelPreparation', {'providerId': _model}],
-      ['speech/prepare', {'providerId': _model}],
+    expect(
       [
-        'speech/configure',
-        {
-          'patch': {'providerId': _model},
-        },
+        for (final (e, a) in host.calls)
+          if (e != 'speech/catalog') [e, a],
       ],
-    ]);
+      [
+        [
+          'speech/prepare',
+          {'providerId': _model},
+        ],
+        [
+          'speech/cancelPreparation',
+          {'providerId': _model},
+        ],
+        [
+          'speech/prepare',
+          {'providerId': _model},
+        ],
+        [
+          'speech/configure',
+          {
+            'patch': {'providerId': _model},
+          },
+        ],
+      ],
+    );
 
     // Changing the Host default is not consent to send a recording there.
     expect(await scope.read(callRecognizerProvider)(), isNull);
@@ -185,6 +208,110 @@ void main() {
     expect(host.calls.where((c) => c.$1 == 'speech/transcribe'), hasLength(1));
     voice.dispose();
     input.dispose();
+    await _close(tester, host);
+  });
+
+  testWidgets('iOS exposes the SSH host recognizer and stores explicit opt-in', (tester) async {
+    final platform = debugDefaultTargetPlatformOverride;
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final host = _Host()
+        ..phase = 'standby'
+        ..selected = _model;
+      final scope = await _page(tester, host, kind: HostKind.ssh);
+
+      expect(find.byKey(const ValueKey('voice-mode-system')), findsOneWidget);
+      expect(find.byKey(ValueKey('voice-mode-engine')), findsOneWidget);
+      expect(find.byKey(const ValueKey('voice-mode-cloud')), findsNothing);
+      expect(find.byKey(const ValueKey('voice-mode-deepseek')), findsNothing);
+      expect(find.byType(VoiceModelCard), findsNothing);
+      expect(find.byKey(const ValueKey('remote-speech-$_model')), findsOneWidget);
+
+      await tester.tap(find.byKey(ValueKey('voice-mode-engine')));
+      await tester.pumpAndSettle();
+      final settings = scope.read(voiceSettingsProvider.notifier);
+      expect(scope.read(voiceSettingsProvider), VoiceMode.engine);
+      expect(settings.allowsRemote(host.client), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(VoiceSettingsController.preferenceKey), 'system');
+      expect(prefs.getString(VoiceSettingsController.remoteOptInKey), const HostRef.ssh('pc').encode());
+
+      await _close(tester, host);
+    } finally {
+      debugDefaultTargetPlatformOverride = platform;
+    }
+  });
+
+  testWidgets('an SSH host engine receives dictation through speech/transcribe', (tester) async {
+    final host = _Host()
+      ..phase = 'standby'
+      ..selected = _model;
+    final scope = await _page(tester, host, kind: HostKind.ssh);
+    await tester.tap(find.byKey(ValueKey('voice-mode-engine')));
+    await tester.pumpAndSettle();
+    final settings = scope.read(voiceSettingsProvider.notifier);
+    expect(scope.read(voiceSettingsProvider), VoiceMode.engine);
+    expect(settings.allowsRemote(host.client), isTrue);
+
+    final input = TextEditingController();
+    final voice = VoiceInputController(
+      input: input,
+      bridge: FakeVoiceBridge()..recording = silentWav(1),
+      client: () => scope.read(activeConnectionProvider).value?.client,
+      allowRemote: settings.allowsRemote,
+      mode: settings.ready,
+      observeLifecycle: false,
+    );
+    await voice.start();
+    expect(voice.engine, VoiceEngine.engine);
+    await voice.stop();
+    expect(input.text, 'host words');
+    expect(host.calls.where((c) => c.$1 == 'speech/transcribe').single.$2, {
+      'request': {'audioBase64': base64Encode(silentWav(1)), 'providerId': _model, 'language': 'zh'},
+    });
+    voice.dispose();
+    input.dispose();
+    await _close(tester, host);
+  });
+
+  testWidgets('explicit SSH opt-in is remembered across app restarts and host changes', (tester) async {
+    final host = _Host()
+      ..phase = 'standby'
+      ..selected = _model;
+    final link = HostConnection(client: host.client, isLocal: false, kind: HostKind.ssh, hostId: 'pc');
+    ProviderContainer container(HostRef hostRef, HostConnection connection) => ProviderContainer(
+      overrides: [
+        activeHostProvider.overrideWith(() => FixedActiveHost(hostRef)),
+        activeConnectionProvider.overrideWithValue(AsyncData(connection)),
+      ],
+    );
+    final opted = container(const HostRef.ssh('pc'), link);
+    addTearDown(opted.dispose);
+    await opted.read(voiceSettingsProvider.notifier).ready();
+    await opted.read(voiceSettingsProvider.notifier).setMode(VoiceMode.engine, remote: host.client);
+    expect(opted.read(voiceSettingsProvider), VoiceMode.engine);
+    expect(opted.read(voiceSettingsProvider.notifier).allowsRemote(host.client), isTrue);
+
+    // A new provider tree with the same stored prefs restores the opt-in.
+    final restarted = container(const HostRef.ssh('pc'), link);
+    addTearDown(restarted.dispose);
+    expect(await restarted.read(voiceSettingsProvider.notifier).ready(), VoiceMode.engine);
+    expect(restarted.read(voiceSettingsProvider.notifier).allowsRemote(host.client), isTrue);
+
+    // Another remote host is not covered by that host's opt-in.
+    final otherHost = _Host()
+      ..phase = 'standby'
+      ..selected = _model;
+    final otherLink = HostConnection(client: otherHost.client, isLocal: false, kind: HostKind.ssh, hostId: 'other');
+    final other = container(const HostRef.ssh('other'), otherLink);
+    addTearDown(other.dispose);
+    expect(await other.read(voiceSettingsProvider.notifier).ready(), VoiceMode.system);
+    expect(other.read(voiceSettingsProvider.notifier).allowsRemote(otherHost.client), isFalse);
+
+    // Choosing System on the opted-in host revokes the opt-in.
+    await restarted.read(voiceSettingsProvider.notifier).setMode(VoiceMode.system);
+    expect((await SharedPreferences.getInstance()).getString(VoiceSettingsController.remoteOptInKey), isNull);
+    expect(restarted.read(voiceSettingsProvider.notifier).allowsRemote(host.client), isFalse);
     await _close(tester, host);
   });
 

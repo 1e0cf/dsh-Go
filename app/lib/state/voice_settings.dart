@@ -11,6 +11,18 @@ import 'hosts_state.dart';
 /// uses DeepSeek's when someone can pay for it, else as before.
 enum VoiceMode { auto, deepseek, system, engine, cloud }
 
+/// Remote hosts whose DSH engine can recognize speech for this phone.
+///
+/// On iOS the settings page only offers `System` and (while such a host is
+/// connected) `Voice model`; the latter sends recordings to that host over the
+/// existing SSH/relay connection. Selecting it is an explicit per-host opt-in:
+/// [VoiceSettingsController.remoteOptInKey] remembers that host, while the local
+/// [VoiceSettingsController.preferenceKey] stays independent. Choosing another
+/// mode while the opted-in host is active revokes the remote opt-in.
+bool isRemoteVoiceHostKind(HostKind kind) => kind == HostKind.ssh || kind == HostKind.relay;
+
+bool isRemoteVoiceHost(HostRef host) => isRemoteVoiceHostKind(host.kind);
+
 /// [mode] as it works on HarmonyOS's own engine, which has no voice model: one
 /// chosen for a remote host's recognizer is automatic here.
 VoiceMode voiceModeOnHarmonyLocal(VoiceMode mode) => mode == VoiceMode.engine ? VoiceMode.auto : mode;
@@ -22,10 +34,17 @@ final harmonyLocalVoiceProvider = Provider<bool>(
 
 class VoiceSettingsController extends Notifier<VoiceMode> {
   static const preferenceKey = 'voice_recognition_mode';
+
+  /// The remote host explicitly allowed to recognize this phone's dictation.
+  /// Kept separate from [preferenceKey]: a local engine choice is not consent
+  /// to send recordings to whichever remote host happens to be connected.
+  static const remoteOptInKey = 'voice_recognition_remote_host';
   late Future<void> _loaded;
   VoiceMode _saved = VoiceMode.auto;
   DshClient? _remote;
-  ProviderSubscription<AsyncValue<HostConnection?>>? _hostChanges;
+  HostRef? _remoteOptIn;
+  ProviderSubscription<HostRef>? _hostChanges;
+  ProviderSubscription<AsyncValue<HostConnection?>>? _connectionChanges;
 
   // A phone/SSH preference is not permission to send audio to a Remote Host.
   bool allowsRemote(DshClient client) =>
@@ -47,7 +66,10 @@ class VoiceSettingsController extends Notifier<VoiceMode> {
       if (!ref.mounted) return;
       final stored = prefs.getString(preferenceKey);
       _saved = VoiceMode.values.firstWhere((mode) => mode.name == stored, orElse: () => VoiceMode.auto);
+      final opted = HostRef.decode(prefs.getString(remoteOptInKey));
+      if (!opted.isLocal) _remoteOptIn = opted;
       state = _saved;
+      if (_remoteOptIn != null) _watchRemoteOptIn();
     } catch (_) {
       // Unreadable preferences: stay on auto for this run.
     }
@@ -61,31 +83,73 @@ class VoiceSettingsController extends Notifier<VoiceMode> {
   Future<void> setMode(VoiceMode mode, {DshClient? remote}) async {
     await _loaded;
     if (!ref.mounted) return;
+    final host = ref.read(activeHostProvider);
     if (remote != null && mode == VoiceMode.engine) {
-      if (!identical(ref.read(activeConnectionProvider).value?.client, remote)) return;
-      // Even a weak listener registers a connection for ref.exists. Tavern
-      // must not start the local runtime just by checking microphone settings.
-      _hostChanges ??= ref.listen(activeConnectionProvider, (_, next) {
-        if (!identical(next.value?.client, _remote)) {
-          _clearRemote();
-          state = _saved;
-        }
-      }, weak: true);
+      if (host.isLocal || !identical(ref.read(activeConnectionProvider).value?.client, remote)) return;
+      // An explicit selection for this host is remembered; the local engine
+      // preference stays untouched so another remote host still needs opt-in.
+      _remoteOptIn = host;
       _remote = remote;
+      _watchRemoteOptIn();
       state = mode;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(remoteOptInKey, host.encode());
       return;
     }
-    _clearRemote();
+    if (mode != VoiceMode.engine && host == _remoteOptIn) {
+      _remoteOptIn = null;
+      _remote = null;
+      _connectionChanges?.close();
+      _connectionChanges = null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(remoteOptInKey);
+    } else if (host != _remoteOptIn) {
+      _remote = null;
+    }
     _saved = mode;
     state = mode;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(preferenceKey, mode.name);
   }
 
-  void _clearRemote() {
-    _remote = null;
-    _hostChanges?.close();
-    _hostChanges = null;
+  void _watchRemoteOptIn() {
+    // Even a weak listener registers a connection for ref.exists. Tavern must
+    // not start the local runtime just by checking microphone settings.
+    _hostChanges ??= ref.listen(activeHostProvider, (_, _) => _syncRemoteOptIn(), weak: true);
+    _syncRemoteOptIn();
+  }
+
+  void _syncRemoteOptIn() {
+    if (!ref.mounted) return;
+    final optIn = _remoteOptIn;
+    if (optIn == null) return;
+    if (ref.read(activeHostProvider) != optIn) {
+      _connectionChanges?.close();
+      _connectionChanges = null;
+      if (_remote != null) {
+        _remote = null;
+        if (state == VoiceMode.engine) state = _saved;
+      }
+      return;
+    }
+    _connectionChanges ??= ref.listen(activeConnectionProvider, (_, _) => _syncRemoteConnection(), weak: true);
+    _syncRemoteConnection();
+  }
+
+  void _syncRemoteConnection() {
+    if (!ref.mounted) return;
+    final optIn = _remoteOptIn;
+    if (optIn == null || ref.read(activeHostProvider) != optIn) return;
+    final client = ref.read(activeConnectionProvider).value?.client;
+    if (client == null) {
+      if (_remote != null) {
+        _remote = null;
+        if (state == VoiceMode.engine) state = _saved;
+      }
+      return;
+    }
+    _remote = client;
+    state = VoiceMode.engine;
   }
 }
 

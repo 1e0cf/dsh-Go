@@ -99,14 +99,27 @@ class VoiceSettingsTile extends ConsumerWidget {
   final int tint;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SettingsTile(
-    key: const ValueKey('settings-voice'),
-    icon: AppIcons.voice,
-    tint: tint,
-    spot: SettingsIndex.entry(SettingsPageId.voice),
-    value: Text(voiceModeLabel(context.l10n, wordsForIos ? VoiceMode.system : ref.watch(voiceSettingsProvider))),
-    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VoiceSettingsPage())),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final host = ref.watch(activeHostProvider);
+    final stored = ref.watch(voiceSettingsProvider);
+    var mode = stored;
+    if (wordsForIos) {
+      final client = isRemoteVoiceHost(host) && stored == VoiceMode.engine
+          ? ref.read(activeConnectionProvider).value?.client
+          : null;
+      mode = client != null && ref.read(voiceSettingsProvider.notifier).allowsRemote(client)
+          ? VoiceMode.engine
+          : VoiceMode.system;
+    }
+    return SettingsTile(
+      key: const ValueKey('settings-voice'),
+      icon: AppIcons.voice,
+      tint: tint,
+      spot: SettingsIndex.entry(SettingsPageId.voice),
+      value: Text(voiceModeLabel(context.l10n, mode)),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VoiceSettingsPage())),
+    );
+  }
 }
 
 class VoiceSettingsPage extends ConsumerStatefulWidget {
@@ -122,7 +135,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
     super.initState();
     // What is on disk may have changed since the controller last looked.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && ref.read(activeHostProvider).kind != HostKind.relay) {
+      if (mounted && !isRemoteVoiceHost(ref.read(activeHostProvider))) {
         unawaited(ref.read(voiceModelProvider.notifier).refresh());
       }
     });
@@ -131,18 +144,32 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final activeHost = ref.watch(activeHostProvider);
     final harmonyLocal = ref.watch(harmonyLocalVoiceProvider);
-    final remote = !wordsForIos && ref.watch(activeHostProvider).kind == HostKind.relay;
+    final remote = isRemoteVoiceHost(activeHost);
     final host = remote ? ref.watch(activeConnectionProvider).asData?.value : null;
     final stored = ref.watch(voiceSettingsProvider);
     final settings = ref.read(voiceSettingsProvider.notifier);
     final catalog = host != null ? ref.watch(remoteSpeechCatalogProvider).asData?.value : null;
     final ready = catalog?.selected?.usable == true;
-    final selected = remote && stored == VoiceMode.engine && (host == null || !settings.allowsRemote(host.client))
-        ? null
-        : harmonyLocal
-        ? voiceModeOnHarmonyLocal(stored)
-        : stored;
+    final VoiceMode? selected;
+    if (wordsForIos) {
+      selected = remote && stored == VoiceMode.engine && host != null && settings.allowsRemote(host.client)
+          ? VoiceMode.engine
+          : VoiceMode.system;
+    } else {
+      selected = remote && stored == VoiceMode.engine && (host == null || !settings.allowsRemote(host.client))
+          ? null
+          : harmonyLocal
+          ? voiceModeOnHarmonyLocal(stored)
+          : stored;
+    }
+    final modes = wordsForIos
+        ? [VoiceMode.system, if (remote) VoiceMode.engine]
+        : [
+            for (final mode in VoiceMode.values)
+              if (!harmonyLocal || mode != VoiceMode.engine) mode,
+          ];
     final ohos = ref.watch(operatingSystemProvider) == 'ohos';
     final languages = ohos ? ref.watch(voiceCapabilitiesProvider).value?.languages : null;
     final chineseOnly = languages != null && languages.isNotEmpty && languages.every((l) => l.startsWith('zh'));
@@ -171,38 +198,36 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           title: l10n.voiceModeSection,
           footer: harmonyLocal ? Text(l10n.harmonyVoiceLocalLine, key: const ValueKey('voice-local-line')) : null,
           children: [
-            if (wordsForIos)
-              SettingsTile(title: voiceModeLabel(l10n, VoiceMode.system), subtitle: l10n.iosVoiceSystemHint),
-            if (!wordsForIos)
-              for (final mode in VoiceMode.values)
-                if (!harmonyLocal || mode != VoiceMode.engine)
-                  Semantics(
-                    checked: selected == mode,
-                    inMutuallyExclusiveGroup: true,
-                    child: SettingsTile(
-                      key: ValueKey('voice-mode-${mode.name}'),
-                      title: voiceModeLabel(l10n, mode),
-                      subtitle: switch (mode) {
-                        VoiceMode.auto => harmonyLocal ? l10n.harmonyVoiceAutoHint : l10n.voiceModeAutoHint,
-                        VoiceMode.deepseek => l10n.voiceModeDeepseekHint,
-                        VoiceMode.system =>
-                          !ohos
-                              ? l10n.voiceModeSystemHint
-                              : chineseOnly
-                              ? l10n.harmonyVoiceSystemHintChinese
-                              : l10n.harmonyVoiceSystemHint,
-                        VoiceMode.engine => remote ? l10n.voiceRemoteHint : l10n.voiceModeEngineHint,
-                        VoiceMode.cloud => l10n.voiceModeCloudHint,
-                      },
-                      trailing: SizedBox.square(
-                        dimension: 32,
-                        child: Icon(selected == mode ? AppIcons.radioOn : AppIcons.radioOff, size: 24),
-                      ),
-                      onTap: remote && mode == VoiceMode.engine && !ready
-                          ? null
-                          : () => unawaited(settings.setMode(mode, remote: host?.client)),
-                    ),
+            for (final mode in modes)
+              Semantics(
+                checked: selected == mode,
+                inMutuallyExclusiveGroup: true,
+                child: SettingsTile(
+                  key: ValueKey('voice-mode-${mode.name}'),
+                  title: voiceModeLabel(l10n, mode),
+                  subtitle: switch (mode) {
+                    VoiceMode.auto => harmonyLocal ? l10n.harmonyVoiceAutoHint : l10n.voiceModeAutoHint,
+                    VoiceMode.deepseek => l10n.voiceModeDeepseekHint,
+                    VoiceMode.system =>
+                      wordsForIos
+                          ? l10n.iosVoiceSystemHint
+                          : !ohos
+                          ? l10n.voiceModeSystemHint
+                          : chineseOnly
+                          ? l10n.harmonyVoiceSystemHintChinese
+                          : l10n.harmonyVoiceSystemHint,
+                    VoiceMode.engine => remote ? l10n.voiceRemoteHint : l10n.voiceModeEngineHint,
+                    VoiceMode.cloud => l10n.voiceModeCloudHint,
+                  },
+                  trailing: SizedBox.square(
+                    dimension: 32,
+                    child: Icon(selected == mode ? AppIcons.radioOn : AppIcons.radioOff, size: 24),
                   ),
+                  onTap: remote && mode == VoiceMode.engine && !ready
+                      ? null
+                      : () => unawaited(settings.setMode(mode, remote: host?.client)),
+                ),
+              ),
           ],
         ),
         if (!wordsForIos && selected == VoiceMode.cloud) const _CloudAsrForm(),
