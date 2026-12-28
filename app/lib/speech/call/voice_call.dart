@@ -106,7 +106,7 @@ class VoiceCallController extends ChangeNotifier {
     this.cueAfter = const Duration(milliseconds: 1200),
   });
 
-  /// Talking on over her this long is taking the turn, whatever the words.
+  /// Talking over her this long takes the turn unless the live words match playback.
   final Duration confirmAfter;
 
   /// No reply yet this long after the person finished: the thinking cue, once a turn.
@@ -180,6 +180,8 @@ class VoiceCallController extends ChangeNotifier {
   bool _over = false;
   // Unlike _over this survives a hard cut, but only for this mic utterance.
   bool _overSpeaker = false;
+  String _liveEcho = '';
+  bool _ignoreOverlap = false;
   String get _playedOver => _overSpeaker ? _out?.heard ?? _cutAt ?? _said : '';
   Timer? _overTimer;
   Timer? _idleTimer;
@@ -235,7 +237,14 @@ class VoiceCallController extends ChangeNotifier {
   /// words (not agreement) are enough: the person is taking the turn.
   void live(String text) {
     if (_phase == CallPhase.ended) return;
-    _live = matchesPlayback(text, _playedOver) ? '' : text.trim();
+    final echo = matchesPlayback(text, _playedOver) || matchesPlayback(text, _liveEcho);
+    if (_over && echo) {
+      // Playback can progress past this exact tail before cloud recognition
+      // arrives. Keep the match for this utterance only.
+      _liveEcho = text;
+      _overTimer?.cancel();
+    }
+    _live = echo ? '' : text.trim();
     if (_over && _live.runes.length >= 4 && overWords(_live) == OverWords.speech) _cutIn();
     notifyListeners();
   }
@@ -364,19 +373,27 @@ class VoiceCallController extends ChangeNotifier {
         notifyListeners();
       case SpeechStart(:final over):
         _live = '';
+        _liveEcho = '';
         final out = _out;
         final overlap = over || _phase == CallPhase.speaking;
+        _ignoreOverlap = _muted || (overlap && !_bargeIn);
+        if (_ignoreOverlap) {
+          // A native start already in flight can arrive just after switching off.
+          if (out != null && out.canDuck) out.duck(false);
+          return;
+        }
         _overSpeaker = overlap && out != null && _speaker;
         if (overlap && out != null) {
           _over = true;
-          // The system voice cannot be turned down: she stops at once.
-          if (!out.canDuck) {
+          // On loudspeaker even a fixed-volume voice can trigger the mic.
+          // Give it the same opportunity to reject echo as a duckable voice.
+          if (!out.canDuck && !_overSpeaker) {
             _cutIn();
             return;
           }
           // Over her voice: quieter (the native side already turned her down)
           // until what was said is known, or the person keeps talking.
-          out.duck(true);
+          if (out.canDuck) out.duck(true);
           _overTimer?.cancel();
           // The chosen pause's extra quiet doesn't count as talking on: a short
           // 嗯嗯 still arrives as an utterance before this confirms.
@@ -388,6 +405,7 @@ class VoiceCallController extends ChangeNotifier {
         }
         _set(CallPhase.hearing);
       case Utterance(:final wav, :final duration):
+        if (_ignoreOverlap) return;
         unawaited(const DiagnosticsChannel().recordVoiceStage('utterance_ready'));
         // Finished before [confirmAfter]: the words decide.
         _overTimer?.cancel();
@@ -413,6 +431,7 @@ class VoiceCallController extends ChangeNotifier {
             if (muted != _muted) {
               _muted = muted;
               _micLevel = 0;
+              if (muted) _dismissOverlap();
               if (muted && _phase == CallPhase.hearing) _set(CallPhase.listening);
               notifyListeners();
             }
@@ -426,6 +445,7 @@ class VoiceCallController extends ChangeNotifier {
 
   Future<void> _recognize(Uint8List wav, Duration duration) async {
     final played = _playedOver;
+    final echo = _liveEcho;
     _overSpeaker = false;
     final cloud = _cloud;
     if (cloud == null || _muted) return;
@@ -466,7 +486,9 @@ class VoiceCallController extends ChangeNotifier {
     if (_phase == CallPhase.ended || mine != _recognizing) return;
     _transcribing = false;
     var taken = over ? overWords(text) : OverWords.speech;
-    if (taken == OverWords.speech && matchesPlayback(text, played)) taken = OverWords.backchannel;
+    if (taken == OverWords.speech && (matchesPlayback(text, played) || matchesPlayback(text, echo))) {
+      taken = OverWords.backchannel;
+    }
     if (taken == OverWords.backchannel && _over) {
       _carryOn();
       return;
@@ -585,8 +607,19 @@ class VoiceCallController extends ChangeNotifier {
       if (_phase != CallPhase.thinking) _set(CallPhase.listening);
       return;
     }
-    out.duck(false);
+    if (out.canDuck) out.duck(false);
     _set(CallPhase.speaking);
+  }
+
+  // Muting can drop the native utterance completely. Don't leave the voice
+  // ducked with a timer that will interrupt it when no words can arrive.
+  void _dismissOverlap() {
+    if (!_over) return;
+    _ignoreOverlap = true;
+    _overSpeaker = false;
+    _recognizing++;
+    _transcribing = false;
+    _carryOn();
   }
 
   void _cue() {
@@ -655,6 +688,7 @@ class VoiceCallController extends ChangeNotifier {
     if (_phase == CallPhase.ended) return;
     _muted = on;
     _micLevel = 0;
+    if (on) _dismissOverlap();
     unawaited(audio.mute(on));
     if (on && _phase == CallPhase.hearing) _set(CallPhase.listening);
     notifyListeners();
@@ -663,6 +697,7 @@ class VoiceCallController extends ChangeNotifier {
   void setBargeIn(bool on) {
     if (_phase == CallPhase.ended || on == _bargeIn) return;
     _bargeIn = on;
+    if (!on) _dismissOverlap();
     unawaited(audio.bargeIn(on));
   }
 

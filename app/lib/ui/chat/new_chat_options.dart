@@ -73,13 +73,16 @@ String effectiveNewChatPermission(
   required bool safeMode,
 }) => local && autoApprove && !safeMode ? 'danger-full-access' : state.hostDefault;
 
-/// [effectiveNewChatPermission] for this screen, read once (callbacks).
-String _readEffectivePermission(WidgetRef ref, PermissionState state) => effectiveNewChatPermission(
-  state,
-  local: ref.read(activeConnectionProvider).value?.isLocal ?? false,
-  autoApprove: ref.read(settingsProvider).autoApproveCommands,
-  safeMode: ref.read(localRuntimeProvider).status.inSafeMode,
-);
+/// The chip and both pickers must agree, even when only a remote host exists.
+final newChatPermissionProvider = Provider.autoDispose.family<String, PermissionState>((ref, state) {
+  final local = ref.watch(activeConnectionProvider.select((c) => c.value?.isLocal ?? false));
+  return effectiveNewChatPermission(
+    state,
+    local: local,
+    autoApprove: local && ref.watch(settingsProvider.select((s) => s.autoApproveCommands)),
+    safeMode: local && ref.watch(localRuntimeProvider.select((s) => s.status.inSafeMode)),
+  );
+});
 
 /// The options row: the agent preset, the permissions and (with folders) the
 /// drawer folder this new chat starts with — light items in one centred line.
@@ -106,13 +109,7 @@ class NewChatOptions extends ConsumerWidget {
 
     final permissions = ref.watch(permissionStateProvider(null)).value;
     final hasPermissions = permissions != null && permissions.options.isNotEmpty;
-    final local = ref.watch(activeConnectionProvider.select((c) => c.value?.isLocal ?? false));
-    final autoApprove = ref.watch(settingsProvider.select((s) => s.autoApproveCommands));
-    final safeMode = ref.watch(localRuntimeProvider.select((s) => s.status.inSafeMode));
-    final permission = hasPermissions
-        ? pending.permission ??
-              effectiveNewChatPermission(permissions, local: local, autoApprove: autoApprove, safeMode: safeMode)
-        : null;
+    final permission = hasPermissions ? pending.permission ?? ref.watch(newChatPermissionProvider(permissions)) : null;
     String? permissionLabel;
     if (permissions != null && permission != null) {
       String? hostName;
@@ -222,7 +219,7 @@ class NewChatOptions extends ConsumerWidget {
     final current = _owner(ref);
     final state = ref.read(permissionStateProvider(null)).value;
     if (state == null || state.options.isEmpty) return;
-    final fallback = _readEffectivePermission(ref, state);
+    final fallback = ref.read(newChatPermissionProvider(state));
     final selected = ref.read(pendingNewChatModesProvider).permission ?? fallback;
     final pick = await showAppSheet<String>(
       context,

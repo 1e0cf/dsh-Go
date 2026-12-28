@@ -234,13 +234,14 @@ class _WebHomeState extends ConsumerState<WebHome> {
   Widget build(BuildContext context) {
     final access = ref.watch(dshWebAccessProvider);
     final phoneLayout = ref.watch(settingsProvider.select((s) => s.webPhoneLayout));
+    final hybrid = ref.watch(settingsProvider.select((s) => s.webHybridComposition));
     final link = _link;
     void onSession(String? id) => _onSession(link, id);
     final Widget page = switch (access) {
       LocalDshWeb() => LocalWebScreen(key: ObjectKey(link), handle: _handle, link: link, onSession: onSession),
       SshDshWeb(:final url, :final hostName) => WebViewPage(
         // A new forward (reconnect) or layout switch: a new page.
-        key: ValueKey((link, url, phoneLayout)),
+        key: ValueKey((link, url, phoneLayout, hybrid)),
         url: url,
         title: context.l10n.webTitle,
         subtitle: hostName,
@@ -249,6 +250,7 @@ class _WebHomeState extends ConsumerState<WebHome> {
         reloadAfterBackground: const Duration(seconds: 60),
         dshWeb: true,
         phoneLayout: phoneLayout,
+        hybridComposition: hybrid,
         leading: _handle,
         root: true,
         link: link,

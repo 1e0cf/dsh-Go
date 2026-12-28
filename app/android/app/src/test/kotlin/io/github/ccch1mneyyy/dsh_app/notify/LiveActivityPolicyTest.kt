@@ -9,6 +9,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveActivityPolicyTest {
+    @Test fun phoneBarStaysUntilTheCurrentTaskHasAnActiveIslandNotification() {
+        assertFalse(phoneIslandShows(true, 42L, null))
+        assertFalse(phoneIslandShows(true, 42L, 41L))
+        assertFalse(phoneIslandShows(true, null, null))
+        assertFalse(phoneIslandShows(false, 42L, 42L))
+        assertTrue(phoneIslandShows(true, 42L, 42L))
+    }
+
+    @Test fun ordinaryNotificationsDoNotReplaceThePhoneBar() {
+        val ongoing = android.app.Notification.FLAG_ONGOING_EVENT
+        val promoted = ongoing or android.app.Notification.FLAG_PROMOTED_ONGOING
+        assertFalse(phonePostIsIsland(36, ongoing, false))
+        assertTrue(phonePostIsIsland(36, promoted, false))
+        assertFalse(phonePostIsIsland(35, promoted, false))
+        assertTrue(phonePostIsIsland(35, ongoing, true))
+    }
+
     @Test fun privatePhoneNoticeKeepsControlsAndApprovalStatusWithoutTheAppOrAction() {
         val original = PhoneControl.LiveTask(73L, "免确认 · DSH 正在操作 · 输入订单号", "购物", paused = true)
         val safe = original.redacted("DSH 正在操作手机", "已暂停", "免确认 · %1\$s", "免确认")

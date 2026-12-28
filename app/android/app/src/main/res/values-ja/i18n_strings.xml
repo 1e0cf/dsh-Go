@@ -119,6 +119,7 @@
     <string name="pet_label">ペット</string>
     <string name="pet_open_channel">ペットから開く</string>
     <string name="pet_tap_open">タップして開く</string>
+    <string name="pet_open_blocked">DSH Go のバックグラウンド表示か通知を許可してください。</string>
     <string name="pet_probe_title">ログインを修正</string>
     <string name="pet_probe_done">完了</string>
     <string name="pet_probe_public">ターンが完了しました</string>

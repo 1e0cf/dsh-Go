@@ -486,7 +486,7 @@ handler 在 3 秒内返回 `{ pending, result }`（§2.2），桥接立即回：
 | type | 字段 | 约束 | App 行为 |
 |---|---|---|---|
 | `insert` | `text` | 1–2000 字 | 插到输入框光标处，**不发送**（总设计 §7.1 决定 2：v1 没有「直接发送」） |
-| `command` | `name`, `args?` | `name` 匹配 `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`（不带 `/`）；`args` ≤ 500 字 | 在当前对话执行斜杠命令（`commands/execute`）；没有当前对话就忽略 |
+| `command` | `name`, `args?` | `name` 匹配 `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`（不带 `/`）；`args` ≤ 500 字 | 在绑定的 DSH 对话执行斜杠命令（`commands/execute`）。未绑定对话时展示插件、主机和命令，确认后新建对话执行。外部代理不转发给 DSH |
 | `open` | `page` | `panel:<id>`（必须是本插件声明的面板）或 App 页面 id `^[a-z][a-z0-9-]{0,31}$`（`feature_catalog.dart` 的 id，App 校验，不认识就忽略） | 打开页面 / 本插件面板 |
 | `link` | `url` | 只收 `https://`，≤ 2048 字符，不得带用户名密码 | 每次弹确认（显示域名），外部浏览器打开 |
 | `toast` | `text` | ≤ 40 字，超长截断（warn） | 一行提示，App 节流 |

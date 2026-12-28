@@ -15,6 +15,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../render/markdown_body.dart';
 import 'message_actions.dart' show copyMessage;
+import 'message_translation.dart';
 
 /// What the message menu offers, in its order. The ones that open a new conversation
 /// ([forks]) sit in the second group.
@@ -92,12 +93,8 @@ Future<MessageAction?> showMessageMenu(
     for (final action in MessageAction.values)
       if (actions.contains(action)) action,
   ];
-  return showAppSheet<MessageAction>(
-    context,
-    // As tall as the rows need (up to the screen), not the default 9/16:
-    // a reply's full menu would otherwise hide its last rows below a scroll.
-    isScrollControlled: true,
-    builder: (sheet) => MenuSheet(
+  Widget menu(BuildContext sheet, VoidCallback? translate) {
+    return MenuSheet(
       preview: MenuTextPreview(text),
       groups: [
         for (final forks in [false, true])
@@ -110,6 +107,16 @@ Future<MessageAction?> showMessageMenu(
                   hint: action.hint,
                   onTap: () => Navigator.pop(sheet, action),
                 ),
+            if (!forks && translate != null)
+              MenuItem(
+                icon: AppIcons.translate,
+                label: sheet.l10n.chatTranslate,
+                hint: sheet.l10n.chatTranslateHint,
+                onTap: () {
+                  Navigator.pop(sheet);
+                  translate();
+                },
+              ),
           ],
         for (final group in extra)
           [
@@ -126,7 +133,15 @@ Future<MessageAction?> showMessageMenu(
           ],
       ],
       titles: [null, null, for (final group in extra) group.title],
-    ),
+    );
+  }
+
+  return showAppSheet<MessageAction>(
+    context,
+    // As tall as the rows need (up to the screen), not the default 9/16:
+    // a reply's full menu would otherwise hide its last rows below a scroll.
+    isScrollControlled: true,
+    builder: TranslatableMessage.menuBuilder(context, text, menu),
   );
 }
 

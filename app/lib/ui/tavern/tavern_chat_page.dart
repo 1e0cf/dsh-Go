@@ -763,15 +763,17 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
   /// The state the card pins, for the header's line; none when it pins nothing
   /// or the state cannot be read.
   String? _pinned;
+  int _pinRead = 0;
 
   Future<void> _readPinned() async {
+    final read = ++_pinRead;
     String? line;
     try {
       line = tavernPinnedLine(await _tavern.readState(widget.chatId));
     } on Object {
       line = null;
     }
-    if (mounted && line != _pinned) setState(() => _pinned = line);
+    if (mounted && read == _pinRead && line != _pinned) setState(() => _pinned = line);
   }
 
   /// The transcript's scroll (newest at 0: it runs reversed).

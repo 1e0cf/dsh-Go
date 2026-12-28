@@ -1,4 +1,9 @@
 {
+  "remoteAttentionTitle": "远程收件箱",
+  "remoteAttentionRead": "标为已读",
+  "remoteAttentionEmpty": "当前主机没有待处理的对话",
+  "remoteAttentionChanged": "连接已变更，请从对话列表重新打开收件箱。",
+  "remoteAttentionPending": "待处理",
   "remoteDshMode": "实例管理",
   "remoteManaged": "托管 DSH",
   "remoteAttachOnly": "已有 DSH",

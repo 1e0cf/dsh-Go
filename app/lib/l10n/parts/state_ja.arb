@@ -314,6 +314,7 @@
   "stateExportFailed": "エクスポートできませんでした",
   "stateSizeExtraLarge": "特大",
   "stateSubscriptionUnsupported": "現在のエンジンはサブスクリプションログインに対応していません",
+  "stateSubscriptionAccessPolicy": "このワークスペースでは認証が許可されていません。管理者に ChatGPT の外部アプリへのアクセス設定の確認を依頼してください。",
   "stateSubscriptionUnreachable": "ログインサービスに接続できません。ネットワークを確認して再試行してください",
   "stateSubscriptionSignInFailed": "ログインを完了できませんでした。もう一度お試しください",
   "stateSubscriptionTimeout": "リクエストがタイムアウトしました。ネットワークを確認して再試行してください",

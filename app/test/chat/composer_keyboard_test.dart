@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:dsh_app/ui/chat/composer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -69,6 +71,75 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).textInputAction, TextInputAction.newline);
     await tester.testTextInput.receiveAction(TextInputAction.newline);
     expect(sends, 1);
+  });
+
+  testWidgets('Shift+arrows extends and shrinks a selection across wrapped lines', (tester) async {
+    final (input, _) = await pump(tester, text: 'abcde\n${'draft ' * 30}\nlast');
+    const anchor = 10;
+    input.selection = const TextSelection.collapsed(offset: anchor);
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    try {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      expect(input.selection.baseOffset, anchor);
+      expect(input.selection.extentOffset, anchor + 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      expect(input.selection.isCollapsed, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      expect(input.selection.baseOffset, anchor);
+      expect(input.selection.extentOffset, inExclusiveRange(anchor, input.text.indexOf('last')));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      expect(input.selection.extentOffset, anchor);
+    } finally {
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    }
+  });
+
+  testWidgets('Android virtual arrows carry Shift in the arrow metadata only', (tester) async {
+    final (input, _) = await pump(tester, text: 'abcde\n${'draft ' * 30}\nlast');
+    const anchor = 10;
+    input.selection = const TextSelection.collapsed(offset: anchor);
+    await tester.pump();
+
+    // The engine dispatches a DPAD key, but no physical Shift key for device -1.
+    Future<void> arrow(LogicalKeyboardKey key, int code, {bool shift = true}) async {
+      for (final down in [true, false]) {
+        tester.binding.platformDispatcher.onKeyData!(
+          ui.KeyData(
+            type: down ? ui.KeyEventType.down : ui.KeyEventType.up,
+            logical: key.keyId,
+            physical: LogicalKeyboardKey.androidPlane | code,
+            character: null,
+            timeStamp: Duration.zero,
+            synthesized: false,
+          ),
+        );
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          SystemChannels.keyEvent.name,
+          SystemChannels.keyEvent.codec.encodeMessage({
+            'type': down ? 'keydown' : 'keyup',
+            'keymap': 'android',
+            'keyCode': code,
+            'scanCode': 0,
+            'deviceId': -1,
+            'metaState': shift && down ? 0x41 : 0,
+          }),
+          (_) {},
+        );
+      }
+    }
+
+    await arrow(LogicalKeyboardKey.arrowRight, 22);
+    expect(input.selection, const TextSelection(baseOffset: anchor, extentOffset: anchor + 1));
+    await arrow(LogicalKeyboardKey.arrowLeft, 21);
+    expect(input.selection.isCollapsed, isTrue);
+    await arrow(LogicalKeyboardKey.arrowDown, 20);
+    expect(input.selection.baseOffset, anchor);
+    expect(input.selection.extentOffset, inExclusiveRange(anchor, input.text.lastIndexOf('\n')));
+    await arrow(LogicalKeyboardKey.arrowUp, 19);
+    expect(input.selection.extentOffset, anchor);
+    await arrow(LogicalKeyboardKey.arrowLeft, 21, shift: false);
+    expect(input.selection, const TextSelection.collapsed(offset: anchor - 1));
   });
 
   testWidgets('Android keyboard Enter without a scan code is not an external key', (tester) async {

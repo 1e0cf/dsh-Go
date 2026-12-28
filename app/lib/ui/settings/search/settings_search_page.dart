@@ -19,7 +19,9 @@ import '../../../state/hosts_state.dart';
 import '../../../state/phone_state.dart';
 import '../../../state/plugin_config/plugin_config_state.dart';
 import '../../../state/plugins_state.dart';
+import '../../../state/recents_preview.dart';
 import '../../../state/sessions_state.dart';
+import '../../../state/settings_state.dart';
 import '../../../state/slim_mode_state.dart';
 import '../../../state/workshop_dependencies.dart' show workshopOriginProvider;
 import '../../common/app_sheet.dart' show groupTitleStyle;
@@ -89,6 +91,7 @@ String? unavailableReason(WidgetRef ref, SpotCondition? condition, L10n l10n) {
     SpotCondition.phoneControlOn => ref.watch(phoneProvider.select((s) => !s.loaded || s.status.enabled)),
     SpotCondition.nativeUi => ref.watch(askAiAvailableProvider),
     SpotCondition.openChat => ref.watch(currentSessionProvider) != null,
+    SpotCondition.turnsFolded => ref.watch(settingsProvider.select((s) => s.foldCompletedTurns)),
     SpotCondition.workshopBuilt => ref.watch(workshopOriginProvider) != null,
     SpotCondition.tavernShown => ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.tavern))),
     SpotCondition.petsShown => ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.pets))),
@@ -304,7 +307,11 @@ typedef _IndexKey = ({bool androidFeatures, bool desktop, String locale});
 /// Older plugin titles use AppLocale.current even when passed a locale.
 final _searchIndexProvider = Provider.autoDispose.family<SettingsSearchIndex, _IndexKey>(
   (ref, key) => SettingsSearchIndex(
-    spots: [...SettingsIndex.spots, ...ref.watch(_pluginSpotsProvider)],
+    spots: [
+      for (final spot in SettingsIndex.spots)
+        if (spot != Spots.recentsPreview || ref.watch(recentsPreviewHiddenProvider).value != null) spot,
+      ...ref.watch(_pluginSpotsProvider),
+    ],
     features: ref.watch(featureSectionsProvider),
     active: AppLocale.lookup(Locale(key.locale.split(RegExp(r'[-_]')).first)),
     zh: lookupL10n(AppLocale.zhCN),

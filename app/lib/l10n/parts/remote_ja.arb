@@ -1,4 +1,9 @@
 {
+  "remoteAttentionTitle": "リモート受信トレイ",
+  "remoteAttentionRead": "既読にする",
+  "remoteAttentionEmpty": "このホストに保留中のセッションはありません",
+  "remoteAttentionChanged": "接続が変わりました。チャット一覧から受信トレイを開き直してください。",
+  "remoteAttentionPending": "待機中",
   "remoteDshMode": "インスタンス管理",
   "remoteManaged": "マネージド DSH",
   "remoteAttachOnly": "既存 DSH",

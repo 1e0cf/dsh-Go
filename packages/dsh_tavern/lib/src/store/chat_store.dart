@@ -1385,7 +1385,8 @@ class ChatStore {
 
   /// Detached physical extra, including inspection hidden by a stream view.
   /// Internal state transactions must preserve that raw carrier verbatim.
-  Map<String, Object?> rawNodeExtra(String chatId, String nodeId) => _map(_nodeRow(chatId, nodeId)['extra']);
+  Map<String, Object?> rawNodeExtra(String chatId, String nodeId) =>
+      _map(_nodeRow(chatId, nodeId, columns: 'n.extra')['extra']);
 
   /// A soft-deleted future is still a future: binding facts to a shared old
   /// source must not silently rewrite any retained descendant's provenance.

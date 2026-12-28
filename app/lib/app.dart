@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'app_platform.dart';
 import 'companion/companion_initiative_owner.dart' show companionInitiativeProvider;
 import 'companion/companion_always_on.dart' show companionAlwaysOnOwnerProvider;
 import 'companion/companion_residency.dart' show companionResidencyProvider;
@@ -261,7 +262,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
       ref.watch(phoneOperatorBridgeProvider);
       ref.watch(localRootSyncProvider);
     }
-    if (Platform.isAndroid || Platform.operatingSystem == 'ohos') {
+    if (Platform.isAndroid || appOperatingSystem == 'ohos') {
       ref.listen(execHostBridgeStatusProvider, (_, _) {});
     }
     ref.watch(companionAlwaysOnOwnerProvider);
@@ -365,7 +366,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
                 children: [
                   LaunchUnder(
                     child: MacWindowInsets(
-                      child: Platform.operatingSystem == 'ohos'
+                      child: appOperatingSystem == 'ohos'
                           ? EasedKeyboardInset(child: MirroredSideInsets(child: child!))
                           : MirroredSideInsets(child: child!),
                     ),

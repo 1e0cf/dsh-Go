@@ -159,6 +159,7 @@ class _HelperRequestRuntime {
       model: model is String && model.isNotEmpty ? model : current.model,
       deepseek: source == 'deepseek',
       thinking: true,
+      reasoningEffort: url == null ? current.reasoningEffort : TavernReasoningEffort.auto,
       headers: Map.unmodifiable(headers),
       auxiliary: current.auxiliary,
     );

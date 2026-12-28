@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/chat_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/notify_state.dart';
+import '../speech_settings.dart';
 import 'voice_call.dart';
 
 class ChatCallConversation implements CallConversation {
@@ -26,7 +27,9 @@ class ChatCallConversation implements CallConversation {
 
   /// The assistant steps already there before the last send.
   Set<String> _before = const {};
-  Object? _tracking;
+  int _utterance = 0;
+  int? _tracking;
+  String? _queuedRequest;
   bool _sawRunning = false;
   String _last = '';
   Timer? _idle;
@@ -57,28 +60,47 @@ class ChatCallConversation implements CallConversation {
   @override
   Future<bool> send(String text) async {
     // A new utterance owns the reply, even if opening its chat or syncing takes time.
+    final turn = ++_utterance;
+    bool current() => !_disposed && _utterance == turn;
     _idle?.cancel();
+    _idle = null;
     _tracking = null;
+    _queuedRequest = null;
     final id = await _session();
     // The call ended while its conversation was made: nothing to follow.
-    if (id == null || _disposed) return false;
+    if (id == null || !current()) return false;
     _follow(id);
     final chat = _container.read(chatProvider(id).notifier);
     var state = _container.read(chatProvider(id));
-    if (!state.controlReady && !await chat.waitForSync()) return false;
+    if (!state.controlReady && !await chat.waitForSync(isCurrent: current)) return false;
     // Hung up while the conversation caught up: it is not sent.
-    if (_disposed) return false;
+    if (!current()) return false;
     state = _container.read(chatProvider(id));
     _before = {
       for (final item in state.items)
         if (item is AssistantChatItem) item.key,
     };
-    final turn = _tracking = Object();
     _sawRunning = state.running;
+    _tracking = turn;
     _last = '';
     final bool ok;
     if (state.singleQuestion case final request? when state.openApproval == null) {
       ok = await chat.answer(request, [QuestionAnswer(request.questions.single.id, custom: text)]);
+    } else if (state.running && !_container.read(callSettingsProvider).bargeIn) {
+      // With interruption disabled, speech during a tool/thinking step must
+      // not silently become a steer. Only its own echo starts the new reply.
+      _sawRunning = false;
+      _tracking = null;
+      ok = await chat.send(
+        text,
+        mode: SendMode.queue,
+        beforeDeliver: (requestId) async {
+          if (!current()) return false;
+          _queuedRequest = requestId;
+          _tracking = turn;
+          return true;
+        },
+      );
     } else {
       ok = await chat.send(text);
     }
@@ -87,26 +109,59 @@ class ChatCallConversation implements CallConversation {
       _tracking = null;
       return false;
     }
-    // A turn that never starts (sent while another one wraps up): give up waiting after a while.
-    _idle = Timer(const Duration(seconds: 90), () {
-      if (_tracking == turn && !_sawRunning) _done();
-    });
+    _watchStart(_container.read(chatProvider(id)));
     return true;
   }
 
+  // Time spent behind an active turn does not count against a queued request.
+  void _watchStart(ChatState state) {
+    if (_sawRunning || (_queuedRequest != null && state.running)) {
+      _idle?.cancel();
+      _idle = null;
+    } else {
+      _idle ??= Timer(const Duration(seconds: 90), _done);
+    }
+  }
+
   void _changed(ChatState state) {
-    if (_tracking == null) return;
+    // A partial follow snapshot is not evidence that the turn has finished.
+    if (_tracking == null || !state.controlReady) return;
+    Iterable<ChatItem> items = state.items;
+    var queuedDone = false;
+    if (_queuedRequest case final id?) {
+      final index = state.items.lastIndexWhere((item) => item is UserChatItem && item.requestId == id);
+      if (index < 0) {
+        _watchStart(state);
+        return;
+      }
+      // Older history may be paged in again after the first echo.
+      items = state.items.skip(index + 1);
+      // A reconnect can deliver this turn and a later one together. A user
+      // interjection can still belong to this turn; only the log bounds it.
+      final seq = (state.items[index] as UserChatItem).seq;
+      final at = state.turns.lastIndexWhere((turn) => turn.startSeq <= seq);
+      final end = at < 0 ? null : state.turns[at].endSeq;
+      final boundary = end != null && end > seq ? end : state.turns.elementAtOrNull(at + 1)?.startSeq;
+      if (boundary != null) {
+        queuedDone = true;
+        items = items.whereType<AssistantChatItem>().where((item) => item.seq != null && item.seq! < boundary);
+      }
+      if (items.any((item) => item is AssistantChatItem)) _sawRunning = true;
+      _watchStart(state);
+    }
     if (state.running) _sawRunning = true;
+    if (_sawRunning) _idle?.cancel();
     final steps = [
-      for (final item in state.items)
+      for (final item in items)
         if (item is AssistantChatItem && !_before.contains(item.key) && item.text.trim().isNotEmpty) item.text.trim(),
     ];
     final text = steps.join('\n');
-    if (text != _last && text.length >= _last.length) {
+    final ended = queuedDone || (_sawRunning && !state.running);
+    if (text != _last && (text.length >= _last.length || ended)) {
       _last = text;
       if (!_replies.isClosed) _replies.add(CallReply(text, done: false));
     }
-    if (_sawRunning && !state.running) _done();
+    if (ended) _done();
   }
 
   void _done() {
@@ -118,6 +173,7 @@ class ChatCallConversation implements CallConversation {
 
   @override
   Future<void> interrupt() async {
+    _utterance++;
     final id = _id;
     _tracking = null;
     _idle?.cancel();

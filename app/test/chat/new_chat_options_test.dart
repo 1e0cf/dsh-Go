@@ -134,6 +134,30 @@ void main() {
     tipStart = (_) => 0;
   });
 
+  testWidgets('an SSH permission chip and its picker use only the remote preset', (tester) async {
+    final host = _Host();
+    final connection = HostConnection(client: host.connection.client, isLocal: false, kind: HostKind.ssh, hostId: 'pc');
+    addTearDown(connection.client.close);
+    await tester.pumpWidget(
+      testApp(
+        const Scaffold(body: NewChatOptions()),
+        overrides: [
+          activeConnectionProvider.overrideWithValue(AsyncData(connection)),
+          activeHostProvider.overrideWith(_SshTarget.new),
+          for (final item in ChatHarness(newChatCatalogs: true).overrides)
+            if (item.origin != activeConnectionProvider && item.origin != activeHostProvider) item,
+        ],
+      ),
+    );
+    await pumpFrames(tester, 6);
+    final chip = find.byKey(const ValueKey('new-chat-permission'));
+    final container = ProviderScope.containerOf(tester.element(chip), listen: false);
+    await tester.tap(chip);
+    await pumpFrames(tester, 6);
+    expect(find.text('完全权限'), findsOneWidget);
+    expect(container.exists(localRuntimeProvider), isFalse);
+  });
+
   testWidgets('an edited SSH account cannot inherit the old permission or its receipt', (tester) async {
     usePhoneView(tester);
     mockClipboard(tester);

@@ -26,6 +26,7 @@ import '../pets/pet_perch.dart';
 import '../settings/voice_settings_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import 'android_draft_selection.dart';
 import 'fullscreen_draft.dart';
 import 'voice/voice_controller.dart';
 import 'voice/voice_widgets.dart';
@@ -660,7 +661,13 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
               child: Focus(
                 canRequestFocus: false,
                 skipTraversal: true,
-                onKeyEvent: fullscreen ? null : widget.onKeyEvent,
+                onKeyEvent: (node, event) {
+                  if (widget.controller.value.composing.isCollapsed && extendAndroidDraftSelection(event)) {
+                    return KeyEventResult.handled;
+                  }
+                  if (fullscreen) return KeyEventResult.ignored;
+                  return widget.onKeyEvent?.call(node, event) ?? KeyEventResult.ignored;
+                },
                 child: VoicePressTarget(
                   onStart: holdTarget && !fullscreen ? () => _startVoice(hold: true) : null,
                   onEnd: (interrupted) => voice?.releaseHold(interrupted: interrupted),

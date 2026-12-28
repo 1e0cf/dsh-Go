@@ -38,7 +38,6 @@ import '../../../state/draft_store.dart' show ChatDraftOwner, chatDraftOwnerProv
 import '../../../state/features_state.dart';
 import '../../../state/phone_state.dart';
 import '../../../state/session_modes.dart';
-import '../../../state/settings_state.dart';
 import '../../../state/system_actions_state.dart';
 import '../../common/app_dialog.dart';
 import '../../common/app_sheet.dart';
@@ -53,7 +52,7 @@ import '../../phone/system_actions_page.dart';
 import '../../session/conversation_overview.dart' show PanelContextRow;
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
-import '../new_chat_options.dart' show effectiveNewChatPermission;
+import '../new_chat_options.dart' show newChatPermissionProvider;
 
 /// Where a picked attachment comes from.
 enum AttachSource { gallery, camera, files }
@@ -153,6 +152,30 @@ abstract final class PlusPanelMetrics {
 
 /// How much of the conversation's context window is used.
 typedef ContextUse = ({double? fraction, int? used, int? window});
+
+/// The media picker can be opened by a bot without a DSH session or plugin tools.
+Widget plusSourceTiles(BuildContext context, {required bool files, bool generate = false, bool call = false}) {
+  final l10n = context.l10n;
+  final tiles = [
+    (AttachChoice(AttachSource.gallery), AppIcons.gallery, l10n.chatGallery, 0),
+    if (!isDesktop) (AttachChoice(AttachSource.camera), AppIcons.camera, l10n.chatTakePhoto, 2),
+    if (files) (AttachChoice(AttachSource.files), AppIcons.files, l10n.chatFile, 4),
+    if (generate) (const GenerateChoice(), AppIcons.generateMedia, l10n.mediaGenerateTile, 6),
+    if (call) (const CallChoice(), AppIcons.call, l10n.speechCallTile, 1),
+  ];
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(PlusPanelMetrics.side, 4, PlusPanelMetrics.side, 0),
+    child: Row(
+      spacing: PlusPanelMetrics.gap,
+      children: [
+        for (final (choice, icon, label, tint) in tiles)
+          Expanded(
+            child: PlusTile(icon: icon, label: label, tint: tint, onTap: () => Navigator.pop(context, choice)),
+          ),
+      ],
+    ),
+  );
+}
 
 /// The ＋ panel. [files] false (DSH Remote stages no files) leaves 文件 out;
 /// [generate] adds 生成; [call] adds 语音通话; [sessionId] adds 本对话 (a new
@@ -264,29 +287,11 @@ class _PlusRoot extends ConsumerWidget {
     final sessionId = this.sessionId;
     final phoneOn = dsh && ref.watch(phoneProvider.select((s) => s.status.enabled));
     final team = dsh && _offersTeam(ref, sessionId);
-    final tiles = [
-      (AttachChoice(AttachSource.gallery), AppIcons.gallery, l10n.chatGallery, 0),
-      if (!isDesktop) (AttachChoice(AttachSource.camera), AppIcons.camera, l10n.chatTakePhoto, 2),
-      if (files) (AttachChoice(AttachSource.files), AppIcons.files, l10n.chatFile, 4),
-      if (generate) (const GenerateChoice(), AppIcons.generateMedia, l10n.mediaGenerateTile, 6),
-      if (call) (const CallChoice(), AppIcons.call, l10n.speechCallTile, 1),
-    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(PlusPanelMetrics.side, 4, PlusPanelMetrics.side, 0),
-          child: Row(
-            spacing: PlusPanelMetrics.gap,
-            children: [
-              for (final (choice, icon, label, tint) in tiles)
-                Expanded(
-                  child: PlusTile(icon: icon, label: label, tint: tint, onTap: () => Navigator.pop(context, choice)),
-                ),
-            ],
-          ),
-        ),
+        plusSourceTiles(context, files: files, generate: generate, call: call),
         _PluginTools(dsh: dsh, backend: backend),
         if (commands case final commands?)
           Padding(
@@ -656,12 +661,7 @@ class _SessionPermissionPageState extends ConsumerState<SessionPermissionPage> {
         ),
       );
     } else {
-      final effectiveDefault = effectiveNewChatPermission(
-        state,
-        local: ref.watch(activeConnectionProvider.select((c) => c.value?.isLocal ?? false)),
-        autoApprove: ref.watch(settingsProvider.select((s) => s.autoApproveCommands)),
-        safeMode: ref.watch(localRuntimeProvider.select((s) => s.status.inSafeMode)),
-      );
+      final effectiveDefault = ref.watch(newChatPermissionProvider(state));
       final defaults = state.defaultOptions ?? state.options.where((o) => o.value != 'auto').toList();
       final revision = state.defaultRevision;
       final canDefault =

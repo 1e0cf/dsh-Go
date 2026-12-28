@@ -8,7 +8,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:dsh_tavern/dsh_tavern.dart' show TavernModelClient;
+import 'package:dsh_tavern/dsh_tavern.dart' show TavernModelClient, TavernReasoningEffort;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -27,6 +27,7 @@ class TavernChannel {
     required this.baseUrl,
     required this.model,
     this.deepseek = false,
+    this.reasoningEffort = TavernReasoningEffort.auto,
     this.headers = const {},
   });
 
@@ -42,6 +43,7 @@ class TavernChannel {
   /// Speaks DeepSeek's own API (a relay in front of it): prefix continuation
   /// on `/beta` and the 思考 switch. Off, a plain Chat Completions endpoint.
   final bool deepseek;
+  final TavernReasoningEffort reasoningEffort;
 
   /// Sent with every request (OpenRouter's `HTTP-Referer`, Azure's
   /// `api-key`). They may carry a secret, so they are kept beside the key in
@@ -56,6 +58,7 @@ class TavernChannel {
     String? baseUrl,
     String? model,
     bool? deepseek,
+    TavernReasoningEffort? reasoningEffort,
     Map<String, String>? headers,
   }) => TavernChannel(
     id: id,
@@ -63,16 +66,32 @@ class TavernChannel {
     baseUrl: baseUrl ?? this.baseUrl,
     model: model ?? this.model,
     deepseek: deepseek ?? this.deepseek,
+    reasoningEffort: reasoningEffort ?? this.reasoningEffort,
     headers: headers ?? this.headers,
   );
 
   /// What preferences keep: everything but [headers].
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 'baseUrl': baseUrl, 'model': model, 'deepseek': deepseek};
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'baseUrl': baseUrl,
+    'model': model,
+    'deepseek': deepseek,
+    if (reasoningEffort != TavernReasoningEffort.auto) 'reasoningEffort': reasoningEffort.name,
+  };
 
   /// Null for an entry that is not a channel (preferences written by hand).
   static TavernChannel? fromJson(Object? json) => switch (json) {
     {'id': final String id, 'name': final String name, 'baseUrl': final String baseUrl, 'model': final String model} =>
-      TavernChannel(id: id, name: name, baseUrl: baseUrl, model: model, deepseek: json['deepseek'] == true),
+      TavernChannel(
+        id: id,
+        name: name,
+        baseUrl: baseUrl,
+        model: model,
+        deepseek: json['deepseek'] == true,
+        reasoningEffort:
+            TavernReasoningEffort.values.asNameMap()[json['reasoningEffort']] ?? TavernReasoningEffort.auto,
+      ),
     _ => null,
   };
 
@@ -97,6 +116,7 @@ class TavernChannel {
       other.baseUrl == baseUrl &&
       other.model == model &&
       other.deepseek == deepseek &&
+      other.reasoningEffort == reasoningEffort &&
       mapEquals(other.headers, headers);
 
   @override
@@ -106,6 +126,7 @@ class TavernChannel {
     baseUrl,
     model,
     deepseek,
+    reasoningEffort,
     Object.hashAllUnordered(headers.entries.map((e) => '${e.key}:${e.value}')),
   );
 }

@@ -181,6 +181,21 @@ void main() {
     expect(container.read(localRuntimeProvider).notice?.seq, 2);
   });
 
+  test('foreground retry notices do not queue over later engine messages', () {
+    const text = '前后台状态尚未同步，本机任务可能仍在暂停或运行；正在重试。';
+    const retry = RuntimeNoticeEvent(text);
+    bridge.stream.add(retry);
+    final first = container.read(localRuntimeProvider).notice!;
+    expect(first.text, text);
+    bridge.stream.add(retry);
+    expect(container.read(localRuntimeProvider).notice, same(first));
+    bridge.stream.add(const RuntimeNoticeEvent('已启动'));
+    final other = container.read(localRuntimeProvider).notice!;
+    expect(other.text, '已启动');
+    bridge.stream.add(retry);
+    expect(container.read(localRuntimeProvider).notice, same(other));
+  });
+
   group('a start HarmonyOS can only do in a new process', () {
     final once = PlatformException(code: 'ohos_restart_required');
 

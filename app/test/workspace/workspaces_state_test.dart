@@ -181,6 +181,18 @@ void main() {
   });
 
   group('new conversations', () {
+    test('creating an SSH chat leaves the phone runtime and permission preset alone', () async {
+      final host = FakeWorkspaceHost();
+      final container = containerFor(host, local: false);
+      await container.read(settingsProvider.notifier).setAutoApproveCommands(true);
+
+      await container.read(sessionsProvider.notifier).create();
+
+      expect(host.argsOf('session/create'), hasLength(1));
+      expect(host.argsOf('commands/execute'), isEmpty);
+      expect(container.exists(localRuntimeProvider), isFalse);
+    });
+
     test('start in the selected workspace, else in the default folder', () async {
       final host = FakeWorkspaceHost(folders: ['/root/code/app']);
       final ws = host.seedWorkspace('/root/code/app');

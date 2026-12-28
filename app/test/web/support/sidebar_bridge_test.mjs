@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../../../assets/web/dsh_web_sidebar.js', import.meta.url), 'utf8');
 
-function page({ mounted = true, collapsed = true, layout = '', clone = true } = {}) {
+function page({ mounted = true, collapsed = true, layout = '', clone = true, userAgent = '' } = {}) {
   const observers = [];
   const messages = [];
   function element(parent, attrs = {}) {
@@ -47,7 +47,7 @@ function page({ mounted = true, collapsed = true, layout = '', clone = true } = 
     mutate(target, 'attributes', name);
   }
   const context = vm.createContext({ document, MutationObserver,
-    window: { structuredClone: clone ? structuredClone : undefined,
+    window: { navigator: { userAgent }, structuredClone: clone ? structuredClone : undefined,
       DshAppSidebar: { postMessage(value) { messages.push(value); } } } });
   const inject = () => vm.runInContext(source, context);
   inject();
@@ -92,6 +92,16 @@ test('root mounts after injection: opening still hides the marker', () => {
   p.toggle(false);
   p.toggle(true);
   assert.deepEqual(p.messages, ['open', 'closed']);
+});
+
+test('an unmounted app on old Chromium gets one fixed notice without forwarding the user agent', () => {
+  const userAgent = 'Mobile wv Chrome/78.0.3904.96 private-device';
+  const old = page({ mounted: false, userAgent });
+  old.inject();
+  assert.deepEqual(old.messages, ['legacyWebView']);
+  assert.deepEqual(page({ userAgent }).messages, []);
+  assert.deepEqual(page({ mounted: false, userAgent: 'Chrome/80.0' }).messages, []);
+  assert.deepEqual(page({ mounted: false, userAgent: 'Safari/603.1.30' }).messages, []);
 });
 
 test('only a missing browser API plus the matching boot failure triggers one fixed diagnostic', () => {

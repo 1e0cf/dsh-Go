@@ -9,6 +9,7 @@ import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/runtime/runtime_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/account_state.dart';
+import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/balance_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
@@ -38,6 +39,7 @@ import 'package:dsh_app/ui/settings/index/spots.dart';
 import 'package:dsh_app/ui/settings/settings_widgets.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -378,7 +380,10 @@ void main() {
       await engine.pumpPage(
         tester,
         page,
-        overrides: engine.engineOverrides(DshClient.withCarrier(host)),
+        overrides: [
+          ...engine.engineOverrides(DshClient.withCarrier(host)),
+          if (page is PrivacyPage || page is InterfacePage) operatingSystemProvider.overrideWithValue('android'),
+        ],
         // Keep the host's final rows in view even with longer English labels.
         height: page is InterfacePage ? 3800 : 3200,
       );
@@ -403,6 +408,10 @@ void main() {
       await _check(tester, SettingsPageId.interface, () => pumpEngine(tester, const InterfacePage()));
     });
     testWidgets('隐私与分享', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('dsh/app'),
+        (call) async => call.method == 'recentsPreviewHidden' ? false : null,
+      );
       await _check(tester, SettingsPageId.privacy, () => pumpEngine(tester, const PrivacyPage()));
     });
   });

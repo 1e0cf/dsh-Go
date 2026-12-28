@@ -104,6 +104,72 @@ void main() {
     expect(t.items.whereType<ToolChatItem>().first, same(items.whereType<ToolChatItem>().first));
   });
 
+  test('time context and reasoning stay separate from quoted text across resume and commit', () {
+    const sample = 'Time sampled while preparing turn 1, step 1: 09:00\nBrowser time zone for this request: UTC.';
+    const answer = 'You quoted: $sample';
+    const reasoning = 'Draft: check the time zone.';
+    for (final kind in ['user', 'time-context']) {
+      log('user/message', {
+        'role': 'user',
+        'source': {'kind': kind},
+        'content': [
+          {'type': 'text', 'text': sample},
+        ],
+      });
+    }
+    start('live', after: seq);
+    chunk('live', 0, const ReasoningDeltaChunk(0, reasoning));
+    chunk('live', 1, const TextDeltaChunk(1, answer));
+    void check() {
+      expect(t.items.whereType<UserChatItem>().map((row) => row.text), ['go', sample]);
+      final reply = t.items.whereType<AssistantChatItem>().single;
+      expect(reply.reasoning, reasoning);
+      expect(reply.text, answer);
+    }
+
+    check();
+    t.apply(
+      SessionSnapshotEvent.fromJson('s', {
+        'cursor': seq,
+        'assistantStream': {
+          'revision': 3,
+          'activeAttempt': {
+            'attemptId': 'live',
+            'turn': 1,
+            'step': 1,
+            'startedAfterSeq': seq,
+            'nextIndex': 2,
+            'stream': [
+              {
+                'type': 'reasoning-chunks',
+                'index': 0,
+                'texts': [reasoning],
+              },
+              {
+                'type': 'text-chunks',
+                'index': 1,
+                'texts': [answer],
+              },
+            ],
+          },
+        },
+      }, isResync: true),
+    );
+    check();
+    log('assistant/message', {
+      'turn': 1,
+      'step': 1,
+      'message': {
+        'role': 'assistant',
+        'content': [
+          {'type': 'reasoning', 'text': reasoning},
+          {'type': 'text', 'text': answer},
+        ],
+      },
+    });
+    check();
+  });
+
   test('unchanged live text and tools keep their list across reads and metadata', () {
     start('live');
     chunk('live', 0, const TextDeltaChunk(0, 'Answer'));

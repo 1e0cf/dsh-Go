@@ -7291,6 +7291,24 @@ class L10nZh extends L10n {
   String get chatThinking => '思考';
 
   @override
+  String get chatKeepFoldedReplies => '收起后保留全部回复';
+
+  @override
+  String get chatTranslateHint => '通过主机设置的翻译服务翻译这条消息';
+
+  @override
+  String get chatNeedsCollapsedSteps => '开启“完成后收起过程”后可用';
+
+  @override
+  String get chatRecentSkillsPreview => '上次在此工作区和预设下读取的技能。会话创建后会刷新。';
+
+  @override
+  String get chatEqualWidthCapsules => '等宽排列快捷胶囊';
+
+  @override
+  String get chatEqualWidthCapsulesHint => '快捷按钮均分输入框上方的空位。放不下时可左右滑动，权限按钮固定在左边。';
+
+  @override
   String get chatTranslate => '翻译';
 
   @override
@@ -16723,6 +16741,48 @@ class L10nZh extends L10n {
   String get hubPrivacy => '隐私与分享';
 
   @override
+  String get hubRecentsPreview => '在最近任务中隐藏预览';
+
+  @override
+  String get hubRecentsPreviewHint => '切换应用时隐藏本应用的缩略图，仍可在应用内正常截图。';
+
+  @override
+  String get hubBackupTitle => '备份与恢复应用设置';
+
+  @override
+  String get hubBackupInfo => '导出主题模式、对话字号、助手头像大小和输入显示偏好。文件不含聊天记录、密钥或密码。';
+
+  @override
+  String get hubBackupSsh => '导出时附带 SSH 主机地址';
+
+  @override
+  String get hubBackupSshHint => '主机名、地址和用户名将以明文保存。不会导出信任记录或启动命令。';
+
+  @override
+  String get hubBackupSave => '导出文件';
+
+  @override
+  String get hubBackupOpen => '从文件恢复';
+
+  @override
+  String get hubBackupRestore => '恢复设置';
+
+  @override
+  String get hubBackupConfirm => '将用备份中的主题模式、字号、头像大小和对话偏好替换当前设置。';
+
+  @override
+  String get hubBackupHosts => '下列地址只会添加一次，不会覆盖已有主机。连接新主机时需要重新验证。';
+
+  @override
+  String get hubBackupInvalid => '请选择有效的 DSH Go 应用设置备份文件。';
+
+  @override
+  String get hubBackupFailed => '未能完整恢复设置，请重试。';
+
+  @override
+  String get hubBackupSaved => '应用设置已恢复';
+
+  @override
   String get hubPrivacySharing => '分享';
 
   @override
@@ -22093,7 +22153,7 @@ class L10nZh extends L10n {
   String get phoneSkillsLearn => '从做过的事里学';
 
   @override
-  String get phoneSkillsLearnHint => '手机操控办成的事会起草成技能，你收下才会用';
+  String get phoneSkillsLearnHint => '手机操控会尝试把可复用的步骤写成草稿，你收下后才会用。';
 
   @override
   String get phoneSkillsLearnOffHint => '关着时不再起草新技能，已收下的照常用';
@@ -22110,7 +22170,34 @@ class L10nZh extends L10n {
   String get phoneSkillsTabDraftsNone => '待确认';
 
   @override
-  String get phoneSkillsEmpty => '还没有学会的技能。手机操控办成一件事后，DSH 会起草一份，等你收下。';
+  String get phoneSkillsEmpty => '还没有学会的技能。手机操控完成任务后，可以在「待确认」里查看建议的草稿。';
+
+  @override
+  String get phoneSkillsRecentSkip => '本机最近一次跳过起草的记录';
+
+  @override
+  String get phoneSkillsSkipGoal => '没能确认任务目标。下次可以直接说明要办的事。';
+
+  @override
+  String get phoneSkillsSkipOutcome => '任务未正常结束，或没有最终回复。';
+
+  @override
+  String get phoneSkillsSkipActions => '可用的操作记录不足。最近操作里的条数和可学习的步骤数可能不同。';
+
+  @override
+  String get phoneSkillsSkipModel => '模型没有给出可用的技能草稿。';
+
+  @override
+  String get phoneSkillsSkipExisting => '这次用了已有技能，没有新建草稿。';
+
+  @override
+  String get phoneSkillsSkipProvider => '没能沿用这次任务的模型和服务商。';
+
+  @override
+  String get phoneSkillsSkipOff => '当时手机操控或技能学习已关闭。';
+
+  @override
+  String get phoneSkillsSkipFailed => '没能生成或保存草稿，可在诊断里查看引擎记录。';
 
   @override
   String get phoneSkillsDraftsEmpty => '没有要确认的草稿';
@@ -24406,6 +24493,12 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get plugslotsNewCommandTitle => '在新对话中执行这条命令？';
+
+  @override
+  String get plugslotsNewCommandRun => '新建并执行';
+
+  @override
   String get plugslotsNeedsChat => '先打开一个对话';
 
   @override
@@ -24962,6 +25055,21 @@ class L10nZh extends L10n {
 
   @override
   String get readListFailed => '未更新 · 上次结果';
+
+  @override
+  String get remoteAttentionTitle => '远程收件箱';
+
+  @override
+  String get remoteAttentionRead => '标为已读';
+
+  @override
+  String get remoteAttentionEmpty => '当前主机没有待处理的对话';
+
+  @override
+  String get remoteAttentionChanged => '连接已变更，请从对话列表重新打开收件箱。';
+
+  @override
+  String get remoteAttentionPending => '待处理';
 
   @override
   String get remoteDshMode => '实例管理';
@@ -30158,6 +30266,21 @@ class L10nZh extends L10n {
   String get speechVoiceHello => '你好，这是朗读的声音。';
 
   @override
+  String get speechVoiceOpenAiLegacy => 'OpenAI 将于 2027 年 1 月 6 日停用此语音模型。请在常用服务里手动切换到 OpenAI Realtime。';
+
+  @override
+  String get speechVoiceOpenAiRealtime => '按 Realtime 价格计费，朗读内容可能与原文略有出入。';
+
+  @override
+  String get speechVoiceBreezeLoad => '加载我的音色';
+
+  @override
+  String get speechVoiceBreezeEmpty => '这个账号还没有保存音色，也可以直接填写音色 ID。';
+
+  @override
+  String get speechVoiceBreezeError => '没能加载音色，请检查网络和 API Key。';
+
+  @override
   String get speechVoiceDeepseek => 'DeepSeek';
 
   @override
@@ -30245,7 +30368,7 @@ class L10nZh extends L10n {
   String get speechCallBargeIn => '插话打断';
 
   @override
-  String get speechCallBargeInHint => 'AI 说话时你一开口，它先轻下来；「嗯」「对」它接着说，说别的它就停下听你';
+  String get speechCallBargeInHint => '开启后，说「嗯」「对」时 AI 会继续，说别的会打断它。关闭后，忽略播放期间的语音，聊天忙时新语音排队。';
 
   @override
   String get speechCallSpoken => '口语回答';
@@ -31528,6 +31651,9 @@ class L10nZh extends L10n {
 
   @override
   String get stateSubscriptionUnsupported => '当前引擎不支持订阅登录';
+
+  @override
+  String get stateSubscriptionAccessPolicy => '工作区未允许这项授权。请管理员检查 ChatGPT 外部应用访问策略。';
 
   @override
   String get stateSubscriptionUnreachable => '连不上登录服务，检查网络后重试';
@@ -38975,6 +39101,15 @@ class L10nZh extends L10n {
 
   @override
   String get webRelayUnavailable => '经 DSH Remote 中转时打不开网页版，请在那台电脑上打开';
+
+  @override
+  String get webLegacyEngine => '这个网页内核可能无法加载 DSH 网页版。请更新 Android 系统 WebView，或切回原生界面。';
+
+  @override
+  String get webCompatibility => '网页兼容显示';
+
+  @override
+  String get webCompatibilityHint => '本机或 SSH 网页画面卡住、触摸无响应时可试用。切换会重载网页，请先保存草稿。';
 
   @override
   String get webMissingStructuredClone => '当前网页内核缺少 structuredClone，插件加载失败。请更新 Android 系统 WebView 后重新打开。';

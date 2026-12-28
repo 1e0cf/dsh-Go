@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/ui/chat/chat_list.dart';
 import 'package:dsh_app/ui/chat/chat_rows.dart';
+import 'package:dsh_app/ui/chat/chat_rows_cache.dart';
 import 'package:dsh_app/ui/chat/media/media_paths.dart';
 import 'package:dsh_app/ui/chat/tool_view.dart' show ToolCardPlacement;
 import 'package:dsh_app/ui/chat/widgets/assistant_message.dart';
@@ -39,6 +40,33 @@ void _expectUniqueKeys(List<ChatRow> rows) {
 }
 
 void main() {
+  test('switching to all replies unfolds only text and refreshes cached rows without new events', () {
+    final turn = _trace(0, 8);
+    final state = ChatState(
+      loading: false,
+      items: [
+        user(1, 'question'),
+        assistant(2, 'First update', reasoning: 'initial plan'),
+        tool('read', 'read', {'file_path': 'example.dart'}),
+        assistant(4, 'Another update', reasoning: 'checking'),
+        assistant(6, 'Done'),
+      ],
+      turns: [turn],
+    );
+    final cache = ChatRowsCache();
+    expect(_visibleText(cache.update(state, foldTurns: true)), ['Done']);
+    final all = cache.update(state, foldTurns: true, keepFoldedReplies: true);
+    expect(_visibleText(all), ['First update', 'Another update', 'Done']);
+    final summary = all.whereType<TurnProcessRow>().single;
+    expect(summary.messages, 0);
+    expect(summary.toolCalls, 1);
+    expect(summary.rows.whereType<AssistantRow>().map((r) => r.item.reasoning), ['initial plan', 'checking']);
+    expect(all.whereType<AssistantRow>().every((r) => r.item.reasoning.isEmpty), isTrue);
+    expect(all.whereType<AssistantRow>().where((r) => r.showActions).single.footnote, same(turn));
+    _expectUniqueKeys(all);
+    expect(_visibleText(cache.update(state, foldTurns: true)), ['Done']);
+  });
+
   test('all explicit final answers stay out; progress and thinking fold', () {
     final turn = _trace(0, 9);
     final rows = deriveRows(
@@ -138,6 +166,24 @@ void main() {
     final process = rows.whereType<TurnProcessRow>().single;
     expect(process.messages, 1);
     expect((process.rows.single as AssistantRow).item.text, 'Working');
+  });
+
+  test('a search hit reveals only that progress message and retains the final answer actions', () {
+    final turn = _trace(0, 5);
+    final match = assistant(3, 'Match', reasoning: 'internal notes');
+    final rows = deriveRows(
+      items: [user(1, 'question'), assistant(2, 'Working'), match, assistant(4, 'Answer')],
+      turns: [turn],
+      foldTurns: true,
+      revealReply: match.key,
+    );
+    expect(_visibleText(rows), ['Match', 'Answer']);
+    expect(rows.whereType<TurnProcessRow>().single.messages, 1);
+    final visible = rows.whereType<AssistantRow>();
+    expect(visible.first.item.reasoning, isEmpty);
+    expect(visible.first.showActions, isFalse);
+    expect(visible.last.footnote, same(turn));
+    _expectUniqueKeys(rows);
   });
 
   test('final-answer selection never crosses a user steer or a turn boundary', () {

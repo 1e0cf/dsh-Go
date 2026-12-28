@@ -836,6 +836,7 @@ void main() {
       expect(find.textContaining('已上传'), findsOneWidget);
       expect(File('${folder.path}/voice-sample.wav').existsSync(), isTrue);
 
+      await tester.scrollUntilVisible(find.text('试听'), 300, scrollable: find.byType(Scrollable).first);
       await tester.tap(find.text('试听'));
       for (var i = 0; i < 20 && !calls.any((c) => c.method == 'play'); i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
@@ -857,6 +858,7 @@ void main() {
       expect(container.read(companionVoiceSettingsProvider)!.on, isTrue);
       expect(container.read(companionVoiceSettingsProvider)!.cloneOn, isTrue);
 
+      await tester.scrollUntilVisible(find.text('让她出声'), -300, scrollable: find.byType(Scrollable).first);
       await tester.runAsync(() async {
         copying = Completer<void>();
         await tester.tap(find.text('换一段'));

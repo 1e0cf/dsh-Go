@@ -7306,6 +7306,24 @@ class L10nJa extends L10n {
   String get chatThinking => '思考';
 
   @override
+  String get chatKeepFoldedReplies => '折りたたんでもすべての返信を表示';
+
+  @override
+  String get chatTranslateHint => 'ホストに設定した翻訳サービスでこのメッセージを翻訳します';
+
+  @override
+  String get chatNeedsCollapsedSteps => '「完了後に過程を折りたたむ」をオンにすると使用できます';
+
+  @override
+  String get chatRecentSkillsPreview => 'このワークスペースとプリセットで前回読み込んだスキルです。会話の開始時に更新されます。';
+
+  @override
+  String get chatEqualWidthCapsules => 'ショートカットを均等幅で表示';
+
+  @override
+  String get chatEqualWidthCapsulesHint => '入力欄の上の空き幅を均等に使います。収まらない場合は横にスクロールできます。権限ボタンは左端に固定されます。';
+
+  @override
   String get chatTranslate => '翻訳';
 
   @override
@@ -16767,6 +16785,48 @@ class L10nJa extends L10n {
   String get hubPrivacy => 'プライバシーと共有';
 
   @override
+  String get hubRecentsPreview => '最近使ったアプリでプレビューを隠す';
+
+  @override
+  String get hubRecentsPreviewHint => 'アプリの切り替え時にサムネイルを隠します。アプリ内では引き続きスクリーンショットを撮れます。';
+
+  @override
+  String get hubBackupTitle => 'アプリ設定のバックアップと復元';
+
+  @override
+  String get hubBackupInfo => 'テーマモード、チャットの文字サイズ、アシスタントのアイコンの大きさ、入力と表示の設定を書き出します。会話、鍵、パスワードは含みません。';
+
+  @override
+  String get hubBackupSsh => 'SSH の接続先も書き出す';
+
+  @override
+  String get hubBackupSshHint => 'ホスト名、アドレス、ユーザー名は平文で保存されます。信頼の記録や起動コマンドは含みません。';
+
+  @override
+  String get hubBackupSave => 'ファイルに書き出す';
+
+  @override
+  String get hubBackupOpen => 'ファイルから復元';
+
+  @override
+  String get hubBackupRestore => '設定を復元';
+
+  @override
+  String get hubBackupConfirm => '現在のテーマモード、文字とアイコンのサイズ、チャットの設定をバックアップの内容で置き換えます。';
+
+  @override
+  String get hubBackupHosts => '既存のホストは変更せず、新しい接続先だけを追加します。初回接続時に再確認が必要です。';
+
+  @override
+  String get hubBackupInvalid => '有効な DSH Go アプリ設定のバックアップを選んでください。';
+
+  @override
+  String get hubBackupFailed => '一部の設定を復元できませんでした。もう一度お試しください。';
+
+  @override
+  String get hubBackupSaved => 'アプリ設定を復元しました';
+
+  @override
   String get hubPrivacySharing => '共有';
 
   @override
@@ -22171,7 +22231,7 @@ class L10nJa extends L10n {
   String get phoneSkillsLearn => '成功した操作から学習';
 
   @override
-  String get phoneSkillsLearnHint => 'スマホ操作でうまくいった手順をスキル下書きとして提案し、承認したものだけ使用します';
+  String get phoneSkillsLearnHint => '再利用できる操作をスキルの下書きにします。承認したものだけを使います。';
 
   @override
   String get phoneSkillsLearnOffHint => 'オフの間は新しい下書きを作りません（承認済みのスキルは引き続き利用可能）';
@@ -22188,7 +22248,34 @@ class L10nJa extends L10n {
   String get phoneSkillsTabDraftsNone => '確認待ち';
 
   @override
-  String get phoneSkillsEmpty => 'まだ習得したスキルがありません。スマホ操作でタスクを完了すると、DSH がスキル下書きを作成して承認を求めます。';
+  String get phoneSkillsEmpty => 'まだスキルがありません。スマホ操作が終わったら、確認待ちの下書きがあるか確認できます。';
+
+  @override
+  String get phoneSkillsRecentSkip => 'この端末で最後に下書きを見送った記録';
+
+  @override
+  String get phoneSkillsSkipGoal => 'タスクの目的を確認できませんでした。次は目的を直接伝えてください。';
+
+  @override
+  String get phoneSkillsSkipOutcome => 'タスクが正常に終了しなかったか、最終回答がありませんでした。';
+
+  @override
+  String get phoneSkillsSkipActions => '利用できる操作記録が不足しています。最近の操作すべてが学習対象になるわけではありません。';
+
+  @override
+  String get phoneSkillsSkipModel => 'モデルから利用できる下書きが返されませんでした。';
+
+  @override
+  String get phoneSkillsSkipExisting => '既存のスキルを使ったため、新しい下書きは作成されませんでした。';
+
+  @override
+  String get phoneSkillsSkipProvider => 'タスクと同じモデルとプロバイダーを利用できませんでした。';
+
+  @override
+  String get phoneSkillsSkipOff => 'その時点でスマホ操作または学習がオフでした。';
+
+  @override
+  String get phoneSkillsSkipFailed => '下書きの作成または保存に失敗しました。診断でエンジンログを確認してください。';
 
   @override
   String get phoneSkillsDraftsEmpty => '確認待ちの下書きはありません';
@@ -24487,6 +24574,12 @@ class L10nJa extends L10n {
   }
 
   @override
+  String get plugslotsNewCommandTitle => '新しいチャットでこのコマンドを実行しますか？';
+
+  @override
+  String get plugslotsNewCommandRun => '作成して実行';
+
+  @override
   String get plugslotsNeedsChat => '先にチャットを開いてください';
 
   @override
@@ -25043,6 +25136,21 @@ class L10nJa extends L10n {
 
   @override
   String get readListFailed => '未更新 · 前回の結果';
+
+  @override
+  String get remoteAttentionTitle => 'リモート受信トレイ';
+
+  @override
+  String get remoteAttentionRead => '既読にする';
+
+  @override
+  String get remoteAttentionEmpty => 'このホストに保留中のセッションはありません';
+
+  @override
+  String get remoteAttentionChanged => '接続が変わりました。チャット一覧から受信トレイを開き直してください。';
+
+  @override
+  String get remoteAttentionPending => '待機中';
 
   @override
   String get remoteDshMode => 'インスタンス管理';
@@ -30266,6 +30374,21 @@ class L10nJa extends L10n {
   String get speechVoiceHello => 'こんにちは、これが読み上げの声です。';
 
   @override
+  String get speechVoiceOpenAiLegacy => 'この音声モデル は 2027 年 1 月 6 日に提供終了となります。よく使うサービスで OpenAI Realtime に切り替えてください。';
+
+  @override
+  String get speechVoiceOpenAiRealtime => 'Realtime の料金が適用されます。読み上げ内容が原文と少し異なる場合があります。';
+
+  @override
+  String get speechVoiceBreezeLoad => '自分の音声を読み込む';
+
+  @override
+  String get speechVoiceBreezeEmpty => 'このアカウントに保存された音声はありません。音声 ID を直接入力することもできます。';
+
+  @override
+  String get speechVoiceBreezeError => '音声を読み込めませんでした。通信状況と API キーを確認してください。';
+
+  @override
   String get speechVoiceDeepseek => 'DeepSeek';
 
   @override
@@ -30353,7 +30476,8 @@ class L10nJa extends L10n {
   String get speechCallBargeIn => '話しかけて割り込む';
 
   @override
-  String get speechCallBargeInHint => 'AIが話している途中で声を出すと音量が下がります。「うん」「はい」などの相づちなら続き、別の言葉なら止まって聞き取ります';
+  String get speechCallBargeInHint =>
+      'オンのときは「うん」などの相づちなら AI は話し続け、別の言葉で中断します。オフのときは再生中の発話を無視し、チャットの処理中は新しい音声メッセージを順番に送ります。';
 
   @override
   String get speechCallSpoken => '話し言葉で回答';
@@ -31638,6 +31762,9 @@ class L10nJa extends L10n {
 
   @override
   String get stateSubscriptionUnsupported => '現在のエンジンはサブスクリプションログインに対応していません';
+
+  @override
+  String get stateSubscriptionAccessPolicy => 'このワークスペースでは認証が許可されていません。管理者に ChatGPT の外部アプリへのアクセス設定の確認を依頼してください。';
 
   @override
   String get stateSubscriptionUnreachable => 'ログインサービスに接続できません。ネットワークを確認して再試行してください';
@@ -39103,6 +39230,15 @@ class L10nJa extends L10n {
 
   @override
   String get webRelayUnavailable => 'DSH Remote経由ではDSH Webを開けません。対象のPC上で開いてください';
+
+  @override
+  String get webLegacyEngine => 'このブラウザでは DSH Web を読み込めない場合があります。Android システムの WebView を更新するか、ネイティブ画面に戻ってください。';
+
+  @override
+  String get webCompatibility => 'ウェブ表示の互換モード';
+
+  @override
+  String get webCompatibilityHint => 'ローカルや SSH のページが固まる、またはタップに反応しない場合にお試しください。切り替えると再読み込みされるため、下書きを先に保存してください。';
 
   @override
   String get webMissingStructuredClone =>

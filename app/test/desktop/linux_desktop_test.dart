@@ -928,6 +928,7 @@ void main() {
       debugDesktop = false;
       await tester.pumpWidget(wrapInterface('linux'));
       await tester.pump();
+      await tester.scrollUntilVisible(find.text('声音与触感'), 320, scrollable: find.byType(Scrollable).first);
       expect(find.text('声音与触感'), findsOneWidget);
       expect(find.text('界面音效'), findsOneWidget);
     });

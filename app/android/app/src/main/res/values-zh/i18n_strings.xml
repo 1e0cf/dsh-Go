@@ -125,6 +125,7 @@
     <string name="pet_label">宠物</string>
     <string name="pet_open_channel">从宠物打开</string>
     <string name="pet_tap_open">点这里打开</string>
+    <string name="pet_open_blocked">请允许 DSH Go 在后台弹出界面，或开启宠物通知。</string>
     <string name="pet_probe_title">修复登录</string>
     <string name="pet_probe_done">做完了</string>
     <string name="pet_probe_public">有一轮完成了</string>

@@ -14,6 +14,8 @@ void main() {
   setUp(() {
     said = [];
     StartupTrace.reset();
+    final previous = StartupTrace.limit;
+    addTearDown(() => StartupTrace.limit = previous);
     StartupTrace.limit = const Duration(milliseconds: 20);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('dsh/startup'),
@@ -32,6 +34,11 @@ void main() {
   testWidgets('a step that throws is noted and the app goes on', (tester) async {
     await tester.runAsync(() => StartupTrace.step('paths', () async => throw StateError('no')));
     expect(said.last, 'mark:paths failed: Bad state: no');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('a failed preload masks credentials before notifying the native startup watch', (tester) async {
+    await tester.runAsync(() => StartupTrace.step('agent', () async => throw StateError('lookup token=test-only')));
+    expect(said, ['mark:agent…', 'mark:agent failed: Bad state: lookup token=•••']);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('a step that works just passes', (tester) async {
@@ -108,12 +115,14 @@ void main() {
     await tester.runAsync(() => StartupTrace.step('language', () async => null));
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets('other platforms run the step as they always did, and say nothing', (tester) async {
+  testWidgets('without iOS tracing only a HarmonyOS build continues past a failed preload', (tester) async {
     await tester.runAsync(() async {
       var ran = false;
       await StartupTrace.step('language', () async => ran = true);
       expect(ran, isTrue);
-      await expectLater(StartupTrace.step('launch', () async => throw StateError('no')), throwsStateError);
+      const hap = bool.fromEnvironment('DSH_OHOS_BUILD');
+      final failed = StartupTrace.step('launch', () async => throw StateError('no'));
+      await expectLater(failed, hap ? completes : throwsStateError);
     });
     StartupTrace.mark('x');
     StartupTrace.finished();

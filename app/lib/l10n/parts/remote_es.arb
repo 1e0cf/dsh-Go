@@ -1,4 +1,9 @@
 {
+  "remoteAttentionTitle": "Bandeja remota",
+  "remoteAttentionRead": "Marcar como leído",
+  "remoteAttentionEmpty": "No hay sesiones pendientes en este host",
+  "remoteAttentionChanged": "La conexión cambió. Vuelve a abrir la bandeja desde la lista de chats.",
+  "remoteAttentionPending": "En espera",
   "remoteDshMode": "Gestión de instancia",
   "remoteManaged": "DSH gestionado",
   "remoteAttachOnly": "DSH existente",

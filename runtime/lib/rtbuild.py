@@ -1065,6 +1065,12 @@ def bridge_shared_rows():
                         "name: %s/lib/companion/full-context.js" % DSH_GO_BRIDGE)
 
 
+def guest_path(with_python):
+    # pip scripts live beside the bundled interpreter, outside Ubuntu's PATH.
+    scripts = "/opt/python/bin:" if with_python else ""
+    return f"/usr/local/sbin:/usr/local/bin:{scripts}/usr/sbin:/usr/bin:/sbin:/bin"
+
+
 def overlay_entries(runtime_info, with_python=False, with_pnpm=False, with_bridge=False):
     """Files dsh-app adds to the rootfs. Kept here so the recipe lives in one place."""
     E = {}
@@ -1090,7 +1096,7 @@ def overlay_entries(runtime_info, with_python=False, with_pnpm=False, with_bridg
     s("etc/localtime", "../usr/share/zoneinfo/Etc/UTC")
     f("etc/profile.d/dsh-app.sh",
       "# dsh-app guest defaults (login shells). The launcher passes the same values via env -i.\n"
-      "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n"
+      f"export PATH={guest_path(with_python)}\n"
       "export HOME=\"${HOME:-/root}\"\n"
       "export LANG=\"${LANG:-C.UTF-8}\"\n"
       "export TERM=\"${TERM:-xterm-256color}\"\n"
@@ -1828,11 +1834,11 @@ def cmd_assemble(args):
 # ---------------------------------------------------------------------------
 # manifest
 # ---------------------------------------------------------------------------
-def launch_template():
+def launch_template(with_python=False):
     """The proot invocation the app runs (placeholders expanded by DshProcess.kt)."""
     guest_env = [
         "HOME=/root", "USER=root", "LOGNAME=root", "SHELL=/bin/bash",
-        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "PATH=" + guest_path(with_python),
         "LANG=C.UTF-8", "TERM=xterm-256color", "TMPDIR=/tmp",
         "DSH_HOME=/root/.dsh",
         # Linux font discovery appends /fonts; Android's fonts are in the bound /system.
@@ -1978,7 +1984,7 @@ def cmd_manifest(args):
             "nativeAddonInventory": "/opt/dsh-go/direct/native-addons.json",
             "compatibilityGate": "nonempty or unreadable PRoot hard-link backing store selects proot; late L2S targets are refused without data migration",
         },
-        "launch": launch_template(),
+        "launch": launch_template(with_python=bool(report["origins"]["python"])),
         "build": v.get("build", {}),
     }
     with open(args.out + ".tmp", "w") as f:

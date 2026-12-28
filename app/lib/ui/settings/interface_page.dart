@@ -58,6 +58,17 @@ class InterfacePage extends ConsumerWidget {
     final tableTint = ref.watch(tableTintProvider);
     final engine = ref.watch(engineSettingsProvider).value;
     final quickPanel = ref.watch(quickPanelProvider);
+    final capsuleModes = ref.watch(composerCapsuleModeProvider);
+    void setCapsuleMode(String mode, bool on) {
+      final next = ref.read(composerCapsuleModeProvider).toSet();
+      if (on) {
+        next.add(mode);
+      } else {
+        next.remove(mode);
+      }
+      unawaited(ref.read(composerCapsuleModeProvider.notifier).save(next.toList()));
+    }
+
     final startup = ref.watch(appModeProvider.select((s) => s.startup));
     final modes = ref.watch(slimModeProvider.select((s) => s.modes));
     final os = ref.watch(operatingSystemProvider);
@@ -135,6 +146,13 @@ class InterfacePage extends ConsumerWidget {
                 subtitle: l10n.hubSettingsWebPhoneLayoutHint,
                 value: settings.webPhoneLayout,
                 onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setWebPhoneLayout(v)),
+              ),
+            if (os == 'android')
+              SettingsSwitchTile(
+                spot: Spots.webCompatibility,
+                subtitle: l10n.webCompatibilityHint,
+                value: settings.webHybridComposition,
+                onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setWebHybridComposition(v)),
               ),
           ],
         ),
@@ -273,8 +291,14 @@ class InterfacePage extends ConsumerWidget {
             SettingsSwitchTile(
               spot: Spots.recentPluginCapsules,
               subtitle: l10n.hubRecentPluginCapsulesHint,
-              value: ref.watch(composerCapsuleModeProvider).contains('recent'),
-              onChanged: (v) => unawaited(ref.read(composerCapsuleModeProvider.notifier).save(v ? ['recent'] : [])),
+              value: capsuleModes.contains('recent'),
+              onChanged: (v) => setCapsuleMode('recent', v),
+            ),
+            SettingsSwitchTile(
+              spot: Spots.equalWidthCapsules,
+              subtitle: l10n.chatEqualWidthCapsulesHint,
+              value: capsuleModes.contains('equalWidth'),
+              onChanged: (v) => setCapsuleMode('equalWidth', v),
             ),
           ],
         ),

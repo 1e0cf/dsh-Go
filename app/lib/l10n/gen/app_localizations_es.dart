@@ -7749,6 +7749,26 @@ class L10nEs extends L10n {
   String get chatThinking => 'Razonamiento';
 
   @override
+  String get chatKeepFoldedReplies => 'Mostrar todas las respuestas al contraer';
+
+  @override
+  String get chatTranslateHint => 'Traduce este mensaje con el servicio configurado en el servidor';
+
+  @override
+  String get chatNeedsCollapsedSteps => 'Disponible al activar «Contraer pasos al terminar»';
+
+  @override
+  String get chatRecentSkillsPreview =>
+      'Últimas habilidades cargadas para este espacio de trabajo y preajuste. La lista se actualiza al iniciar el chat.';
+
+  @override
+  String get chatEqualWidthCapsules => 'Accesos directos del mismo ancho';
+
+  @override
+  String get chatEqualWidthCapsulesHint =>
+      'Los accesos se reparten el espacio sobre el campo de texto. Desliza si no caben. Los permisos quedan fijos a la izquierda.';
+
+  @override
   String get chatTranslate => 'Traducir';
 
   @override
@@ -17729,6 +17749,53 @@ class L10nEs extends L10n {
   String get hubPrivacy => 'Privacidad y compartir';
 
   @override
+  String get hubRecentsPreview => 'Ocultar vista previa en Recientes';
+
+  @override
+  String get hubRecentsPreviewHint =>
+      'Oculta la miniatura al cambiar de aplicación. Puedes seguir haciendo capturas dentro de la aplicación.';
+
+  @override
+  String get hubBackupTitle => 'Copia y restauración de ajustes';
+
+  @override
+  String get hubBackupInfo =>
+      'Exporta el modo del tema, el tamaño de texto y del avatar del asistente y las preferencias de entrada y visualización. Se excluyen chats, claves y contraseñas.';
+
+  @override
+  String get hubBackupSsh => 'Incluir direcciones SSH al exportar';
+
+  @override
+  String get hubBackupSshHint =>
+      'Los nombres de host, direcciones y nombres de usuario se guardan en texto sin cifrar. Se excluyen registros de confianza y comandos de inicio.';
+
+  @override
+  String get hubBackupSave => 'Exportar archivo';
+
+  @override
+  String get hubBackupOpen => 'Restaurar desde archivo';
+
+  @override
+  String get hubBackupRestore => 'Restaurar ajustes';
+
+  @override
+  String get hubBackupConfirm =>
+      'Se sustituirán el modo del tema, el tamaño del texto y del avatar y las preferencias del chat por los de esta copia.';
+
+  @override
+  String get hubBackupHosts =>
+      'Solo se añadirán direcciones nuevas. Se conservarán los hosts existentes. Verifica cada host nuevo al conectarte.';
+
+  @override
+  String get hubBackupInvalid => 'Elige una copia válida de los ajustes de DSH Go.';
+
+  @override
+  String get hubBackupFailed => 'No se pudieron restaurar todos los ajustes. Inténtalo de nuevo.';
+
+  @override
+  String get hubBackupSaved => 'Ajustes restaurados';
+
+  @override
   String get hubPrivacySharing => 'Compartir';
 
   @override
@@ -23440,7 +23507,7 @@ class L10nEs extends L10n {
 
   @override
   String get phoneSkillsLearnHint =>
-      'Las tareas que salen bien se guardan como borrador; DSH solo las usa si las aceptas';
+      'DSH puede preparar borradores con pasos reutilizables. Solo los usa si los aceptas.';
 
   @override
   String get phoneSkillsLearnOffHint =>
@@ -23459,7 +23526,36 @@ class L10nEs extends L10n {
 
   @override
   String get phoneSkillsEmpty =>
-      'Aún no hay habilidades aprendidas. Cuando Control del teléfono complete una tarea, DSH preparará un borrador para que lo aceptes.';
+      'Aún no hay habilidades. Busca borradores pendientes de revisión después de una tarea.';
+
+  @override
+  String get phoneSkillsRecentSkip => 'Último borrador omitido en este dispositivo';
+
+  @override
+  String get phoneSkillsSkipGoal => 'Faltaba el objetivo de la tarea. Prueba a indicarlo directamente.';
+
+  @override
+  String get phoneSkillsSkipOutcome => 'La tarea no terminó con normalidad o no hubo respuesta final.';
+
+  @override
+  String get phoneSkillsSkipActions =>
+      'Faltan acciones útiles en el historial. No todas las acciones recientes sirven para aprender.';
+
+  @override
+  String get phoneSkillsSkipModel => 'El modelo no devolvió un borrador válido.';
+
+  @override
+  String get phoneSkillsSkipExisting => 'Se usó una habilidad existente y no se creó otro borrador.';
+
+  @override
+  String get phoneSkillsSkipProvider => 'No se pudieron reutilizar el modelo y el proveedor de la tarea.';
+
+  @override
+  String get phoneSkillsSkipOff => 'El control del teléfono o el aprendizaje estaban desactivados.';
+
+  @override
+  String get phoneSkillsSkipFailed =>
+      'No se pudo crear o guardar el borrador. Consulta el registro del motor en Diagnóstico.';
 
   @override
   String get phoneSkillsDraftsEmpty => 'No hay borradores por revisar';
@@ -25874,6 +25970,12 @@ class L10nEs extends L10n {
   }
 
   @override
+  String get plugslotsNewCommandTitle => '¿Ejecutar este comando en un chat nuevo?';
+
+  @override
+  String get plugslotsNewCommandRun => 'Crear y ejecutar';
+
+  @override
   String get plugslotsNeedsChat => 'Abre un chat primero';
 
   @override
@@ -26451,6 +26553,21 @@ class L10nEs extends L10n {
 
   @override
   String get readListFailed => 'Sin actualizar · resultados anteriores';
+
+  @override
+  String get remoteAttentionTitle => 'Bandeja remota';
+
+  @override
+  String get remoteAttentionRead => 'Marcar como leído';
+
+  @override
+  String get remoteAttentionEmpty => 'No hay sesiones pendientes en este host';
+
+  @override
+  String get remoteAttentionChanged => 'La conexión cambió. Vuelve a abrir la bandeja desde la lista de chats.';
+
+  @override
+  String get remoteAttentionPending => 'En espera';
 
   @override
   String get remoteDshMode => 'Gestión de instancia';
@@ -32054,6 +32171,23 @@ class L10nEs extends L10n {
   String get speechVoiceHello => 'Hola, esta es la voz de lectura.';
 
   @override
+  String get speechVoiceOpenAiLegacy =>
+      'OpenAI retirará este modelo de voz el 6 de enero de 2027. Selecciona OpenAI Realtime en Servicios populares.';
+
+  @override
+  String get speechVoiceOpenAiRealtime =>
+      'Se aplican las tarifas de Realtime. La lectura puede diferir ligeramente del texto original.';
+
+  @override
+  String get speechVoiceBreezeLoad => 'Cargar mis voces';
+
+  @override
+  String get speechVoiceBreezeEmpty => 'Esta cuenta no tiene voces guardadas. También puedes introducir un ID de voz.';
+
+  @override
+  String get speechVoiceBreezeError => 'No se han podido cargar las voces. Comprueba la conexión y la clave API.';
+
+  @override
   String get speechVoiceDeepseek => 'DeepSeek';
 
   @override
@@ -32148,7 +32282,7 @@ class L10nEs extends L10n {
 
   @override
   String get speechCallBargeInHint =>
-      'Si hablas mientras la IA responde, bajará el volumen; un \"sí\" o \"ajá\" la deja seguir, cualquier otra cosa la detiene para escucharte';
+      'Con esta opción activa, un «sí» deja que la IA continúe y otras palabras la interrumpen. Al desactivarla, se ignora la voz durante la reproducción y los mensajes de voz esperan si el chat está ocupado.';
 
   @override
   String get speechCallSpoken => 'Respuestas habladas';
@@ -33468,6 +33602,10 @@ class L10nEs extends L10n {
 
   @override
   String get stateSubscriptionUnsupported => 'Este motor no admite inicio de sesión por suscripción';
+
+  @override
+  String get stateSubscriptionAccessPolicy =>
+      'El espacio de trabajo no permite esta autorización. Pide al administrador que revise la política de acceso a aplicaciones externas de ChatGPT.';
 
   @override
   String get stateSubscriptionUnreachable =>
@@ -41600,6 +41738,17 @@ class L10nEs extends L10n {
 
   @override
   String get webRelayUnavailable => 'DSH Web no está disponible a través de DSH Remote. Ábrelo en ese equipo.';
+
+  @override
+  String get webLegacyEngine =>
+      'Este motor web podría ser demasiado antiguo para DSH Web. Actualiza Android System WebView o cambia a la interfaz nativa.';
+
+  @override
+  String get webCompatibility => 'Compatibilidad de vista web';
+
+  @override
+  String get webCompatibilityHint =>
+      'Pruébala si una página local o SSH se queda bloqueada o no responde. El cambio recarga la página. Guarda el borrador antes.';
 
   @override
   String get webMissingStructuredClone =>

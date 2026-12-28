@@ -136,9 +136,10 @@ class FakeNavigationDelegate extends PlatformNavigationDelegate {
   ProgressCallback? onProgress;
   WebResourceErrorCallback? onWebResourceError;
   HttpResponseErrorCallback? onHttpError;
+  NavigationRequestCallback? navigate;
 
   @override
-  Future<void> setOnNavigationRequest(NavigationRequestCallback onNavigationRequest) async {}
+  Future<void> setOnNavigationRequest(NavigationRequestCallback callback) async => navigate = callback;
 
   @override
   Future<void> setOnPageStarted(PageEventCallback onPageStarted) async => this.onPageStarted = onPageStarted;

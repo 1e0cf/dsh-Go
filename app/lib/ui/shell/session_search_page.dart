@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../desktop/platform.dart';
 import '../../desktop/ui/desktop_bits.dart' show desktopFocusRing, desktopHoverFill;
 import '../../l10n/l10n.dart';
+import '../../state/chat_reveal.dart';
 import '../../state/connection_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/session_deletion_state.dart';
@@ -218,13 +219,24 @@ class _SessionSearchPageState extends ConsumerState<SessionSearchPage> {
   bool _activateHighlighted() {
     if (_flatResults.isEmpty) return false;
     final index = _selectedIndex.clamp(0, _flatResults.length - 1);
-    final result = _flatResults[index];
-    if (result.archived) {
-      unawaited(_openArchived(context, ref, result.session, (id) => Navigator.of(context).pop(id)));
-    } else {
-      Navigator.of(context).pop(result.session.sessionId);
-    }
+    _pick(_flatResults[index]);
     return true;
+  }
+
+  void _pick(SessionSearchResult result) {
+    void open(String id) {
+      final snippet = result.snippet?.trim();
+      if (snippet != null && snippet.isNotEmpty && snippet != '…') {
+        ref.read(chatRevealProvider.notifier).reveal(id, searchSnippet: snippet, toTurn: true);
+      }
+      Navigator.of(context).pop(id);
+    }
+
+    if (result.archived) {
+      unawaited(_openArchived(context, ref, result.session, open));
+    } else {
+      open(result.session.sessionId);
+    }
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -329,7 +341,7 @@ class _SessionSearchPageState extends ConsumerState<SessionSearchPage> {
                         archivedOnly: widget.archivedOnly,
                         highlightedKey: _highlightedKey,
                         onResults: _syncResults,
-                        onPick: (id) => Navigator.of(context).pop(id),
+                        onPick: _pick,
                       ),
                     ),
                   ),
@@ -432,7 +444,7 @@ class _SearchBody extends ConsumerWidget {
   final GlobalKey? highlightedKey;
   final int Function(List<SessionSearchResult>) onResults;
 
-  final ValueChanged<String> onPick;
+  final ValueChanged<SessionSearchResult> onPick;
   final DateTime? now;
 
   @override
@@ -528,7 +540,7 @@ class _SearchBody extends ConsumerWidget {
         current: r.session.sessionId == current,
         highlighted: highlighted,
         now: clock,
-        onTap: () => r.archived ? _openArchived(context, ref, r.session, onPick) : onPick(r.session.sessionId),
+        onTap: () => onPick(r),
       );
     }
 

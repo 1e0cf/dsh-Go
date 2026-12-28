@@ -312,6 +312,17 @@ void main() {
       expect(_platform.controller.scripts.any((s) => s.contains('__dshAppSidebar')), isTrue);
     });
 
+    testWidgets('Android explains an old WebView without navigating or sharing the launch URL', (tester) async {
+      await _pump(tester, _phonePortrait);
+      final web = _platform.controller;
+      web.post('DshAppSidebar', 'legacyWebView');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('切回原生界面'), findsOneWidget);
+      expect(web.loads, [_url]);
+      expect(web.reloads, 0);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
     testWidgets('Android explains a missing structuredClone at plugin boot without reopening the page', (tester) async {
       await _pump(tester, _phonePortrait, phoneLayout: false);
       final web = _platform.controller;

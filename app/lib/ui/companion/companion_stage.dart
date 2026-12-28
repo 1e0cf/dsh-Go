@@ -181,7 +181,7 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
   /// one gives up, and the retired page is no longer heard.
   int _generation = 0;
   Timer? _timeout;
-  bool _contextLost = false;
+  bool _waitingForReady = false;
   AppLifecycleState? _lifecycle;
   bool _routeVisible = true;
   bool? _appliedPause;
@@ -227,20 +227,25 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
     _ => false,
   };
 
+  void _restartTimeout() {
+    _timeout?.cancel();
+    _timeout = Timer(_readyTimeout, () => _fail('timeout'));
+  }
+
   void _syncVisibility() {
-    if (!widget.controller._ready) return;
     final visible = _routeVisible && (_lifecycle == null || _lifecycle == AppLifecycleState.resumed);
-    // The WebView reloads on WebGL restoration. Give it the same budget as
-    // initial loading, but never time out a suspended room.
-    if (_contextLost) {
-      if (visible) {
-        _timeout ??= Timer(_readyTimeout, () => _fail('timeout'));
+    // Initial load and WebGL restoration both need a visible room to draw.
+    // Cover previews run offstage and keep their own deadline.
+    if (_waitingForReady) {
+      if (visible || _cover) {
+        if (_timeout == null) _restartTimeout();
       } else {
         _timeout?.cancel();
         _timeout = null;
       }
     }
-    final pause = !visible || _contextLost;
+    if (!widget.controller._ready) return;
+    final pause = !visible || _waitingForReady;
     final nativePause = !_routeVisible || _lifecycleHidden;
     if (!nativePause) _setNativePaused(false);
     if (_appliedPause != pause) {
@@ -370,7 +375,8 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
         _web = web;
         widget.controller._web = web;
       });
-      _timeout = Timer(_readyTimeout, () => _fail('timeout'));
+      _waitingForReady = true;
+      _syncVisibility();
       await web.loadRequest(page);
     } on Object catch (error) {
       if (generation == _generation) _fail('$error');
@@ -384,7 +390,7 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
     if (kDebugMode) debugPrint('[companion] stage retired: $why');
     if (mounted) {
       _generation++;
-      _timeout?.cancel();
+      _stopWaiting();
       widget.controller
         .._web = null
         .._ready = false;
@@ -436,6 +442,7 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
               _fail('cover png');
               return;
             }
+            _stopWaiting();
             onCover(png);
           } on FormatException {
             _fail('cover format');
@@ -446,14 +453,14 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
       return;
     }
     switch (message['type']) {
+      case 'loading':
+        if (_timeout != null) _restartTimeout();
       case 'contextLost':
         if (!widget.controller._ready) return;
-        _contextLost = true;
+        _waitingForReady = true;
         _syncVisibility();
       case 'ready':
-        _timeout?.cancel();
-        _timeout = null;
-        _contextLost = false;
+        _stopWaiting();
         widget.controller._ready = true;
         _appliedPause = null;
         _syncVisibility();
@@ -543,9 +550,14 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
     }
   }
 
-  void _fail(String why) {
-    _contextLost = false;
+  void _stopWaiting() {
+    _waitingForReady = false;
     _timeout?.cancel();
+    _timeout = null;
+  }
+
+  void _fail(String why) {
+    _stopWaiting();
     if (mounted) widget.events.onFailed(why);
   }
 
@@ -560,7 +572,7 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_platformEvents?.cancel());
     _generation++;
-    _timeout?.cancel();
+    _stopWaiting();
     widget.controller
       .._web = null
       .._ready = false;

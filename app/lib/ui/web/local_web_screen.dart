@@ -44,16 +44,18 @@ class LocalWebScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(localRuntimeProvider.select((s) => s.status));
     final phoneLayout = ref.watch(settingsProvider.select((s) => s.webPhoneLayout));
+    final hybrid = ref.watch(settingsProvider.select((s) => s.webHybridComposition));
     if (status.isRunning) {
       return WebViewPage(
         // A replacement listener can move ports without rotating its token.
-        key: ValueKey((status.baseUrl, status.token, phoneLayout)),
+        key: ValueKey((status.baseUrl, status.token, phoneLayout, hybrid)),
         url: localWebUri(status.baseUrl!, status.token!),
         title: context.l10n.webTitle,
         subtitle: context.l10n.commonThisPhone,
         externalDisabledReason: context.l10n.webLocalAppOnly,
         dshWeb: true,
         phoneLayout: phoneLayout,
+        hybridComposition: hybrid,
         openTarget: target,
         leading: handle,
         root: handle != null,

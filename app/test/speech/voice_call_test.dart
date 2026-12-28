@@ -401,17 +401,87 @@ void main() {
     expect(rig.conversation.interrupts, 1);
   });
 
-  test('echo after a hard cut is not forwarded or applied to the next speech', () async {
+  test('a speaker voice with fixed volume waits for the words before cutting off', () async {
     final rig = await speaking(makeVoice: () => FakeOut()..canDuck = false);
     addTearDown(rig.call.dispose);
     rig.outs.single.heard = '好的，我来详细说一说。';
     await over(rig, '我来详细说一说');
     expect(rig.conversation.sent, hasLength(1));
+    expect(rig.call.phase, CallPhase.speaking);
+    expect(rig.outs.single.stopped, isFalse);
+    await over(rig, '等一下');
+    expect(rig.outs.single.stopped, isTrue);
     expect(rig.call.phase, CallPhase.listening);
+    rig.cloud.text = '我来详细说一说';
     await rig.say();
     expect(rig.conversation.sent.last, endsWith('我来详细说一说'));
     expect(rig.conversation.sent, hasLength(2));
   });
+
+  Future<_Rig> overlap(WidgetTester tester) async {
+    final rig = _Rig();
+    addTearDown(rig.call.dispose);
+    await rig.call.start();
+    rig.audio.emit(const SpeechStart(over: false));
+    rig.audio.emit(Utterance(_Rig.second, const Duration(seconds: 1)));
+    await tester.pump();
+    rig.conversation.reply('好的，我来详细说一说。先说第一点。');
+    rig.outs.single.emit(const SpeechOutStarted());
+    rig.outs.single.heard = '好的，我来详细说一说。';
+    rig.audio.emit(const SpeechStart(over: true));
+    return rig;
+  }
+
+  testWidgets('confirmed live echo survives the interruption deadline and advancing playback', (tester) async {
+    final rig = await overlap(tester);
+    rig.call.live('我来详细说一说');
+    rig.outs.single.heard += '先说第一点。';
+    rig.call.live('我来详细说一说。');
+    await tester.pump(const Duration(seconds: 2));
+    expect(rig.conversation.interrupts, 0);
+    rig.cloud.text = '我来详细说一说。';
+    rig.audio.emit(Utterance(_Rig.second, const Duration(seconds: 2)));
+    await tester.pump();
+    expect(rig.conversation.sent, hasLength(1));
+    expect(rig.call.phase, CallPhase.speaking);
+    expect(rig.outs.single.ducks, [true, false]);
+  });
+
+  testWidgets('echo after a hard cut is not forwarded or applied to the next speech', (tester) async {
+    final rig = await overlap(tester);
+    await tester.pump(const Duration(seconds: 2));
+    expect(rig.conversation.interrupts, 1);
+    rig.cloud.text = '我来详细说一说';
+    rig.audio.emit(Utterance(_Rig.second, const Duration(seconds: 2)));
+    await tester.pump();
+    expect(rig.conversation.sent, hasLength(1));
+    rig.audio.emit(const SpeechStart(over: false));
+    rig.audio.emit(Utterance(_Rig.second, const Duration(seconds: 1)));
+    await tester.pump();
+    expect(rig.conversation.sent, hasLength(2));
+    rig.call.hangUp();
+  });
+
+  for (final control in ['mute', 'notification', 'bargeIn']) {
+    testWidgets('$control retires a pending overlap and its delayed utterance', (tester) async {
+      final rig = await overlap(tester);
+      switch (control) {
+        case 'mute':
+          rig.call.setMuted(true);
+        case 'notification':
+          rig.audio.emit(const CallActionEvent('mute', muted: true));
+        case 'bargeIn':
+          rig.call.setBargeIn(false);
+      }
+      await tester.pump(const Duration(seconds: 2));
+      rig.audio.emit(Utterance(_Rig.second, const Duration(seconds: 2)));
+      await tester.pump();
+      expect(rig.conversation.interrupts, 0);
+      expect(rig.outs.single.ducks, [true, false]);
+      expect(rig.call.phase, CallPhase.speaking);
+      expect(rig.cloud.heard, hasLength(1));
+    });
+  }
 
   test('earpiece and words not yet spoken still count as interruptions', () async {
     final rig = await speaking();

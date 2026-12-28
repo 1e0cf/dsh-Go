@@ -67,6 +67,7 @@ import 'widgets/background_task_notice.dart';
 import 'widgets/change_card.dart';
 import 'widgets/command_row.dart';
 import 'widgets/message_stamp.dart';
+import 'widgets/message_translation.dart';
 import 'widgets/notice_row.dart';
 import 'widgets/peer_message.dart';
 import 'widgets/question_card.dart';
@@ -274,6 +275,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   bool _running = false;
   bool _hasVersions = false;
   ChatReveal? _openingVersion;
+  String? _searchKey;
   bool _readingVersionHistory = false;
   int? _versionReadCursor;
   int? _bindingVersionSeq;
@@ -309,9 +311,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     super.initState();
     widget.toTop?.onTap = _goToTop;
     final reveal = ref.read(chatRevealProvider);
-    if (reveal != null &&
-        reveal.sessionId == widget.sessionId &&
-        (reveal.promptSeq != null || reveal.messageId != null)) {
+    if (reveal != null && reveal.sessionId == widget.sessionId && reveal.hasTarget) {
       if (reveal.host == ref.read(activeHostProvider)) _openingVersion = reveal;
       _afterFrame(() => ref.read(chatRevealProvider.notifier).consumeVersion(reveal));
     }
@@ -419,6 +419,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   void _deriveRows(
     ChatState s, {
     required bool foldTurns,
+    required bool keepFoldedReplies,
     List<TurnArtifacts> artifacts = const [],
     bool compactTools = false,
   }) {
@@ -434,6 +435,8 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     _builtState = s;
     final inputs = (
       foldTurns,
+      keepFoldedReplies,
+      _searchKey,
       compactTools,
       _expandDetails,
       artifacts,
@@ -486,6 +489,8 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     _rows = _rowCache.update(
       s,
       foldTurns: foldTurns,
+      keepFoldedReplies: keepFoldedReplies,
+      revealReply: _searchKey,
       artifacts: artifacts,
       compactTools: compactTools,
       expandTools: _expandDetails,
@@ -805,16 +810,15 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     _readingVersionHistory = true;
     _versionReadCursor = cursor;
     _afterFrame(() async {
-      if (!_ownsVersionOpen(reveal)) {
-        _readingVersionHistory = false;
-        return;
-      }
-      await chat.loadOlder();
-      if (_ownsVersionOpen(reveal)) setState(() => _readingVersionHistory = false);
+      // A second landing can replace this target while its page is in flight.
+      // The new target still needs to inspect that page when it arrives.
+      if (_ownsVersionOpen(reveal)) await chat.loadOlder();
+      if (mounted) setState(() => _readingVersionHistory = false);
     });
   }
 
   String? _openingVersionKey(ChatReveal reveal) {
+    if (reveal.searchSnippet != null) return _searchKey;
     if (reveal.messageId case final targetId?) {
       for (final row in _rows) {
         switch (row) {
@@ -967,9 +971,15 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     }
     final fold = _hers || ref.watch(settingsProvider.select((s) => s.foldCompletedTurns));
     _expandDetails = !fold && ref.watch(settingsProvider.select((s) => s.expandProcessDetails));
+    if (_openingVersion?.searchSnippet case final snippet?
+        when !s.loading && !s.loadingOlder && !_readingVersionHistory) {
+      final events = ref.read(chatProvider(widget.sessionId).notifier).events;
+      _searchKey = _searchRowKey(s.items, events, snippet, _versionReadCursor);
+    }
     _deriveRows(
       s,
       foldTurns: fold,
+      keepFoldedReplies: fold && !_hers && ref.watch(settingsProvider.select((s) => s.keepFoldedReplies)),
       artifacts: ref.watch(sessionArtifactsProvider(widget.sessionId)),
       compactTools: _hers,
     );
@@ -1030,9 +1040,13 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     // pages if it must) on the next build, then landed on.
     ref.listen(chatRevealProvider, (_, reveal) {
       if (reveal == null || reveal.sessionId != widget.sessionId) return;
-      if (reveal.promptSeq == null && reveal.messageId == null) return jumpToBottom();
+      if (!reveal.hasTarget) return jumpToBottom();
       if (reveal.toTurn && reveal.host == ref.read(activeHostProvider)) {
-        setState(() => _openingVersion = reveal);
+        setState(() {
+          _openingVersion = reveal;
+          _versionReadCursor = null;
+          _searchKey = null;
+        });
         _afterFrame(() => ref.read(chatRevealProvider.notifier).consumeVersion(reveal));
       }
     });
@@ -1802,14 +1816,22 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
         glow: _glow,
         child: switch (dshUiReplyChip(item.text)) {
           final chip? => DshUiReplyChip(label: chip),
-          null => _userBubble(key, item),
+          null => TranslatableMessage(sessionId: widget.sessionId, source: item.text, child: _userBubble(key, item)),
         },
       ),
       PendingRow(:final prompt) => _pendingBubble(prompt),
       // A dsh-ui block can include an editable free-text answer.
       AssistantRow(:final item, :final showActions, :final footnote) => _InlineEditorReveal(
         onShow: _revealInlineEditor,
-        child: _reply(item, showActions, footnote),
+        child: LandingGlow(
+          id: item.key,
+          glow: _glow,
+          child: TranslatableMessage(
+            sessionId: widget.sessionId,
+            source: item.streaming ? null : item.text,
+            child: _reply(item, showActions, footnote),
+          ),
+        ),
       ),
       TurnFootnoteRow(:final trace) => Bleed(
         horizontal: 8,

@@ -51,7 +51,12 @@
   // The frame can be replaced when the page rebuilds its layout; keep the
   // attribute watch on whichever frame is there, and report the new state.
   var watched = null;
-  var checkBoot = typeof window.structuredClone !== 'function';
+  // The bundled frontend uses both ?. and ?? (Chromium 80). An older
+  // parser fails before the loader can put an error on the screen.
+  var chrome = /(?:Chrome|Chromium)\/(\d+)/.exec((window.navigator || {}).userAgent || '');
+  var legacy = chrome && Number(chrome[1]) < 80 && !frame();
+  if (legacy) send('legacyWebView');
+  var checkBoot = !legacy && typeof window.structuredClone !== 'function';
   var frameObserver = new MutationObserver(report);
   function bind() {
     var f = frame();

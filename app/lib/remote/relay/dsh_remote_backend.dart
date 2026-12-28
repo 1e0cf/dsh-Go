@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:dsh_remote/dsh_remote.dart' as remote;
 import 'package:flutter/foundation.dart';
 
+import '../../app_platform.dart';
 import '../../l10n/l10n.dart';
 import '../../secrets/secure_storage.dart';
 import '../link_status.dart';
@@ -43,7 +43,7 @@ class DshRemoteRelayBackend
            remote.RemoteAccount(
              secrets: _Secrets(secrets),
              serverUrl: serverUrl,
-             deviceName: switch (Platform.operatingSystem) {
+             deviceName: switch (appOperatingSystem) {
                'ohos' => 'DSH App (HarmonyOS)',
                'ios' => 'DSH App (iOS)',
                _ => 'DSH App (Android)',

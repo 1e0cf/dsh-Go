@@ -30,6 +30,10 @@ Pet choice, size and Quiet mode apply both inside and outside the app.
 3. Controls: tap once to play, double-tap to open the chat that needs you most, drag to snap to an edge; drag to × or hold and choose **Hide for today**, then tap **Restore** on the pet page when needed.
 4. Show the room companion instead: under **Show in the floating window**, pick **Room companion** (**Pixel pet** by default; requires a character in the Companion room, with **Framing** set to **Full body** or **Half body**). Tapping her head, face or body triggers different reactions; uses more battery than the pixel pet, pauses when hidden or screen-off, and falls back to the pixel pet if unsupported.
 
+With **Stay with me** on, tap once to talk to her. Double-tap the pixel pet to open the work chat or double-tap the room companion to enter her room.
+
+If your phone blocks opening the app after a double-tap or screenshot, tap the **Open from pet** notification to continue. If no notification appears, allow background pop-ups for DSH Go or enable this notification channel in system settings.
+
 ## Progress notifications on Android and HarmonyOS
 
 On Android, turn on **Show live activity** on the pet page to see work in progress in notifications. This setting is independent of the floating window. If notifications or the channel are blocked, follow the link on this page to check notification settings.

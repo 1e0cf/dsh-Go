@@ -314,6 +314,7 @@
   "stateExportFailed": "Не удалось экспортировать",
   "stateSizeExtraLarge": "Очень крупный",
   "stateSubscriptionUnsupported": "Этот движок не поддерживает вход по подписке",
+  "stateSubscriptionAccessPolicy": "Рабочая область не разрешает этот вход. Попросите администратора проверить правила доступа внешних приложений к ChatGPT.",
   "stateSubscriptionUnreachable": "Не удаётся связаться со службой входа. Проверьте сеть и попробуйте снова.",
   "stateSubscriptionSignInFailed": "Не удалось завершить вход. Попробуйте снова.",
   "stateSubscriptionTimeout": "Превышено время ожидания. Проверьте сеть и попробуйте снова.",

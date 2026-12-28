@@ -41,6 +41,8 @@ Further down **Interface** are DSH Web's own options, kept in the current host's
 
 ## If it won't open
 
+If a local or SSH page returns HTTP 401 after the login redirect, the app tries the original launch address once. If it still fails, check your host connection and tap **Retry**.
+
 - **This computer** on Windows needs the built-in engine running and Microsoft Edge WebView2 Runtime installed.
 
 - **This phone**: if the engine isn't running, tap **Start engine**; if DSH isn't installed on this phone, tap **Install runtime**.

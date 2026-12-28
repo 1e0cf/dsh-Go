@@ -800,6 +800,22 @@ void main() {
       expect(carrier.session, same(session));
     });
 
+    test('a delayed describe cannot close a tunnel that replied during the probe', () async {
+      final target = await signInAndFindHost();
+      final client = await account.connectHost(target, muxOptions: fastMux);
+      final carrier = client.remoteCarrier!;
+      final session = carrier.session!;
+      final generation = client.mux.generation;
+      host.stallDescribe = true;
+      final probe = carrier.probe(timeout: const Duration(milliseconds: 500));
+      expect(await client.listSessions(), hasLength(1));
+      expect(await probe, isTrue);
+      expect(carrier.session, same(session));
+      expect(session.isClosed, isFalse);
+      expect(client.mux.generation, same(generation));
+      expect(host.rpcMethods.where((m) => m == 'harness.transport.describe'), hasLength(2));
+    });
+
     test('probe detects a stalled tunnel, shares its RPC, and reconnects', () async {
       final target = await signInAndFindHost();
       final client = await account.connectHost(target, muxOptions: fastMux);

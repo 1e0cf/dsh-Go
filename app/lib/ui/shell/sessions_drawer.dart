@@ -75,6 +75,7 @@ import 'drawer/drawer_destination.dart';
 import 'drawer/archive_notice.dart';
 import 'drawer/drawer_filter_bar.dart';
 import 'drawer/drawer_list.dart';
+import 'drawer/remote_attention.dart';
 import 'drawer/selection_bars.dart';
 import 'drawer/session_deletion.dart';
 import 'session_search_page.dart';
@@ -225,6 +226,7 @@ class SessionsDrawer extends ConsumerWidget {
       ),
       // Whose conversations the list below is.
       AgentEngineBar(onLeave: onClose),
+      if (!selecting) RemoteAttentionRow(onClose: onClose),
       // 伙伴小屋 has a fixed place here, whatever list or host is showing.
       if (companion)
         CompanionDrawerRow(

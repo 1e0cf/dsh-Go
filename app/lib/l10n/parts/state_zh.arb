@@ -338,6 +338,7 @@
   "stateExportFailed": "没能导出",
   "stateSizeExtraLarge": "特大",
   "stateSubscriptionUnsupported": "当前引擎不支持订阅登录",
+  "stateSubscriptionAccessPolicy": "工作区未允许这项授权。请管理员检查 ChatGPT 外部应用访问策略。",
   "stateSubscriptionUnreachable": "连不上登录服务，检查网络后重试",
   "stateSubscriptionSignInFailed": "没能完成登录，再试一次",
   "stateSubscriptionTimeout": "请求超时，检查网络后重试",

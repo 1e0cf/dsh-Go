@@ -6,7 +6,18 @@ enum SshAuthMethod { password, privateKey }
 
 /// Whether the app owns the remote DSH process, attaches to one, or skips DSH
 /// completely (pure agent-host mode over SSH).
-enum SshDshMode { managed, attachOnly, none }
+enum SshDshMode {
+  managed,
+  attachOnly,
+  none;
+
+  /// Only attach mode needs a port. An unfinished entry in the hidden field
+  /// must not make a managed or agent-only host impossible to restore.
+  int? resolveRemotePort(Object? value) {
+    if (value is int && value > 0 && value <= 65535) return value;
+    return this == attachOnly ? null : 3080;
+  }
+}
 
 /// The remote `dsh web` launch command used when none is configured.
 const defaultDshLaunchCommand = 'dsh web';
@@ -144,11 +155,14 @@ class SshHostConfig {
     final port = raw['port'];
     final command = raw['launchCommand'];
     final cwd = raw['workingDirectory'];
-    final remotePort = raw['remotePort'];
+    final mode = switch (raw['dshMode']) {
+      'attachOnly' => SshDshMode.attachOnly,
+      'none' || 'agentHost' => SshDshMode.none,
+      _ => SshDshMode.managed,
+    };
+    final remotePort = mode.resolveRemotePort(raw['remotePort']);
+    if (remotePort == null) return null;
     final tokenFile = raw['attachTokenFile'];
-    if (raw['dshMode'] == 'attachOnly' && (remotePort is! int || remotePort < 1 || remotePort > 65535)) {
-      return null;
-    }
     return SshHostConfig(
       id: id,
       name: name is String && name.trim().isNotEmpty ? name : host,
@@ -158,12 +172,8 @@ class SshHostConfig {
       auth: SshAuthMethod.values.firstWhere((m) => m.name == raw['auth'], orElse: () => SshAuthMethod.password),
       launchCommand: command is String && command.trim().isNotEmpty ? command : defaultDshLaunchCommand,
       workingDirectory: cwd is String && cwd.trim().isNotEmpty ? cwd : null,
-      dshMode: switch (raw['dshMode']) {
-        'attachOnly' => SshDshMode.attachOnly,
-        'none' || 'agentHost' => SshDshMode.none,
-        _ => SshDshMode.managed,
-      },
-      remotePort: remotePort is int && remotePort > 0 && remotePort < 65536 ? remotePort : 3080,
+      dshMode: mode,
+      remotePort: remotePort,
       attachTokenFile: tokenFile is String && tokenFile.trim().isNotEmpty ? tokenFile.trim() : null,
       compression: raw['compression'] is bool ? raw['compression'] as bool : true,
       joinHive: raw['joinHive'] == true,

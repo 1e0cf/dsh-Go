@@ -66,6 +66,25 @@ void main() {
     expect(raw, isNot(contains('synthetic-token')));
   });
 
+  testWidgets('switching to managed DSH ignores an invalid port left in the hidden attach form', (tester) async {
+    final config = sampleSsh.copyWith(dshMode: SshDshMode.attachOnly, remotePort: 4080);
+    final container = await pump(tester, config, FakeSshServer());
+    final port = find.widgetWithText(TextField, '4080');
+    await tester.ensureVisible(port);
+    await tester.enterText(port, '0');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('托管 DSH'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('托管 DSH'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    final saved = container.read(hostsProvider).ssh.single;
+    expect(saved.dshMode, SshDshMode.managed);
+    expect(saved.remotePort, 3080);
+    expect(SshHostConfig.fromJson(saved.toJson()), saved);
+  });
+
   testWidgets('existing DSH can use a remote file without saving or requiring a manual token', (tester) async {
     final server = FakeSshServer();
     final config = sampleSsh.copyWith(dshMode: SshDshMode.attachOnly);

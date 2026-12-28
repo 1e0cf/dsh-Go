@@ -7319,6 +7319,24 @@ class L10nKo extends L10n {
   String get chatThinking => '추론';
 
   @override
+  String get chatKeepFoldedReplies => '접어도 모든 응답 표시';
+
+  @override
+  String get chatTranslateHint => '호스트에 설정된 번역 서비스로 이 메시지를 번역합니다';
+
+  @override
+  String get chatNeedsCollapsedSteps => '‘완료 후 과정 접기’를 켜면 사용할 수 있어요';
+
+  @override
+  String get chatRecentSkillsPreview => '이 작업 공간과 프리셋에서 마지막으로 불러온 스킬이에요. 대화를 시작하면 갱신돼요.';
+
+  @override
+  String get chatEqualWidthCapsules => '바로가기 너비 균등하게';
+
+  @override
+  String get chatEqualWidthCapsulesHint => '입력창 위의 공간을 균등하게 나눠요. 공간이 부족하면 좌우로 스크롤하세요. 권한 버튼은 왼쪽에 고정돼요.';
+
+  @override
   String get chatTranslate => '번역';
 
   @override
@@ -16791,6 +16809,48 @@ class L10nKo extends L10n {
   String get hubPrivacy => '개인정보 및 공유';
 
   @override
+  String get hubRecentsPreview => '최근 앱에서 미리보기 숨기기';
+
+  @override
+  String get hubRecentsPreviewHint => '앱을 전환할 때 미리보기를 숨깁니다. 앱 안에서는 계속 스크린샷을 찍을 수 있습니다.';
+
+  @override
+  String get hubBackupTitle => '앱 설정 백업 및 복원';
+
+  @override
+  String get hubBackupInfo => '테마 모드, 채팅 글자 크기, 어시스턴트 아바타 크기, 입력 및 표시 설정을 내보냅니다. 대화, 키, 비밀번호는 포함하지 않습니다.';
+
+  @override
+  String get hubBackupSsh => 'SSH 호스트 주소도 내보내기';
+
+  @override
+  String get hubBackupSshHint => '호스트 이름, 주소, 사용자 이름이 평문으로 저장됩니다. 신뢰 기록 및 시작 명령은 제외됩니다.';
+
+  @override
+  String get hubBackupSave => '파일로 내보내기';
+
+  @override
+  String get hubBackupOpen => '파일에서 복원';
+
+  @override
+  String get hubBackupRestore => '설정 복원';
+
+  @override
+  String get hubBackupConfirm => '현재 테마 모드, 글자 및 아바타 크기, 채팅 설정을 백업에 있는 설정으로 바꿉니다.';
+
+  @override
+  String get hubBackupHosts => '새 주소만 추가하고 기존 호스트는 유지합니다. 새 호스트에 연결할 때 다시 인증해야 합니다.';
+
+  @override
+  String get hubBackupInvalid => '유효한 DSH Go 앱 설정 백업을 선택하세요.';
+
+  @override
+  String get hubBackupFailed => '일부 설정을 복원하지 못했어요. 다시 시도하세요.';
+
+  @override
+  String get hubBackupSaved => '앱 설정을 복원했어요';
+
+  @override
   String get hubPrivacySharing => '공유';
 
   @override
@@ -22206,7 +22266,7 @@ class L10nKo extends L10n {
   String get phoneSkillsLearn => '완료한 작업에서 학습';
 
   @override
-  String get phoneSkillsLearnHint => '휴대폰 제어로 성공한 작업을 스킬 초안으로 만들어요. 수락해야 실제로 사용해요.';
+  String get phoneSkillsLearnHint => '재사용할 수 있는 단계를 초안으로 제안해요. 수락해야 사용해요.';
 
   @override
   String get phoneSkillsLearnOffHint => '꺼 두면 새 초안을 만들지 않아요. 이미 수락한 스킬은 그대로 사용해요.';
@@ -22223,7 +22283,34 @@ class L10nKo extends L10n {
   String get phoneSkillsTabDraftsNone => '검토 대기';
 
   @override
-  String get phoneSkillsEmpty => '아직 학습된 스킬이 없어요. 휴대폰 제어로 작업을 해내면 DSH가 초안을 만들어 수락을 기다려요.';
+  String get phoneSkillsEmpty => '아직 학습한 스킬이 없어요. 휴대폰 작업이 끝나면 검토할 초안이 있는지 확인해 보세요.';
+
+  @override
+  String get phoneSkillsRecentSkip => '이 기기에서 최근에 초안을 건너뛴 이유';
+
+  @override
+  String get phoneSkillsSkipGoal => '작업 목표를 확인하지 못했어요. 다음에는 원하는 작업을 직접 알려 주세요.';
+
+  @override
+  String get phoneSkillsSkipOutcome => '작업이 정상적으로 끝나지 않았거나 최종 답변이 없어요.';
+
+  @override
+  String get phoneSkillsSkipActions => '사용할 수 있는 작업 기록이 부족해요. 최근 작업이 모두 학습 대상인 것은 아니에요.';
+
+  @override
+  String get phoneSkillsSkipModel => '모델이 사용할 수 있는 스킬 초안을 반환하지 않았어요.';
+
+  @override
+  String get phoneSkillsSkipExisting => '기존 스킬을 사용해 새 초안을 만들지 않았어요.';
+
+  @override
+  String get phoneSkillsSkipProvider => '이 작업에 사용된 모델과 제공업체를 다시 사용할 수 없었어요.';
+
+  @override
+  String get phoneSkillsSkipOff => '당시 휴대폰 제어 또는 학습이 꺼져 있었어요.';
+
+  @override
+  String get phoneSkillsSkipFailed => '초안을 만들거나 저장하지 못했어요. 진단에서 엔진 로그를 확인하세요.';
 
   @override
   String get phoneSkillsDraftsEmpty => '검토할 초안이 없어요';
@@ -24524,6 +24611,12 @@ class L10nKo extends L10n {
   }
 
   @override
+  String get plugslotsNewCommandTitle => '새 대화에서 이 명령을 실행할까요?';
+
+  @override
+  String get plugslotsNewCommandRun => '만들고 실행';
+
+  @override
   String get plugslotsNeedsChat => '먼저 채팅을 열어 주세요';
 
   @override
@@ -25080,6 +25173,21 @@ class L10nKo extends L10n {
 
   @override
   String get readListFailed => '업데이트되지 않음 · 이전 결과';
+
+  @override
+  String get remoteAttentionTitle => '원격 받은편지함';
+
+  @override
+  String get remoteAttentionRead => '읽음으로 표시';
+
+  @override
+  String get remoteAttentionEmpty => '이 호스트에 대기 중인 세션이 없습니다';
+
+  @override
+  String get remoteAttentionChanged => '연결이 변경되었습니다. 채팅 목록에서 받은편지함을 다시 여세요.';
+
+  @override
+  String get remoteAttentionPending => '대기 중';
 
   @override
   String get remoteDshMode => '인스턴스 관리';
@@ -30316,6 +30424,21 @@ class L10nKo extends L10n {
   String get speechVoiceHello => '안녕하세요, 읽어주기 목소리예요.';
 
   @override
+  String get speechVoiceOpenAiLegacy => 'OpenAI는 2027년 1월 6일에 이 음성 모델 지원을 종료합니다. 자주 쓰는 서비스에서 OpenAI Realtime으로 전환하세요.';
+
+  @override
+  String get speechVoiceOpenAiRealtime => 'Realtime 요금이 적용됩니다. 읽어 주는 내용이 원문과 조금 다를 수 있습니다.';
+
+  @override
+  String get speechVoiceBreezeLoad => '내 음성 불러오기';
+
+  @override
+  String get speechVoiceBreezeEmpty => '이 계정에 저장된 음성이 없습니다. 음성 ID를 직접 입력해도 됩니다.';
+
+  @override
+  String get speechVoiceBreezeError => '음성을 불러올 수 없습니다. 네트워크와 API 키를 확인하세요.';
+
+  @override
   String get speechVoiceDeepseek => 'DeepSeek';
 
   @override
@@ -30403,7 +30526,8 @@ class L10nKo extends L10n {
   String get speechCallBargeIn => '말 끼어들기';
 
   @override
-  String get speechCallBargeInHint => 'AI가 말할 때 말을 걸면 먼저 목소리를 낮춰요. \'응\', \'맞아\'처럼 맞장구치면 계속 말하고, 다른 말을 하면 멈추고 들어요';
+  String get speechCallBargeInHint =>
+      '켜면 “네” 같은 맞장구에는 AI가 계속 말하고 다른 말에는 멈춥니다. 끄면 재생 중 말은 무시하고 채팅이 처리 중일 때 새 음성 메시지를 대기열에 넣습니다.';
 
   @override
   String get speechCallSpoken => '구어체 답변';
@@ -31692,6 +31816,9 @@ class L10nKo extends L10n {
 
   @override
   String get stateSubscriptionUnsupported => '현재 엔진에서는 구독 로그인을 지원하지 않아요';
+
+  @override
+  String get stateSubscriptionAccessPolicy => '이 워크스페이스에서는 이 인증을 허용하지 않습니다. 관리자에게 ChatGPT 외부 앱 접근 정책을 확인해 달라고 요청하세요.';
 
   @override
   String get stateSubscriptionUnreachable => '로그인 서비스에 연결할 수 없어요. 네트워크를 확인한 뒤 다시 시도해 주세요';
@@ -39159,6 +39286,15 @@ class L10nKo extends L10n {
 
   @override
   String get webRelayUnavailable => 'DSH Remote 릴레이로 연결 중에는 DSH Web을 열 수 없어요. 해당 컴퓨터에서 직접 열어 주세요';
+
+  @override
+  String get webLegacyEngine => '웹 엔진이 오래되어 DSH 웹을 불러오지 못할 수 있습니다. Android 시스템 WebView를 업데이트하거나 기본 화면으로 전환하세요.';
+
+  @override
+  String get webCompatibility => '웹 화면 호환 모드';
+
+  @override
+  String get webCompatibilityHint => '로컬 또는 SSH 페이지가 멈추거나 터치에 반응하지 않을 때 사용해 보세요. 전환하면 페이지를 다시 불러오니 먼저 초안을 저장하세요.';
 
   @override
   String get webMissingStructuredClone =>

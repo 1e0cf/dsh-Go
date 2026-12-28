@@ -83,8 +83,15 @@ void main() {
     final details = find.text('自动展开思考和工具详情');
     final fold = find.text('完成后收起过程');
     expect(details, findsNothing);
+    final keep = find.text('收起后保留全部回复');
+    final keepTile = find.ancestor(of: keep, matching: find.byType(SettingsSwitchTile));
+    expect(tester.widget<SettingsSwitchTile>(keepTile).value, isFalse);
+    await tester.tap(keep);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SettingsSwitchTile>(keepTile).value, isTrue);
     await tester.tap(fold);
     await tester.pumpAndSettle();
+    expect(keep, findsNothing);
     final tile = find.ancestor(of: details, matching: find.byType(SettingsSwitchTile));
     expect(tester.widget<SettingsSwitchTile>(tile).value, isFalse);
     await tester.tap(details);
@@ -93,6 +100,7 @@ void main() {
     await tester.tap(fold);
     await tester.pumpAndSettle();
     expect(details, findsNothing);
+    expect(tester.widget<SettingsSwitchTile>(keepTile).value, isTrue);
     await tester.tap(fold);
     await tester.pumpAndSettle();
     expect(tester.widget<SettingsSwitchTile>(tile).value, isTrue);

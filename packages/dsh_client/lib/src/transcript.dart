@@ -373,6 +373,23 @@ class ChatTranscript {
     return _items = LiveChatItems._(durable, tail);
   }
 
+  // The stream and the durable log can cross on reconnect. Apply the same
+  // rule as the commit path even when the commit arrived first. A retry of
+  // the same step started at or after the commit is still a new attempt.
+  bool _alreadyCommitted(int turn, int step, int startedAfterSeq) {
+    var seq = _log.lastKey();
+    while (seq != null && seq > startedAfterSeq) {
+      final event = _log[seq];
+      if (event
+          case AssistantMessageEvent(turn: final t, step: final s) ||
+              AssistantAttemptEvent(turn: final t, step: final s)) {
+        if (turn == t && step == s) return true;
+      }
+      seq = _log.lastKeyBefore(seq);
+    }
+    return false;
+  }
+
   /// Applies one event; returns `true` when [items] may have changed.
   bool apply(DshEvent event) {
     switch (event) {
@@ -390,7 +407,7 @@ class ChatTranscript {
         }
         _recomputeTitle();
         final active = event.activeAttempt;
-        if (active != null) {
+        if (active != null && !_alreadyCommitted(active.turn, active.step, active.startedAfterSeq)) {
           final draft = _Draft(active.attemptId, active.turn, active.step, active.startedAfterSeq);
           for (final timed in active.chunks) {
             draft.apply(timed.chunk);
@@ -425,6 +442,7 @@ class ChatTranscript {
         _logChanged(appended: appended ? event : null);
         return true;
       case AssistantStreamStarted():
+        if (_alreadyCommitted(event.turn, event.step, event.startedAfterSeq)) return false;
         _drafts[event.attemptId] = _Draft(event.attemptId, event.turn, event.step, event.startedAfterSeq);
         _items = null;
         return true;
@@ -494,6 +512,8 @@ class ChatTranscript {
     for (final e in page.events) {
       _log[e.seq] = e;
     }
+    // A stale attempt's commit may have fallen outside the first snapshot.
+    _drafts.removeWhere((_, d) => _alreadyCommitted(d.turn, d.step, d.startedAfterSeq));
     hasMoreHistory = page.hasMore;
     _recomputeTitle();
     _logChanged();

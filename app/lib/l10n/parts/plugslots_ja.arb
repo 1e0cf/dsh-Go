@@ -22,6 +22,8 @@
   "plugslotsAllow": "許可",
   "plugslotsNoResponse": "「{plugin}」から応答がありません",
   "plugslotsFailed": "「{plugin}」でエラーが発生しました",
+  "plugslotsNewCommandTitle": "新しいチャットでこのコマンドを実行しますか？",
+  "plugslotsNewCommandRun": "作成して実行",
   "plugslotsNeedsChat": "先にチャットを開いてください",
   "plugslotsFromPlugin": "「{plugin}」より",
   "plugslotsPanelOffline": "プラグインに接続できません",

@@ -379,6 +379,24 @@ class LayerPackaging(unittest.TestCase):
         self.assertEqual(embedded['baseCompatibility'], manifest['baseCompatibility'])
         self.assertIn('python3Sha256', embedded['baseCompatibility'])
 
+    def test_pip_script_path_matches_login_shell_and_launcher(self):
+        for python in (True, False):
+            with self.subTest(python=python):
+                out, _ = self.build('path-%s' % python, with_python=python)
+                args = self.manifest(out)['launch']['argv']
+                launcher = args[args.index('/usr/bin/env'):args.index('{GUEST_ENV}')]
+                profile = members(out / 'engine-arm64-v8a.tar.gz')['etc/profile.d/dsh-app.sh'][3].decode()
+                show = 'printf %s "$PATH"'
+                path = subprocess.check_output(launcher + ['/bin/sh', '-c', show], text=True)
+                login = subprocess.check_output(['/bin/sh', '-c', profile + show], text=True)
+                self.assertEqual(login, path)
+                entries = path.split(':')
+                if python:
+                    self.assertLess(entries.index('/usr/local/bin'), entries.index('/opt/python/bin'))
+                    self.assertLess(entries.index('/opt/python/bin'), entries.index('/usr/bin'))
+                else:
+                    self.assertNotIn('/opt/python/bin', entries)
+
     def test_tree_read_error_aborts_assembly_without_success_report(self):
         real_scandir = os.scandir
         for layered in (False, True):

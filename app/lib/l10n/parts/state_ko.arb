@@ -314,6 +314,7 @@
   "stateExportFailed": "내보내지 못했어요",
   "stateSizeExtraLarge": "아주 크게",
   "stateSubscriptionUnsupported": "현재 엔진에서는 구독 로그인을 지원하지 않아요",
+  "stateSubscriptionAccessPolicy": "이 워크스페이스에서는 이 인증을 허용하지 않습니다. 관리자에게 ChatGPT 외부 앱 접근 정책을 확인해 달라고 요청하세요.",
   "stateSubscriptionUnreachable": "로그인 서비스에 연결할 수 없어요. 네트워크를 확인한 뒤 다시 시도해 주세요",
   "stateSubscriptionSignInFailed": "로그인을 완료하지 못했어요. 다시 시도해 주세요",
   "stateSubscriptionTimeout": "요청 시간이 초과되었어요. 네트워크를 확인한 뒤 다시 시도해 주세요",

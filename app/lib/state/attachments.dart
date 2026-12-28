@@ -13,6 +13,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:image_picker_android/image_picker_android.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart' show ImagePickerPlatform;
 
+import '../app_platform.dart';
 import '../l10n/l10n.dart';
 import 'attachment_files_ohos.dart';
 import 'connection_state.dart';
@@ -567,7 +568,7 @@ String _nativeAttachmentProblem(OhosAttachmentFile file) => switch (file.problem
 };
 
 AttachmentPicker createAttachmentPicker({String? operatingSystem}) =>
-    (operatingSystem ?? (kIsWeb ? 'web' : Platform.operatingSystem)) == 'ohos'
+    (operatingSystem ?? (kIsWeb ? 'web' : appOperatingSystem)) == 'ohos'
     ? const OhosAttachmentPicker()
     : const DeviceAttachmentPicker();
 

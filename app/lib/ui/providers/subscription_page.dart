@@ -156,6 +156,14 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
 
     return AppPage(
       title: _label,
+      actions: [
+        if (signedIn && (!failed || models.isNotEmpty))
+          GlassIconButton(
+            icon: AppIcons.refresh,
+            tooltip: l10n.agentModelsRefresh,
+            onPressed: catalog.isLoading ? null : () => ref.invalidate(modelCatalogProvider),
+          ),
+      ],
       hero: PageHero(
         leading: Monogram(_label, size: 56, letter: subscriptionLetter(widget.subscription)),
         title: _label,

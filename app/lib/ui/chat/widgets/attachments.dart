@@ -7,6 +7,7 @@ import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../media/gallery.dart' show imageProviderBytes;
 import '../../../state/attachments.dart';
+import '../../common/app_sheet.dart';
 import '../../common/edge_fade.dart';
 import '../../common/pressable.dart';
 import '../../shell/page_frame.dart';
@@ -23,7 +24,16 @@ export 'plus_panel.dart' show AttachSource;
 /// The ＋ panel's tiles alone: without [files] (DSH Remote stages no files)
 /// the two photo ones. The chat page opens the whole panel ([showPlusPanel]).
 Future<AttachSource?> showAttachMenu(BuildContext context, {bool files = true}) async {
-  final choice = await showPlusPanel(context, files: files);
+  final choice = await showAppSheet<PlusChoice>(
+    context,
+    builder: (sheet) => SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 20),
+        child: plusSourceTiles(sheet, files: files),
+      ),
+    ),
+  );
   return choice is AttachChoice ? choice.source : null;
 }
 

@@ -7,6 +7,7 @@ TavernModelConfig _auxiliaryModelConfig(TavernModelConfig config) =>
       baseUrl: config.baseUrl,
       model: config.deepseek ? 'deepseek-flash' : config.model,
       deepseek: config.deepseek,
+      reasoningEffort: config.reasoningEffort,
       headers: config.headers,
     );
 
@@ -1129,9 +1130,9 @@ class _DirectorCoordinator {
 
   Future<TavernDirectorSnapshot> read(String chatId) async {
     var chat = engine._store.chat(chatId);
-    Map<String, Object?>? readSaved() {
+    _PanelSource? readSaved() {
       try {
-        return engine._stateAt(chatId, chat.currentLeafId);
+        return _panelSource(engine, chat);
       } on StateError {
         // An unreadable ancestry is unknown history, never an empty carrier.
         return null;
@@ -1139,16 +1140,19 @@ class _DirectorCoordinator {
     }
 
     var observedState = readSaved();
-    var observedHistory = observedState == null ? null : _gameplayHistoricalConfig(engine, observedState);
+    var observedHistory = observedState == null ? null : _gameplayHistoricalConfig(engine, observedState.state);
     StoredCharacter? record;
     if (observedHistory?.referenced != true) {
+      final version = engine._store.displayVersion(chatId);
       record = await engine._record(chat.characterId);
       // A read may await IO while close has begun. Re-read the actual
       // selection; a newly adopted reference must not fall back to that card.
       engine._ensureOpen();
-      chat = engine._store.chat(chatId);
-      observedState = readSaved();
-      observedHistory = observedState == null ? null : _gameplayHistoricalConfig(engine, observedState);
+      if (!identical(version, engine._store.displayVersion(chatId))) {
+        chat = engine._store.chat(chatId);
+        observedState = readSaved();
+      }
+      observedHistory = observedState == null ? null : _gameplayHistoricalConfig(engine, observedState.state);
     }
     final saved = observedState;
     final historical = observedHistory;
@@ -1169,7 +1173,10 @@ class _DirectorCoordinator {
     }
     Map<String, Object?>? readSettings() {
       try {
-        return _personaSettings(engine._effectiveSettings(chat), selection);
+        final metadata = saved == null || saved.leaf == null
+            ? null
+            : engine._chatCodec.metadataForState(chat, saved.state);
+        return _personaSettings(engine._effectiveSettings(chat, metadata), selection);
       } catch (_) {
         // Metadata can require the current state chain. An unreadable chain
         // cannot be replaced by global/default settings or grant eligibility.
@@ -1248,13 +1255,13 @@ class _DirectorCoordinator {
         : historical != null && historical.referenced
         ? readSnapshot(
             'director_story_snapshot_unavailable',
-            (settings) => _storySnapshot(engine, chat, const {}, settings),
+            (settings) => _storySnapshot(engine, saved, const {}, settings),
           )
         : currentData == null
         ? null
         : readSnapshot(
             'director_story_snapshot_unavailable',
-            (settings) => _storySnapshot(engine, chat, _effectiveCard(currentData, settings), settings),
+            (settings) => _storySnapshot(engine, saved, _effectiveCard(currentData, settings), settings),
           );
     final eventRules = saved == null
         ? null
@@ -1262,17 +1269,20 @@ class _DirectorCoordinator {
         ? readSnapshot('director_event_snapshot_unavailable', (settings) {
             final config = historical.config;
             if (config != null) {
-              return _cardEventSnapshot(engine, chat, const {}, settings, gameplay: config);
+              return _cardEventSnapshot(saved, const {}, settings, gameplay: config);
             }
-            final leaf = chat.currentLeafId;
-            final own = leaf == null ? <String, Object?>{} : _map(engine._store.node(chat.id, leaf).extra['dshgo']);
-            return _unresolvedGameplayEventSnapshot(leaf, saved, own, historical.issues);
+            return _unresolvedGameplayEventSnapshot(
+              saved.leaf,
+              saved.state,
+              _readMap(saved.extra['dshgo']),
+              historical.issues,
+            );
           })
         : currentData == null
         ? null
         : readSnapshot(
             'director_event_snapshot_unavailable',
-            (settings) => _cardEventSnapshot(engine, chat, _effectiveCard(currentData, settings), settings),
+            (settings) => _cardEventSnapshot(saved, _effectiveCard(currentData, settings), settings),
           );
     return TavernDirectorSnapshot(
       chatId: chatId,

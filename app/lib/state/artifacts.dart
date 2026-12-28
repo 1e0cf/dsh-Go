@@ -181,7 +181,7 @@ enum ArtifactOrigin {
   /// Linked from the turn's final reply, and named by its tool calls.
   linked,
 
-  /// Appeared in `/sdcard/Download/DSH-Go` (or the old `DSH`) while the turn ran (local engine).
+  /// A successful tool named a file that appeared in the shared phone output folder.
   phoneOutput,
 }
 
@@ -405,13 +405,43 @@ class _TurnScan {
   /// (checked only for the few files a reply links to).
   bool names(String name) =>
       calls.values.any((c) => c.arguments.contains(name)) || results.any((r) => r.message.text.contains(name));
+
+  // A plain listing can return absolute paths of every concurrent download.
+  static final _listing = RegExp(r'^\s*(?:ls|find|stat|cat)\b[^;&|>\n]*$');
+
+  late final _outputEvidence = results.expand((result) sync* {
+    final call = calls[result.callId];
+    if (call == null || call.name == 'read') return;
+    var args = call.arguments;
+    if (call.name == 'bash') {
+      if (call.decodedArguments?['command'] case final String command) args = command;
+      if (_listing.hasMatch(args)) return;
+    }
+    yield (args, result.message.text);
+  }).toList();
+
+  /// The download folder is shared by every session. A copy into a directory can
+  /// name the source file and destination folder separately in the same command.
+  bool namesPhoneOutput(String path) {
+    const start = r'''(?:^|[\s"'=>(:])''';
+    const end = r'''(?=$|[\s"'\\,;)\]，。])''';
+    final target = RegExp('$start${RegExp.escape(path)}$end');
+    final folder = RegExp('$start${RegExp.escape(path.substring(0, path.lastIndexOf('/')))}/?$end');
+    final source = RegExp(r'''(?:^|[/\s"'])''' + RegExp.escape(baseName(path)) + end);
+    return _outputEvidence.any((entry) {
+      final (args, text) = entry;
+      if (target.hasMatch(args) || target.hasMatch(text)) return true;
+      // Don't pair a directory listed by a command with names it merely saw.
+      return folder.hasMatch(args) && source.hasMatch(args);
+    });
+  }
 }
 
 /// Per finished turn: its deliverables, or else
 /// - files it created with `write` / `str_replace_editor create`,
 /// - files its final reply links to that its tool calls or results name
 ///   (the official prompt asks the model to link files it mentions),
-/// - files that appeared in [phoneOutputDir] while it ran ([phoneOutputs]),
+/// - files named by a successful tool that appeared in [phoneOutputDir] while it ran ([phoneOutputs]),
 /// kept only when [isArtifactPath] (phone outputs: always). Turns still
 /// running, or whose `turn/start` is not loaded, get nothing. Sorted by
 /// `turn/end`.
@@ -493,6 +523,7 @@ List<TurnArtifacts> deriveArtifacts({
         if (output.modified.isBefore(from) || output.modified.isAfter(to)) {
           continue;
         }
+        if (scan == null || !scan.namesPhoneOutput(output.path)) continue;
         files.putIfAbsent(
           output.path,
           () => Artifact(path: output.path, origin: ArtifactOrigin.phoneOutput, turn: turn, bytes: output.bytes),

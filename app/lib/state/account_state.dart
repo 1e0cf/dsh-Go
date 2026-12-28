@@ -11,16 +11,14 @@
 library;
 
 import 'dart:async';
-import 'dart:io' show Platform;
 import 'dart:ui' show Brightness;
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../desktop/dsh_presence.dart';
-import '../desktop/platform.dart';
 import '../l10n/l10n.dart';
+import '../links/system_browser.dart';
 import '../remote/computer/computer_link.dart';
 import '../runtime/local_footprint.dart';
 import '../runtime/runtime_bridge.dart';
@@ -76,21 +74,7 @@ class SystemAccountBrowser implements AccountBrowser {
   const SystemAccountBrowser();
 
   @override
-  Future<bool> open(Uri url) async {
-    // HarmonyOS's url_launcher answers the in-app mode with a developer's toast,
-    // and desktop platforms open OAuth directly in the system browser.
-    final modes = Platform.operatingSystem == 'ohos' || isDesktop
-        ? const [LaunchMode.externalApplication]
-        : const [LaunchMode.inAppBrowserView, LaunchMode.externalApplication];
-    for (final mode in modes) {
-      try {
-        if (await launchUrl(url, mode: mode)) return true;
-      } catch (_) {
-        // No Custom Tabs provider: try the next mode.
-      }
-    }
-    return false;
-  }
+  Future<bool> open(Uri url) => openBrowserLink(url);
 }
 
 final accountBrowserProvider = Provider<AccountBrowser>((ref) => const SystemAccountBrowser());

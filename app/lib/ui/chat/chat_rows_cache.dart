@@ -15,6 +15,8 @@ import 'tool_view.dart' show ToolCardPlacement;
 class ChatRowsCache {
   ChatState? _state;
   bool _foldTurns = false;
+  bool _keepFoldedReplies = false;
+  String? _revealReply;
   bool _compactTools = false;
   bool _expandTools = false;
   List<TurnArtifacts> _artifacts = const [];
@@ -34,6 +36,8 @@ class ChatRowsCache {
   List<ChatRow> update(
     ChatState state, {
     required bool foldTurns,
+    bool keepFoldedReplies = false,
+    String? revealReply,
     List<TurnArtifacts> artifacts = const [],
     bool compactTools = false,
     bool expandTools = false,
@@ -42,6 +46,8 @@ class ChatRowsCache {
     List<ChatRow>? reused;
     if (previous != null &&
         foldTurns == _foldTurns &&
+        keepFoldedReplies == _keepFoldedReplies &&
+        revealReply == _revealReply &&
         compactTools == _compactTools &&
         expandTools == _expandTools &&
         listEquals(artifacts, _artifacts) &&
@@ -56,6 +62,8 @@ class ChatRowsCache {
     }
     _state = state;
     _foldTurns = foldTurns;
+    _keepFoldedReplies = keepFoldedReplies;
+    _revealReply = revealReply;
     _compactTools = compactTools;
     _expandTools = expandTools;
     _artifacts = artifacts;
@@ -73,6 +81,8 @@ class ChatRowsCache {
         commands: state.commands,
         turns: state.turns,
         foldTurns: foldTurns,
+        keepFoldedReplies: keepFoldedReplies,
+        revealReply: revealReply,
         artifacts: artifacts,
         compactTools: compactTools,
         expandTools: expandTools,

@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_platform.dart';
 import '../remote/relay/webrtc_peer.dart';
 import 'android_features.dart';
 import 'hosts_state.dart';
@@ -112,7 +113,7 @@ final gatewayDeviceProvider = Provider<({String name, String platform})>((ref) {
   } on Object {
     name = '';
   }
-  return (name: name.isEmpty ? 'DSH Go' : name, platform: Platform.operatingSystem);
+  return (name: name.isEmpty ? 'DSH Go' : name, platform: appOperatingSystem);
 });
 
 typedef GatewayDialerFactory = GatewayDialer Function(

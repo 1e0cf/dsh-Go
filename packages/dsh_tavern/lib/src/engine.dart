@@ -3955,10 +3955,13 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
   }
 
   // Only full store.node snapshots belong here, never display/prompt views.
-  Map<String, Object?> _stateFromNode(String chatId, StoredNode node, {StoredChat? chat}) {
-    final own = node.extra['dshgo'];
+  Map<String, Object?> _stateFromNode(String chatId, StoredNode node, {StoredChat? chat}) =>
+      _stateFromExtra(chatId, node.message.nodeId, node.extra, chat: chat);
+
+  Map<String, Object?> _stateFromExtra(String chatId, String nodeId, Map<String, Object?> extra, {StoredChat? chat}) {
+    final own = extra['dshgo'];
     final override = own is Map<String, Object?> ? own['tavernState'] : null;
-    final state = override is Map<String, Object?> ? _copy(override) : _store.nodeState(chatId, node.message.nodeId);
+    final state = override is Map<String, Object?> ? _copy(override) : _store.nodeState(chatId, nodeId);
     // Older snapshots predate the explicit cache marker. Resolve their own
     // source header before a selection can replace the chat's current cache.
     if (!state.containsKey('stChatIdHash')) {
@@ -4295,7 +4298,7 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
           var actorId = chat.characterId;
           var actorConfig = _config;
           if (group != null) {
-            final targetId = nodeId == null ? null : _store.node(chatId, nodeId).message.speakerCharacterId;
+            final targetId = nodeId == null ? null : _store.message(chatId, nodeId).speakerCharacterId;
             final member = group.members.where((item) => item.characterId == targetId).firstOrNull;
             if (member == null) {
               controller.add(TavernTurnFailed(TavernFailure.invalidParameters, detail: 'group_actor_not_in_roster'));
@@ -4321,13 +4324,16 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
           }
           final contextStarted = profile?.now;
           final sourceNodeId = nodeId ?? chat.currentLeafId;
-          final sourceNode = sourceNodeId == null ? null : _store.node(chatId, sourceNodeId);
-          final metadata = _chatCodec.metadataForCapturedNode(_store, chat, sourceNode);
-          final sourceState = sourceNode == null
+          // Hooks need the selected source metadata. The complete target,
+          // including its old request, is captured only after hook writes.
+          final sourceState = sourceNodeId == null
               ? _store.groupInitialState(chatId)
-              : _stateFromNode(chatId, sourceNode, chat: chat);
+              : _store.scriptNodeState(chatId, sourceNodeId);
+          final metadata = sourceNodeId == null
+              ? _chatCodec.metadataForCapturedNode(_store, chat, null)
+              : _chatCodec.metadataForState(chat, sourceState);
           final sourceFile =
-              sourceState['chatJsonlSourceFile'] ?? _map(_map(chat.metadata['dshgo'])['chatJsonl'])['rootFile'];
+              sourceState['chatJsonlSourceFile'] ?? _readMap(_readMap(chat.metadata['dshgo'])['chatJsonl'])['rootFile'];
           profile?.record('admission_context', contextStarted!);
           final running = _Turn(
             chat,
@@ -4414,7 +4420,7 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
         turn.metadata = _chatCodec.metadataForNode(_store, chatId, nodeId: turn.nodeId);
         final savedSource =
             _stateAt(chatId, turn.nodeId ?? turn.chat.currentLeafId)['chatJsonlSourceFile'] ??
-            _map(_map(turn.chat.metadata['dshgo'])['chatJsonl'])['rootFile'];
+            _readMap(_readMap(turn.chat.metadata['dshgo'])['chatJsonl'])['rootFile'];
         turn.sourceFile = savedSource is String ? savedSource : null;
         beforeGlobals = _globalVariables.revision;
         turn.originalVariables = _runtimeCopy(_liveVariables[chatId]?.values ?? turn.chat.variables);
@@ -4460,7 +4466,14 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
           ? _stateAt(chatId, null)
           : parent == null && turn.chat.currentLeafId == null && turn.kind != _TurnKind.regenerate
           ? _emptyChatState(turn.metadata)
+          : turn.kind == _TurnKind.continueReply
+          ? _stateFromNode(chatId, target!, chat: turn.chat)
           : _stateAt(chatId, parent);
+      // A regeneration uses the parent's history but the target's identity.
+      // Use the post-hook snapshot instead of decoding the same request again.
+      final identityState = turn.kind == _TurnKind.regenerate
+          ? _stateFromNode(chatId, target!, chat: turn.chat)
+          : state;
       if (turn.sourceFile != null) state['chatJsonlSourceFile'] = turn.sourceFile;
       final cached = _liveVariables[chatId];
       final local = turn.kind != _TurnKind.regenerate && cached != null && cached.leaf == parent
@@ -4614,7 +4627,7 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
         _random,
         _macroChatIdentity(
           turn.chat,
-          _stateAt(chatId, turn.nodeId ?? parent),
+          identityState,
           turn.metadata,
           turn.sourceFile,
           node: target ?? historyWindow?.identityNode ?? history.lastOrNull,
@@ -6925,11 +6938,13 @@ String _macroChatIdentity(
   StoredNode? node,
 }) {
   if (state['stChatId'] case final String value) return value;
-  final own = _map(_map(chat.metadata['dshgo'])['chatJsonl']);
+  // A regeneration target can carry the entire previous request alongside
+  // its import provenance. The macro only needs to read the provenance.
+  final own = _readMap(_readMap(chat.metadata['dshgo'])['chatJsonl']);
   final files = own['files'] is List<Object?>
       ? (own['files']! as List<Object?>).whereType<Map<String, Object?>>()
       : const Iterable<Map<String, Object?>>.empty();
-  final nodeOwn = _map(_map(node?.extra['dshgo'])['chatJsonl']);
+  final nodeOwn = _readMap(_readMap(node?.extra['dshgo'])['chatJsonl']);
   final originalName = nodeOwn['sourceFileName'];
   Map<String, Object?>? file = files.where((item) => item['key'] == sourceFile).firstOrNull;
   file ??= files.where((item) => originalName is String && item['fileName'] == originalName).firstOrNull;
@@ -6941,14 +6956,14 @@ String _macroChatIdentity(
         .firstOrNull;
   }
   if (file != null) {
-    final header = _map(file['header']);
-    final originalMetadata = _map(header['chat_metadata']);
+    final header = _readMap(file['header']);
+    final originalMetadata = _readMap(header['chat_metadata']);
     if (originalMetadata['main_chat'] case final String identity) return identity;
-    final label = _map(_map(originalMetadata['dshgo'])['chatJsonl'])['sourceFileName'] ?? file['fileName'];
+    final label = _readMap(_readMap(originalMetadata['dshgo'])['chatJsonl'])['sourceFileName'] ?? file['fileName'];
     if (label is String) return _chatLabel(label);
   }
   if (metadata['main_chat'] case final String identity) return identity;
-  final oldMetadata = _map(_map(nodeOwn['sourceHeader'])['chat_metadata']);
+  final oldMetadata = _readMap(_readMap(nodeOwn['sourceHeader'])['chat_metadata']);
   if (oldMetadata['main_chat'] case final String identity) return identity;
   if (originalName is String) return _chatLabel(originalName);
   return sourceFile == null ? chat.id : _chatLabel(sourceFile);

@@ -23,6 +23,9 @@ import '../secrets/secure_storage.dart' show AppSecureStorage;
 import '../speech/deepseek_speech.dart';
 import 'companion_memory_id.dart';
 
+part 'breeze_voice.dart';
+part 'openai_realtime_voice.dart';
+
 /// The order the voice page lists them in. [deepseek] is DeepSeek's own speech
 /// API, paid by the signed-in account or the API key (deepseek_speech.dart).
 enum CompanionVoiceSource { deepseek, system, preset, openai, custom }
@@ -40,6 +43,7 @@ typedef CompanionPresetStream = Future<CompanionVoiceAudio> Function(
   String text,
   http.Client client,
   Duration timeout,
+  Future<void>? cancelled,
 );
 
 /// Presets either [build] an existing request format or [stream] a sentence
@@ -119,6 +123,25 @@ final companionVoicePresets = <CompanionVoicePreset>[
       }),
       customField: 'choices.0.message.audio.data',
     ),
+  ),
+  const CompanionVoicePreset(
+    id: 'breeze',
+    name: 'Breeze Blue',
+    site: 'breezeblue.ai',
+    styled: true,
+    voices: [],
+    stream: _breezeVoice,
+  ),
+  CompanionVoicePreset(
+    id: 'openai-realtime',
+    name: 'OpenAI Realtime',
+    site: 'platform.openai.com',
+    styled: true,
+    voices: [
+      for (final id in ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'])
+        (id: id, kind: null),
+    ],
+    stream: _openAiRealtimeVoice,
   ),
   CompanionVoicePreset(
     id: 'openai',
@@ -286,7 +309,8 @@ class CompanionVoiceSettings {
 
   CompanionVoicePreset get presetInfo => companionVoicePreset(preset);
 
-  String get defaultPresetVoice => presetInfo.id == 'mimo' && AppLocale.isEnglish ? 'Mia' : presetInfo.voices.first.id;
+  String get defaultPresetVoice =>
+      presetInfo.id == 'mimo' && AppLocale.isEnglish ? 'Mia' : presetInfo.voices.firstOrNull?.id ?? '';
 
   String get presetVoice => presetVoices[presetInfo.id] ?? defaultPresetVoice;
 
@@ -465,6 +489,7 @@ abstract class VoiceOutputSettingsController extends Notifier<CompanionVoiceSett
   }
 
   late Future<void> _loaded;
+  Future<void> _secureWrites = Future<void>.value();
 
   /// The settings once they have been read (the defaults when nothing could be).
   Future<CompanionVoiceSettings> ready() async {
@@ -503,11 +528,23 @@ abstract class VoiceOutputSettingsController extends Notifier<CompanionVoiceSett
   }
 
   Future<void> update(CompanionVoiceSettings next) async {
+    // The voice page flushes edits in a microtask after leaving. Its whole
+    // provider scope can have gone away along with the page.
+    if (!ref.mounted) return;
     final before = state;
     state = next;
+    // Keep key changes in edit order, even when two previews flush the form
+    // in quick succession. A slow keychain must not delay the visible choice.
+    final secrets = _secureWrites = _secureWrites.then((_) => _saveSecrets(before, next));
     final prefs = await SharedPreferences.getInstance();
-    if (before?.on != next.on) await prefs.setBool(_onKey, next.on);
-    await prefs.setString(_plainKey, jsonEncode(next.plain()));
+    await Future.wait([
+      if (before?.on != next.on) prefs.setBool(_onKey, next.on),
+      prefs.setString(_plainKey, jsonEncode(next.plain())),
+    ]);
+    await secrets;
+  }
+
+  Future<void> _saveSecrets(CompanionVoiceSettings? before, CompanionVoiceSettings next) async {
     try {
       if (before?.openaiKey != next.openaiKey) await _secure.write(key: _openaiKeyKey, value: next.openaiKey);
       if (before?.customHeaders != next.customHeaders) await _secure.write(key: _headersKey, value: next.customHeaders);
@@ -589,6 +626,7 @@ Future<CompanionVoiceAudio> fetchCompanionVoice(
   http.Client client, {
   Duration timeout = companionVoiceTimeout,
   DeepSeekSpeechResolver? deepseek,
+  Future<void>? cancelled,
 }) async {
   if (settings.source == CompanionVoiceSource.deepseek) {
     return fetchDeepSeekCompanionVoice(settings, text, deepseek, timeout: timeout);
@@ -601,7 +639,7 @@ Future<CompanionVoiceAudio> fetchCompanionVoice(
   final http.Response response;
   try {
     if (settings.source == CompanionVoiceSource.preset) {
-      return await settings.presetInfo.stream!(settings, text, client, timeout);
+      return await settings.presetInfo.stream!(settings, text, client, timeout, cancelled);
     }
     response = await switch (settings.source) {
       CompanionVoiceSource.openai => client.post(
@@ -629,7 +667,10 @@ Future<CompanionVoiceAudio> fetchCompanionVoice(
     rethrow;
   } on Object catch (error) {
     // Invalid header errors can contain the key itself.
-    if (settings.source == CompanionVoiceSource.preset) throw const CompanionVoiceError('Doubao request failed');
+    if (settings.source == CompanionVoiceSource.preset) {
+      final service = settings.preset.startsWith('doubao') ? 'Doubao' : settings.presetInfo.name;
+      throw CompanionVoiceError('$service request failed');
+    }
     throw CompanionVoiceError(error.toString().split('\n').first);
   }
   if (response.statusCode != 200) {
@@ -661,6 +702,7 @@ Future<CompanionVoiceAudio> _doubaoVoice(
   String text,
   http.Client client,
   Duration timeout,
+  Future<void>? _,
 ) async {
   final v2 = settings.preset == 'doubao2';
   final voice = settings.presetVoice.trim();

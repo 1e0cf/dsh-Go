@@ -6,6 +6,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:dsh_app/plugins/native/native_state.dart';
 import 'package:dsh_app/state/agent_backend_state.dart';
 import 'package:dsh_app/state/hive_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
@@ -441,6 +442,7 @@ void main() {
               ),
               brightness: brightness,
               overrides: [
+                nativeBridgeProvider.overrideWithValue(null),
                 settingsProvider.overrideWith(_FixedSettings.new),
                 agentChatProvider.overrideWith(_IdleAgentChat.new),
                 hiveNearProvider.overrideWithValue(hive),

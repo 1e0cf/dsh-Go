@@ -10,6 +10,7 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../app_platform.dart';
 import '../state/hosts_state.dart';
 import 'live_activity.dart';
 
@@ -499,13 +500,13 @@ class NotifyChannel {
     } on PlatformException {
       // Android's answer is only ever a stale one; a failure on HarmonyOS or iOS
       // means it doesn't know, which mustn't read as every switch on.
-      return Platform.operatingSystem == 'ohos' || Platform.isIOS
+      return appOperatingSystem == 'ohos' || Platform.isIOS
           ? const NotifySystemStatus.unavailable()
           : const NotifySystemStatus();
     }
   }
 
-  Future<void> show(NotifyPost post) => _call('show', post.toMap(ohos: Platform.operatingSystem == 'ohos'));
+  Future<void> show(NotifyPost post) => _call('show', post.toMap(ohos: appOperatingSystem == 'ohos'));
 
   /// An operational return path: report whether the native post was accepted.
   /// This cannot prove that an OEM actually displayed the notification.
@@ -519,7 +520,7 @@ class NotifyChannel {
           : (post.kind == 'failed' ? system.failed : system.done);
       if (!system.native || !system.enabled || !channelOpen) return false;
       await _methods
-          .invokeMethod<void>('show', post.toMap(ohos: Platform.operatingSystem == 'ohos'))
+          .invokeMethod<void>('show', post.toMap(ohos: appOperatingSystem == 'ohos'))
           .timeout(const Duration(seconds: 3));
       return true;
     } on MissingPluginException {

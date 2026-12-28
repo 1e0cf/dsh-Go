@@ -181,7 +181,7 @@ class _SubscriptionLoginSheetState extends ConsumerState<SubscriptionLoginSheet>
         title: step.phase == LoginPhase.cancelled
             ? l10n.engineSubscriptionCancelled
             : l10n.engineSubscriptionIncomplete,
-        message: step.phase == LoginPhase.cancelled ? null : step.error,
+        message: step.phase == LoginPhase.cancelled ? null : loginStepFailure(step.error),
         onRetry: session == null ? null : _retry,
       ),
     };

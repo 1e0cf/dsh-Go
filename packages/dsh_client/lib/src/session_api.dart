@@ -127,6 +127,14 @@ class WatchOptions {
 
   /// Reconcile requests not redelivered after a new Host ready generation.
   final Duration hostRequestGrace;
+
+  /// Failures a follow backs off and retries. A reader can use the same
+  /// policy when resuming after the watch has exhausted its retries.
+  static bool isTransientError(Object error) =>
+      error is DshTransportException ||
+      error is DshProtocolException ||
+      error is DshHttpException && (error.statusCode >= 500 || error.statusCode == 408 || error.statusCode == 429) ||
+      error is DshRemoteException && (error.code == 'gateway/internal' || error.details['retryable'] == true);
 }
 
 class FileReceipt {
@@ -1438,12 +1446,7 @@ class _SessionWatch {
         error is DshHttpException && (error.statusCode == 401 || error.statusCode == 403)) {
       return _nextGeneration();
     }
-    final transient =
-        error is DshTransportException ||
-        error is DshProtocolException ||
-        error is DshHttpException && (error.statusCode >= 500 || error.statusCode == 408 || error.statusCode == 429) ||
-        error is DshRemoteException && (error.code == 'gateway/internal' || error.details['retryable'] == true);
-    if (!transient || ++_failures >= 6) return false;
+    if (!WatchOptions.isTransientError(error) || ++_failures >= 6) return false;
     return _backoff(_failures - 1);
   }
 

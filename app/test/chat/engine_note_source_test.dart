@@ -17,6 +17,7 @@ import 'support/pending_notice_harness.dart';
 /// the kind of text it carries (the English the model reads).
 const _engineNotes = {
   'runtime-context': 'Working directory, date, and environment.',
+  'time-context': 'Time sampled while preparing turn 1, step 1: 09:00\nBrowser time zone for this request: UTC.',
   'skill-catalog': 'Available skills.',
   'plugin:openviking-memory': '<openviking-context source="session-history">history</openviking-context>',
   'user-approval': 'The approval policy changed from "ask" to "never" (changed by the user).',
@@ -180,8 +181,13 @@ void main() {
       h.running(true);
       await h.settle(tester);
       expect(h.state.pending.map((p) => p.text), ['然后跑一下测试']);
-      expect(await h.chat.cancel(), isEmpty);
+      final stop = h.chat.cancel();
+      await tester.pump();
+      expect(h.client.calls, ['cancel:s'], reason: 'the host is still running after acknowledging cancel');
+      h.running(false);
+      await h.settle(tester);
       expect(h.client.calls, ['cancel:s', 'remove:mine', 'prompt:queue:然后跑一下测试']);
+      expect(await stop, isEmpty);
     } finally {
       await h.dispose();
     }

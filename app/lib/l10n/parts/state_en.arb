@@ -338,6 +338,7 @@
   "stateExportFailed": "Couldn’t export",
   "stateSizeExtraLarge": "Extra large",
   "stateSubscriptionUnsupported": "This engine doesn’t support subscription sign-in",
+  "stateSubscriptionAccessPolicy": "This workspace does not allow this sign-in. Ask an administrator to check the ChatGPT policy for external apps.",
   "stateSubscriptionUnreachable": "Can’t reach the sign-in service. Check your network and try again.",
   "stateSubscriptionSignInFailed": "Couldn’t finish signing in. Try again.",
   "stateSubscriptionTimeout": "Request timed out. Check your network and try again.",

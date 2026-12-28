@@ -119,6 +119,34 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('equal widths share the strip with fixed shortcuts and survive a recent-first change', (t) async {
+    await engine.pumpPage(
+      t,
+      const InterfacePage(),
+      overrides: engine.engineOverrides(DshClient.withCarrier(engine.FakeSettingsHost())),
+      height: 3200,
+    );
+    await t.tap(find.text('等宽排列快捷胶囊'));
+    await pumpFrames(t);
+    await t.tap(find.text('最近用过的插件胶囊靠前'));
+    await pumpFrames(t);
+    await t.pumpWidget(const SizedBox.shrink());
+    final app = await _show(t, _bridge(count: 2));
+    final row = find.byType(ComposerCapsuleRow);
+    final buttons = find.byType(ComposerCapsule);
+    expect(buttons, findsNWidgets(3));
+    final width = (t.getSize(row).width - 2 * CapsuleMetrics.gap) / 3;
+    for (var i = 0; i < 3; i++) {
+      expect(t.getSize(buttons.at(i)).width, closeTo(width, 0.1));
+    }
+    await t.tap(find.text('B'));
+    await pumpFrames(t);
+    expect(capsuleLabels(t), ['模板', 'B', 'A']);
+    app.read(activeHostProvider.notifier).select(const HostRef.ssh('other'));
+    await pumpFrames(t);
+    expect(t.getSize(buttons.first).width, lessThan(width));
+  });
+
   testWidgets('recent-first is opt-in and moves only the tapped plugin on this host', (t) async {
     await engine.pumpPage(
       t,

@@ -365,10 +365,6 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   bool _mapChoosing = false;
   bool _bubbleIsError = false;
 
-  /// Lines that became her conversation ([committed]) and lines turned back
-  /// before that ([failed]), counted: whether a line sent from her log got there.
-  int _submitCommits = 0;
-  int _submitFailures = 0;
   String? _myLine;
   String? _lastLine;
   Timer? _bubbleTimer;
@@ -837,7 +833,6 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   CompanionAgentTaskUi tasks({required bool Function() isCurrent}) => _CompanionPageTaskUi(this, isCurrent);
   @override
   void committed(String raw) {
-    _submitCommits++;
     if (!mounted || !_attachment.isAttached) return;
     _replyClearedWidget = false;
     if (_input.text == raw) _input.clear();
@@ -850,7 +845,6 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   @override
   void failed(Object error, {String? retry}) {
     _call?.done();
-    _submitFailures++;
     if (!mounted || !_attachment.isAttached) return;
     if (error is CompanionHostError && error.hostFailure == CompanionHostFailure.interrupted) {
       _notice(context.l10n.activityTraceEngineRestarted);
@@ -2847,13 +2841,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       _mapResults = const [];
     });
     _stage.command('mood', {'mood': 'thinking'});
-    final failures = _submitFailures;
-    final commits = _submitCommits;
-    await _attachment.submit(raw, assistantPage: page, returnToApp: returnToApp);
-    // A line that became her conversation was sent, though her run failed after;
-    // one turned back before that was not, and a view asking to resend keeps its
-    // button.
-    return _submitCommits != commits || _submitFailures == failures;
+    return _attachment.submit(raw, assistantPage: page, returnToApp: returnToApp);
   }
 
   /// 语音通话 with her: the call page over the room, her as its backdrop,
@@ -2878,8 +2866,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
           _myLine = text.trim();
         });
         _stage.command('mood', {'mood': 'thinking'});
-        await _attachment.submit(text, voiceCall: true);
-        return true;
+        return _attachment.submit(text, voiceCall: true);
       },
       _stop,
       fullMode: () => mounted && !_light,

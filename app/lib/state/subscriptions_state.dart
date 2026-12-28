@@ -21,11 +21,19 @@ String subscriptionLabel(Subscription s) => switch (s) {
   Subscription.claude => 'Claude',
 };
 
-/// One short line for a failure of the bridge itself (not of the provider's
-/// own flow, whose `error` is shown as it comes).
+const _accessPolicyDenied = '3p_delegated_access_policy_denied';
+
+/// The provider can report the same denial in a login step or an RPC error.
+String? loginStepFailure(String? reason) =>
+    reason?.contains(_accessPolicyDenied) == true ? appL10n.stateSubscriptionAccessPolicy : reason;
+
+/// One short line for a failure of the bridge itself.
 String describeLoginError(Object error) {
   if (error is DshRemoteException) {
     final code = error.code;
+    if (code == _accessPolicyDenied || error.message.contains(_accessPolicyDenied)) {
+      return appL10n.stateSubscriptionAccessPolicy;
+    }
     if (code == 'gateway/method-not-found' || code == 'gateway/not-found') {
       return appL10n.stateSubscriptionUnsupported;
     }
@@ -125,8 +133,7 @@ final subscriptionsProvider = FutureProvider.autoDispose<SubscriptionsSnapshot?>
 /// The official ChatGPT flow is only exposed on the local Android host, and
 /// only when that host advertises it in appAuth/list.
 final officialChatGptStatusProvider = Provider.autoDispose<SubscriptionStatus?>((ref) {
-  if (ref.watch(readListLiveConnectionProvider)?.isLocal != true ||
-      ref.watch(operatingSystemProvider) != 'android') {
+  if (ref.watch(readListLiveConnectionProvider)?.isLocal != true || ref.watch(operatingSystemProvider) != 'android') {
     return null;
   }
   final subscriptions = ref.watch(subscriptionsProvider);

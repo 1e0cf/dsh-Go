@@ -13399,6 +13399,42 @@ abstract class L10n {
   /// **'思考'**
   String get chatThinking;
 
+  /// No description provided for @chatKeepFoldedReplies.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起后保留全部回复'**
+  String get chatKeepFoldedReplies;
+
+  /// No description provided for @chatTranslateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'通过主机设置的翻译服务翻译这条消息'**
+  String get chatTranslateHint;
+
+  /// No description provided for @chatNeedsCollapsedSteps.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启“完成后收起过程”后可用'**
+  String get chatNeedsCollapsedSteps;
+
+  /// No description provided for @chatRecentSkillsPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次在此工作区和预设下读取的技能。会话创建后会刷新。'**
+  String get chatRecentSkillsPreview;
+
+  /// No description provided for @chatEqualWidthCapsules.
+  ///
+  /// In zh, this message translates to:
+  /// **'等宽排列快捷胶囊'**
+  String get chatEqualWidthCapsules;
+
+  /// No description provided for @chatEqualWidthCapsulesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'快捷按钮均分输入框上方的空位。放不下时可左右滑动，权限按钮固定在左边。'**
+  String get chatEqualWidthCapsulesHint;
+
   /// No description provided for @chatTranslate.
   ///
   /// In zh, this message translates to:
@@ -30671,6 +30707,90 @@ abstract class L10n {
   /// **'隐私与分享'**
   String get hubPrivacy;
 
+  /// No description provided for @hubRecentsPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'在最近任务中隐藏预览'**
+  String get hubRecentsPreview;
+
+  /// No description provided for @hubRecentsPreviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换应用时隐藏本应用的缩略图，仍可在应用内正常截图。'**
+  String get hubRecentsPreviewHint;
+
+  /// No description provided for @hubBackupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份与恢复应用设置'**
+  String get hubBackupTitle;
+
+  /// No description provided for @hubBackupInfo.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出主题模式、对话字号、助手头像大小和输入显示偏好。文件不含聊天记录、密钥或密码。'**
+  String get hubBackupInfo;
+
+  /// No description provided for @hubBackupSsh.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出时附带 SSH 主机地址'**
+  String get hubBackupSsh;
+
+  /// No description provided for @hubBackupSshHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'主机名、地址和用户名将以明文保存。不会导出信任记录或启动命令。'**
+  String get hubBackupSshHint;
+
+  /// No description provided for @hubBackupSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出文件'**
+  String get hubBackupSave;
+
+  /// No description provided for @hubBackupOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'从文件恢复'**
+  String get hubBackupOpen;
+
+  /// No description provided for @hubBackupRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复设置'**
+  String get hubBackupRestore;
+
+  /// No description provided for @hubBackupConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'将用备份中的主题模式、字号、头像大小和对话偏好替换当前设置。'**
+  String get hubBackupConfirm;
+
+  /// No description provided for @hubBackupHosts.
+  ///
+  /// In zh, this message translates to:
+  /// **'下列地址只会添加一次，不会覆盖已有主机。连接新主机时需要重新验证。'**
+  String get hubBackupHosts;
+
+  /// No description provided for @hubBackupInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请选择有效的 DSH Go 应用设置备份文件。'**
+  String get hubBackupInvalid;
+
+  /// No description provided for @hubBackupFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能完整恢复设置，请重试。'**
+  String get hubBackupFailed;
+
+  /// No description provided for @hubBackupSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用设置已恢复'**
+  String get hubBackupSaved;
+
   /// No description provided for @hubPrivacySharing.
   ///
   /// In zh, this message translates to:
@@ -40640,7 +40760,7 @@ abstract class L10n {
   /// No description provided for @phoneSkillsLearnHint.
   ///
   /// In zh, this message translates to:
-  /// **'手机操控办成的事会起草成技能，你收下才会用'**
+  /// **'手机操控会尝试把可复用的步骤写成草稿，你收下后才会用。'**
   String get phoneSkillsLearnHint;
 
   /// No description provided for @phoneSkillsLearnOffHint.
@@ -40670,8 +40790,62 @@ abstract class L10n {
   /// No description provided for @phoneSkillsEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'还没有学会的技能。手机操控办成一件事后，DSH 会起草一份，等你收下。'**
+  /// **'还没有学会的技能。手机操控完成任务后，可以在「待确认」里查看建议的草稿。'**
   String get phoneSkillsEmpty;
+
+  /// No description provided for @phoneSkillsRecentSkip.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机最近一次跳过起草的记录'**
+  String get phoneSkillsRecentSkip;
+
+  /// No description provided for @phoneSkillsSkipGoal.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能确认任务目标。下次可以直接说明要办的事。'**
+  String get phoneSkillsSkipGoal;
+
+  /// No description provided for @phoneSkillsSkipOutcome.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务未正常结束，或没有最终回复。'**
+  String get phoneSkillsSkipOutcome;
+
+  /// No description provided for @phoneSkillsSkipActions.
+  ///
+  /// In zh, this message translates to:
+  /// **'可用的操作记录不足。最近操作里的条数和可学习的步骤数可能不同。'**
+  String get phoneSkillsSkipActions;
+
+  /// No description provided for @phoneSkillsSkipModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型没有给出可用的技能草稿。'**
+  String get phoneSkillsSkipModel;
+
+  /// No description provided for @phoneSkillsSkipExisting.
+  ///
+  /// In zh, this message translates to:
+  /// **'这次用了已有技能，没有新建草稿。'**
+  String get phoneSkillsSkipExisting;
+
+  /// No description provided for @phoneSkillsSkipProvider.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能沿用这次任务的模型和服务商。'**
+  String get phoneSkillsSkipProvider;
+
+  /// No description provided for @phoneSkillsSkipOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'当时手机操控或技能学习已关闭。'**
+  String get phoneSkillsSkipOff;
+
+  /// No description provided for @phoneSkillsSkipFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能生成或保存草稿，可在诊断里查看引擎记录。'**
+  String get phoneSkillsSkipFailed;
 
   /// No description provided for @phoneSkillsDraftsEmpty.
   ///
@@ -44783,6 +44957,18 @@ abstract class L10n {
   /// **'「{plugin}」出错了'**
   String plugslotsFailed(String plugin);
 
+  /// No description provided for @plugslotsNewCommandTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'在新对话中执行这条命令？'**
+  String get plugslotsNewCommandTitle;
+
+  /// No description provided for @plugslotsNewCommandRun.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建并执行'**
+  String get plugslotsNewCommandRun;
+
   /// No description provided for @plugslotsNeedsChat.
   ///
   /// In zh, this message translates to:
@@ -45724,6 +45910,36 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'未更新 · 上次结果'**
   String get readListFailed;
+
+  /// No description provided for @remoteAttentionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程收件箱'**
+  String get remoteAttentionTitle;
+
+  /// No description provided for @remoteAttentionRead.
+  ///
+  /// In zh, this message translates to:
+  /// **'标为已读'**
+  String get remoteAttentionRead;
+
+  /// No description provided for @remoteAttentionEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前主机没有待处理的对话'**
+  String get remoteAttentionEmpty;
+
+  /// No description provided for @remoteAttentionChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接已变更，请从对话列表重新打开收件箱。'**
+  String get remoteAttentionChanged;
+
+  /// No description provided for @remoteAttentionPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待处理'**
+  String get remoteAttentionPending;
 
   /// No description provided for @remoteDshMode.
   ///
@@ -55235,6 +55451,36 @@ abstract class L10n {
   /// **'你好，这是朗读的声音。'**
   String get speechVoiceHello;
 
+  /// No description provided for @speechVoiceOpenAiLegacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'OpenAI 将于 2027 年 1 月 6 日停用此语音模型。请在常用服务里手动切换到 OpenAI Realtime。'**
+  String get speechVoiceOpenAiLegacy;
+
+  /// No description provided for @speechVoiceOpenAiRealtime.
+  ///
+  /// In zh, this message translates to:
+  /// **'按 Realtime 价格计费，朗读内容可能与原文略有出入。'**
+  String get speechVoiceOpenAiRealtime;
+
+  /// No description provided for @speechVoiceBreezeLoad.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载我的音色'**
+  String get speechVoiceBreezeLoad;
+
+  /// No description provided for @speechVoiceBreezeEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个账号还没有保存音色，也可以直接填写音色 ID。'**
+  String get speechVoiceBreezeEmpty;
+
+  /// No description provided for @speechVoiceBreezeError.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能加载音色，请检查网络和 API Key。'**
+  String get speechVoiceBreezeError;
+
   /// No description provided for @speechVoiceDeepseek.
   ///
   /// In zh, this message translates to:
@@ -55412,7 +55658,7 @@ abstract class L10n {
   /// No description provided for @speechCallBargeInHint.
   ///
   /// In zh, this message translates to:
-  /// **'AI 说话时你一开口，它先轻下来；「嗯」「对」它接着说，说别的它就停下听你'**
+  /// **'开启后，说「嗯」「对」时 AI 会继续，说别的会打断它。关闭后，忽略播放期间的语音，聊天忙时新语音排队。'**
   String get speechCallBargeInHint;
 
   /// No description provided for @speechCallSpoken.
@@ -57922,6 +58168,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'当前引擎不支持订阅登录'**
   String get stateSubscriptionUnsupported;
+
+  /// No description provided for @stateSubscriptionAccessPolicy.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作区未允许这项授权。请管理员检查 ChatGPT 外部应用访问策略。'**
+  String get stateSubscriptionAccessPolicy;
 
   /// No description provided for @stateSubscriptionUnreachable.
   ///
@@ -70926,6 +71178,24 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'经 DSH Remote 中转时打不开网页版，请在那台电脑上打开'**
   String get webRelayUnavailable;
+
+  /// No description provided for @webLegacyEngine.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个网页内核可能无法加载 DSH 网页版。请更新 Android 系统 WebView，或切回原生界面。'**
+  String get webLegacyEngine;
+
+  /// No description provided for @webCompatibility.
+  ///
+  /// In zh, this message translates to:
+  /// **'网页兼容显示'**
+  String get webCompatibility;
+
+  /// No description provided for @webCompatibilityHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机或 SSH 网页画面卡住、触摸无响应时可试用。切换会重载网页，请先保存草稿。'**
+  String get webCompatibilityHint;
 
   /// No description provided for @webMissingStructuredClone.
   ///

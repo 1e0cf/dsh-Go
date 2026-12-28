@@ -1,12 +1,15 @@
 // How far the app has got on its way to its first page, on iOS. A step that hangs before runApp
 // would otherwise leave the launch screen up for good, and with a TestFlight build there's no
 // console to read: StartupWatch (ios/Runner/LaunchChannel.swift) puts this on the screen if the
-// app doesn't get there. Other platforms run the steps as they always did.
+// app doesn't get there. HarmonyOS shares the first-frame deadline but has no StartupWatch.
 
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugPrint, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
+
+import '../app_platform.dart';
+import '../diagnostics/redact.dart';
 
 abstract final class StartupTrace {
   static const _channel = MethodChannel('dsh/startup');
@@ -41,11 +44,10 @@ abstract final class StartupTrace {
     unawaited(_send('finished', null));
   }
 
-  /// One thing the first frame waits for. On iOS it can't stop the app from starting: a step that
-  /// hangs or throws is noted and the app goes on without it, with [onLate] called when it hung,
-  /// since it may yet finish later (the app has moved on by then).
+  /// A hung platform channel must not hold the first frame on iOS or HarmonyOS.
+  /// [onLate] lets a step discard a reply that outlives the deadline.
   static Future<void> step(String name, Future<Object?> Function() run, {void Function()? onLate}) async {
-    if (!_on) {
+    if (!_on && appOperatingSystem != 'ohos') {
       await run();
       return;
     }
@@ -57,7 +59,7 @@ abstract final class StartupTrace {
       onLate?.call();
       mark('$name timed out');
     } on Object catch (error) {
-      mark('$name failed: $error');
+      mark('$name failed: ${redactDiagnostics(error.toString())}');
     }
   }
 

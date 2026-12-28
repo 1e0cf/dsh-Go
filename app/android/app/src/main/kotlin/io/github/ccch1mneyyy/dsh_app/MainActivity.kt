@@ -73,6 +73,8 @@ class MainActivity : FlutterActivity() {
             intent.replaceExtras(Bundle())
         }
         super.onCreate(savedInstanceState)
+        // The cached Flutter engine can outlive this Activity and its snapshot policy.
+        syncRecentsPreview()
         // Fully transparent system bars, no OEM scrim behind the gesture handle.
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -88,6 +90,15 @@ class MainActivity : FlutterActivity() {
         // After LaunchScreen read what this launch's splash showed: the next ones show the icon
         // (and launch screen) chosen now (Android 13+), off the UI thread.
         LaunchThemeSync.syncAsync(this, preReadVariant = launchVariant)
+    }
+
+    private fun syncRecentsPreview(hidden: Boolean? = null): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val prefs = getPreferences(MODE_PRIVATE)
+        val hide = hidden ?: prefs.getBoolean(HIDE_RECENTS_PREVIEW, false)
+        setRecentsScreenshotEnabled(!hide)
+        if (hidden != null) prefs.edit().putBoolean(HIDE_RECENTS_PREVIEW, hide).apply()
+        return hide
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -227,6 +238,7 @@ class MainActivity : FlutterActivity() {
         appChannel!!.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getTimeZoneId" -> result.success(TimeZone.getDefault().id)
+                "recentsPreviewHidden" -> result.success(syncRecentsPreview(call.arguments as Boolean?))
                 "companionAssistantStatus" -> result.success(mapOf(
                     "selected" to CompanionAssistant.selected(this),
                     "sharePage" to CompanionAssistant.sharePage(this),
@@ -308,6 +320,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val ENGINE_ID = "dsh-main"
+        private const val HIDE_RECENTS_PREVIEW = "hide_recents_preview"
         private const val CALENDAR_PERMISSION_REQUEST = 441
 
         /** 设置 › 性能 › 刷新率; the Flutter side owns the stored choice. */

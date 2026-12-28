@@ -78,6 +78,11 @@
     }
   };
 
+  // Give a slower room another loading interval only after actual work.
+  function loadingProgress() {
+    if (LOW_GPU && !FLOAT && !COVER) post({ type: 'loading' });
+  }
+
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const rand = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -436,6 +441,7 @@
       if (latest && this.mocVersion > latest) throw new Error(`moc-version ${this.mocVersion}/${latest}`);
       this.loadModel(moc, true);
       if (!this._model) throw new Error('moc');
+      loadingProgress();
       // What the editor calls each parameter (cdi3), for the adapter's eyes.
       try {
         const display = JSON.parse(new TextDecoder().decode(settingBytes)).FileReferences?.DisplayInfo;
@@ -568,11 +574,13 @@
       renderer.startUp(gl);
       renderer.loadShaders(SHADERS);
       renderer.setIsPremultipliedAlpha(true);
+      loadingProgress();
       for (let i = 0; i < setting.getTextureCount(); i++) {
         renderer.bindTexture(
           i,
           await loadTexture(gl, new URL(encodePath(setting.getTextureFileName(i)), home).href, this.textureSizes),
         );
+        loadingProgress();
       }
 
       this.fitParams(setting);
@@ -1946,6 +1954,7 @@
   // Flutter can cover this route while the WebView document stays visible.
   let nativePaused = false;
   let paused = false;
+  let contextLost = false;
   let frame = 0;
   let last = 0;
   let drawn = 0;
@@ -2575,7 +2584,7 @@
   }
 
   function resume() {
-    if (FLOAT || !paused || document.hidden) return;
+    if (FLOAT || contextLost || !paused || document.hidden) return;
     // Commands received out of sight must not replay an old short performance.
     discardTransient();
     paused = false;
@@ -2602,6 +2611,7 @@
     if (FLOAT) {
       if (!floatDisposed) floatFailed('companion_context_lost');
     } else {
+      contextLost = true;
       pause();
       post({ type: 'contextLost' });
     }
@@ -2632,18 +2642,18 @@
 
   async function boot() {
     const started = performance.now();
-    if (REDUCED) document.documentElement.dataset.motion = 'reduced';
-    if (!COVER) applyTimeOfDay();
-    if (!COVER) {
-      window.addEventListener('resize', onWindowResize);
-    }
-    if (!FLOAT && !COVER) {
-      scene.resize();
-      // The water already where it will be on her first frame.
-      water(performance.now());
-    }
     let coverModel = null;
     try {
+      if (REDUCED) document.documentElement.dataset.motion = 'reduced';
+      if (!COVER) {
+        applyTimeOfDay();
+        window.addEventListener('resize', onWindowResize);
+      }
+      if (!FLOAT && !COVER) {
+        scene.resize();
+        // The water already where it will be on her first frame.
+        water(performance.now());
+      }
       const response = await fetch(`${CHARACTER}character.json`, { signal: floatAbort?.signal });
       character = response.ok ? await response.json() : {};
       if (!COVER) {
@@ -2673,7 +2683,10 @@
       const next = new StageModel();
       if (COVER) coverModel = next;
       if (FLOAT) loadingModel = next;
+      loadingProgress();
       await next.load(gl, character);
+      // Restoration reloads the page. Only that new page can be ready.
+      if (contextLost) return;
       if (COVER) {
         model = next;
         await captureCover();
@@ -2710,6 +2723,7 @@
         probe: probeReport(),
       });
     } catch (error) {
+      if (contextLost) return;
       if (FLOAT) {
         const unfinished = loadingModel;
         loadingModel = null;

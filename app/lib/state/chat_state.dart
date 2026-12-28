@@ -59,6 +59,7 @@ enum InboxSlot {
 const engineNoteSources = {
   // Model context can be waiting in the inbox before it appears in the log.
   'runtime-context',
+  'time-context',
   'skill-catalog',
   'plugin:openviking-memory',
   // dsh-user-approval: 「权限」 switched (ApprovalService.setPolicy).
@@ -497,6 +498,8 @@ typedef _QuestionReply = ({ToolCallEvent call, UserQuestionRequest request, List
 
 enum _QuestionReceipt { saved, different, expired }
 
+enum _WatchEnd { retryable, stopped }
+
 /// Folds `DshClient.watch(sessionId)` into [ChatState] through [ChatTranscript].
 class ChatController extends Notifier<ChatState> {
   final _interactions = <Object, bool Function()>{};
@@ -586,7 +589,7 @@ class ChatController extends Notifier<ChatState> {
   MuxGeneration? _snapshotGeneration;
   SessionSnapshotEvent? _followSnapshot;
   bool _synchronized = false;
-  bool _watchEnded = false;
+  _WatchEnd? _watchEnd;
   Completer<bool> _syncReady = Completer<bool>();
   Future<bool>? _resyncFuture;
   Object? _resyncOwner;
@@ -791,7 +794,14 @@ class ChatController extends Notifier<ChatState> {
       }
 
       _onScreen(liveNeeded(), building: true);
-      ref.listen(appForegroundProvider, (_, _) => _onScreen(liveNeeded()));
+      ref.listen(appForegroundProvider, (_, foreground) {
+        _onScreen(liveNeeded());
+        // A background follow can exhaust its retries while the tunnel
+        // stays ready. No new mux generation will wake that watch.
+        if (foreground && _watchEnd == _WatchEnd.retryable && client.mux.state == DshConnectionState.connected) {
+          _relisten();
+        }
+      });
       ref.listen(callChatProvider, (_, _) => _onScreen(liveNeeded()));
     }
     // Token speed and compaction for the activity pill (see run_pulse.dart).
@@ -807,7 +817,7 @@ class ChatController extends Notifier<ChatState> {
       }
       final stopping = _stoppingOperation;
       if (stopping != null && !_currentOperation(stopping)) _endStopping();
-      if (connection == DshConnectionState.connected && _watchEnded) {
+      if (connection == DshConnectionState.connected && _watchEnd != null) {
         _listen(client, pulse);
       }
     });
@@ -836,7 +846,7 @@ class ChatController extends Notifier<ChatState> {
       });
     } else if (_quiet) {
       _quiet = false;
-      if (!building) _relisten();
+      if (!building && _watchEnd == null) _relisten();
     }
   }
 
@@ -942,7 +952,10 @@ class ChatController extends Notifier<ChatState> {
     );
     _listen(client, ref.read(runPulseProvider(sessionId)));
     final listener = _listenOwner;
-    if (client.mux.state != DshConnectionState.connected) client.mux.reconnect();
+    // A replacement may already be waiting for its ready frame. Let the
+    // fresh watch join it instead of dropping a second socket mid-handshake.
+    final mux = client.mux;
+    if (mux.waitingToRetry || mux.state == DshConnectionState.unauthorized) mux.reconnect();
     final ready = _syncReady.future;
     return _resyncFuture = (() async {
       try {
@@ -983,7 +996,7 @@ class ChatController extends Notifier<ChatState> {
   void _listen(DshClient client, RunPulse pulse, {bool building = false}) {
     final owner = ref;
     final listener = _listenOwner = Object();
-    _watchEnded = false;
+    _watchEnd = null;
     bool current() => owner.mounted && identical(listener, _listenOwner) && identical(client, _client);
     if (!_syncReady.isCompleted) _syncReady.complete(false);
     _syncReady = Completer<bool>();
@@ -1124,7 +1137,7 @@ class ChatController extends Notifier<ChatState> {
           },
           onError: (Object e, StackTrace stack) {
             if (!current()) return;
-            _watchEnded = true;
+            _watchEnd = WatchOptions.isTransientError(e) ? _WatchEnd.retryable : _WatchEnd.stopped;
             _markSyncing();
             if (!_syncReady.isCompleted) _syncReady.complete(false);
             // Deleted elsewhere: back to a new chat, nothing to report.
@@ -1140,7 +1153,7 @@ class ChatController extends Notifier<ChatState> {
           },
           onDone: () {
             if (!current()) return;
-            _watchEnded = true;
+            _watchEnd ??= _WatchEnd.stopped;
             _markSyncing();
             if (!_syncReady.isCompleted) _syncReady.complete(false);
             state = state.copyWith(streamLost: true, loading: false);

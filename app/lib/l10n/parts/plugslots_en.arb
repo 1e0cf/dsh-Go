@@ -78,6 +78,8 @@
       }
     }
   },
+  "plugslotsNewCommandTitle": "Run this command in a new chat?",
+  "plugslotsNewCommandRun": "Create and run",
   "plugslotsNeedsChat": "Open a chat first",
   "plugslotsFromPlugin": "From {plugin}",
   "@plugslotsFromPlugin": {

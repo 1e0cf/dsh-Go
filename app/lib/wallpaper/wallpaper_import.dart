@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../app_platform.dart';
 import '../desktop/platform.dart';
 import '../launch/custom_launch.dart' show CustomLaunch, LaunchMediaKind;
 import '../launch/launch_import.dart';
@@ -38,7 +39,7 @@ class WallpaperImport {
        );
 
   /// Clips need the native `dsh/launch_clip` player.
-  static bool get videosHere => !isDesktop && Platform.operatingSystem != 'ohos';
+  static bool get videosHere => !isDesktop && appOperatingSystem != 'ohos';
 
   final Future<Directory> Function() directory;
   final LaunchImport _launch;

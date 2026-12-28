@@ -292,8 +292,10 @@ def sync(directory: Path, files: dict[str, bytes], write: bool, *, prune: bool =
 def run(repo: Path, write: bool) -> list[str]:
     guide = repo / 'docs/guide'
     errors = check(repo, guide)
+    if errors:
+        return errors
     ui = (repo / 'docs/ui-skill/SKILL.md').read_bytes()
-    errors += [f'{UI_SKILL}/{error}' for error in check_skill(ui.decode('utf-8'), UI_SKILL)]
+    errors = [f'{UI_SKILL}/{error}' for error in check_skill(ui.decode('utf-8'), UI_SKILL)]
     if errors:
         return errors
     skills = repo / 'app/assets/skills'

@@ -1,13 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../desktop/platform.dart';
 import '../l10n/l10n.dart';
+import '../links/system_browser.dart';
 import '../remote/link_status.dart';
 import '../remote/relay/dsh_remote_backend.dart';
 import 'android_features.dart';
@@ -205,6 +204,21 @@ class HostsController extends Notifier<HostsState> {
   /// in-memory config or any completed secret operations.
   Future<bool> saveSsh(SshHostConfig config, {SshSecrets? secrets}) =>
       _edit(() => _saveLoaded(config, secrets: secrets));
+
+  /// Address-only imports have fresh ids. Keep the existing host and its
+  /// credentials when the same endpoint is imported again.
+  Future<bool> addSshAddresses(List<SshHostConfig> addresses) => _edit(() async {
+    final hosts = [...state.ssh];
+    final seen = {for (final h in hosts) _endpoint(h)};
+    for (final h in addresses) {
+      if (seen.add(_endpoint(h))) hosts.add(h);
+    }
+    // A previous write may have updated memory but failed on disk.
+    return _persist(hosts);
+  });
+
+  static (String, int, String, SshDshMode, int?) _endpoint(SshHostConfig h) =>
+      (h.host.toLowerCase(), h.port, h.user, h.dshMode, h.dshMode == SshDshMode.attachOnly ? h.remotePort : null);
 
   Future<bool> _saveLoaded(SshHostConfig config, {SshSecrets? secrets}) async {
     final previous = state.sshById(config.id);
@@ -605,17 +619,7 @@ final relayBackendProvider = Provider<RelayBackend>((ref) {
 /// WebViews), the browser elsewhere.
 typedef UrlOpener = Future<bool> Function(Uri url);
 
-final urlOpenerProvider = Provider<UrlOpener>(
-  (ref) => (url) async {
-    // HarmonyOS's url_launcher answers the in-app mode with a developer's toast.
-    if (Platform.operatingSystem == 'ohos') return launchUrl(url, mode: LaunchMode.externalApplication);
-    try {
-      return await launchUrl(url, mode: LaunchMode.inAppBrowserView);
-    } catch (_) {
-      return launchUrl(url, mode: LaunchMode.externalApplication);
-    }
-  },
-);
+final urlOpenerProvider = Provider<UrlOpener>((ref) => openBrowserLink);
 
 class RelayAccountState {
   const RelayAccountState({

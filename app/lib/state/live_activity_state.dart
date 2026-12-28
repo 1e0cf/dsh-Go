@@ -3,23 +3,69 @@
 
 import 'dart:async';
 
+import 'package:dsh_remote/dsh_remote.dart' show AttentionStatus;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/l10n.dart';
 import '../notify/live_activity.dart';
 import '../notify/live_art.dart';
 import '../pets/pet_pack.dart';
+import '../pets/pet_mood.dart' show PetSignals;
 import '../pets/pet_signals.dart';
 import '../pets/pet_state.dart';
 import 'android_features.dart';
 import 'appearance_state.dart';
+import 'hosts_state.dart';
 import 'locale_state.dart';
 import 'notify_state.dart';
+import 'remote_attention_state.dart';
 
 export '../notify/live_activity.dart';
 
 /// Titles seen running or focused, so a finished conversation keeps its name.
 final _liveTitlesProvider = Provider<Map<PetTarget, String>>((ref) => <PetTarget, String>{});
+
+InboxWork _inboxWork(Ref ref, PetSignals signals, NotifyPrefs prefs) {
+  final session = ref.watch(remoteAttentionSessionProvider);
+  final items = session == null ? null : ref.watch(remoteAttentionItemsProvider(session)).asData?.value;
+  if (items == null || items.isEmpty) return (runs: 0, waits: 0, firstIsQuestion: null);
+  final host = ref.watch(activeHostProvider);
+  final pending = {
+    for (final p in signals.pending)
+      if (p.host == host) p.sessionId,
+  };
+  // A Host reports each DSH child ID. The pet groups children under the
+  // conversation which started them.
+  final roots = {
+    for (final r in signals.runs)
+      if (r.host == host) r.sessionId: r.root,
+  };
+  String root(String id) => roots[id] ?? id;
+  final running = roots.values.toSet();
+  final remoteRuns = {
+    for (final item in items)
+      if (item.mode == 'agent' &&
+          item.status == AttentionStatus.running &&
+          !(item.isDshChat && (running.contains(root(item.sessionId)) || pending.contains(root(item.sessionId)))))
+        item.sessionKey,
+  };
+  final runs = remoteRuns.length;
+  var waits = 0;
+  bool? firstIsQuestion;
+  for (final item in items) {
+    // Bots own their notifications. Only native DSH session IDs can
+    // overlap the pet's signals; another backend can use the same ID.
+    if (!item.waiting || item.mode != 'agent' || (item.isDshChat && pending.contains(root(item.sessionId)))) continue;
+    final question = item.status == AttentionStatus.question;
+    if (!(question ? prefs.question : prefs.approval)) continue;
+    firstIsQuestion ??= question;
+    // Count the first request together with its run, then each further
+    // request separately. The Host keeps both entries until resolution.
+    if (remoteRuns.remove(item.sessionKey) || (item.isDshChat && running.remove(root(item.sessionId)))) continue;
+    waits++;
+  }
+  return (runs: runs, waits: waits, firstIsQuestion: firstIsQuestion);
+}
 
 /// What the live activity shows now; null: nothing. Reads the pet's own
 /// signals, so it sees exactly what the pet sees.
@@ -44,6 +90,10 @@ final liveActivityProvider = Provider<LiveActivity?>((ref) {
     showDone: prefs.done && !muted,
     showFailed: prefs.failed && !muted,
     hideDetails: prefs.redact,
+    inbox: _inboxWork(ref, signals, prefs),
+    // The iOS and HarmonyOS channels require a routable session. Keep its
+    // target and let the existing activity show the additional work.
+    allowInboxCard: ref.watch(operatingSystemProvider) == 'android',
   );
 });
 

@@ -1,4 +1,9 @@
 {
+  "remoteAttentionTitle": "원격 받은편지함",
+  "remoteAttentionRead": "읽음으로 표시",
+  "remoteAttentionEmpty": "이 호스트에 대기 중인 세션이 없습니다",
+  "remoteAttentionChanged": "연결이 변경되었습니다. 채팅 목록에서 받은편지함을 다시 여세요.",
+  "remoteAttentionPending": "대기 중",
   "remoteDshMode": "인스턴스 관리",
   "remoteManaged": "관리형 DSH",
   "remoteAttachOnly": "기존 DSH",

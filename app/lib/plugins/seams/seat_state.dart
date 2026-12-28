@@ -193,7 +193,10 @@ class SeatPlan {
 }
 
 /// The plan of one seat on the active host.
-final seatPlanProvider = Provider.autoDispose.family<SeatPlan, SeatRequest>((ref, request) {
+final seatPlanProvider = Provider.autoDispose.family<SeatPlan, SeatRequest>(planSeat);
+
+/// A combined panel can check its shared budget once for the whole panel.
+SeatPlan planSeat(Ref ref, SeatRequest request, {IslandBudget? budget}) {
   final host = ref.watch(activeHostProvider);
   final inventory = ref.watch(seatInventoryProvider);
   final seat = SeatContext(
@@ -219,9 +222,9 @@ final seatPlanProvider = Provider.autoDispose.family<SeatPlan, SeatRequest>((ref
         request.slot,
         occupants,
         seat,
-        budget: ref.watch(islandBudgetProvider),
+        budget: budget ?? ref.watch(islandBudgetProvider),
         overrides: ref.watch(seatOverridesProvider),
         inventory: inventory,
       );
   return SeatPlan(seat, items);
-});
+}

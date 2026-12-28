@@ -23,14 +23,17 @@ import 'skill_use.dart';
 class SkillsPage extends ConsumerWidget {
   const SkillsPage({super.key, required this.sessionId});
 
-  /// Project skills depend on the conversation's directory.
-  final String sessionId;
+  /// Before a session exists, share the slash palette's workspace preview.
+  final String? sessionId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final connected = ref.watch(activeConnectionProvider).value != null;
-    final skills = ref.watch(skillsProvider(sessionId));
+    final id = sessionId;
+    final skills = id == null
+        ? AsyncData<List<SkillInfo>?>(ref.watch(recentSkillsForNewChatProvider))
+        : ref.watch(skillsProvider(id));
     final list = skills.value;
     return AppPage.list(
       title: l10n.featuresSkills,
@@ -38,14 +41,16 @@ class SkillsPage extends ConsumerWidget {
       children: [
         if (!connected)
           const FeatureOffline()
-        else if (list == null && skills.hasError)
+        else if (id != null && list == null && skills.hasError)
           FeatureMessage.error(
             title: l10n.featuresSkillsReadFailed,
             error: skills.error!,
-            onRetry: () => ref.invalidate(skillsProvider(sessionId)),
+            onRetry: () => ref.invalidate(skillsProvider(id)),
           )
         else if (list == null)
           const FeatureLoading()
+        else if (id == null && list.isEmpty)
+          FeatureMessage(icon: AppIcons.skill, title: l10n.activitySlashSkillsAfterCreate)
         else if (list.isEmpty)
           FeatureMessage(icon: AppIcons.skill, title: l10n.featuresSkillsEmpty, body: l10n.featuresSkillsEmptyHint)
         else ...[
@@ -58,7 +63,7 @@ class SkillsPage extends ConsumerWidget {
                 ),
             ],
           ),
-          FeatureNote(l10n.featuresSkillsSourceHint),
+          FeatureNote(id == null ? l10n.chatRecentSkillsPreview : l10n.featuresSkillsSourceHint),
         ],
       ],
     );

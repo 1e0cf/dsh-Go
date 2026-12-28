@@ -347,6 +347,12 @@ void main() {
       expect(tester.widget<Composer>(find.byType(Composer)).sessionReady, isTrue);
       expect(h.state.pending.single.inboxId, 'queue-run-2');
       await tester.tap(find.byIcon(AppIcons.stopGenerating));
+      await _pumpUntil(tester, () => _writes(h).isNotEmpty);
+      expect(_writes(h), ['session/cancel']);
+      await tester.runAsync(() async {
+        final follow = h.follows.last;
+        follow.socket.item(follow.id, syncEvent('turn/end', 3, 2));
+      });
       await _pumpUntil(tester, () => _writes(h).length == 3);
       expect(_writes(h), ['session/cancel', 'session/updateQueue', 'session/prompt']);
       expect((h.boundary[1]['request'] as Map)['itemId'], 'queue-run-2');

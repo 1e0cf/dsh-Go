@@ -1,5 +1,58 @@
 part of 'chat_list.dart';
 
+/// Host content hits carry the displayed excerpt, not a message id. Match
+/// complete excerpts exactly so "Prompt 3" cannot land on "Prompt 30".
+String? _searchRowKey(List<ChatItem> items, Iterable<SessionLogEvent> events, String snippet, int? before) {
+  final whitespace = RegExp(r'\s+');
+  final clippedStart = snippet.startsWith('…');
+  final clippedEnd = snippet.endsWith('…');
+  final needle = snippet.replaceAll(RegExp(r'^…|…$'), '').replaceAll(whitespace, ' ').trim();
+  if (needle.isEmpty) return null;
+  bool matches(String text) {
+    final candidate = text.replaceAll(whitespace, ' ').trim();
+    return switch ((clippedStart, clippedEnd)) {
+      (true, true) => candidate.contains(needle),
+      (true, false) => candidate.endsWith(needle),
+      (false, true) => candidate.startsWith(needle),
+      (false, false) => candidate == needle,
+    };
+  }
+
+  // session/search separates blocks with whitespace and indexes inline tool
+  // calls. Keep each step's parts together even when several say the same thing.
+  final multipart = <int, List<Part>>{};
+  for (final event in events) {
+    if (before != null && event.seq >= before) break;
+    if (event case UserMessageEvent(:final message) || AssistantMessageEvent(:final message)) {
+      if (message.parts.length > 1) multipart[event.seq] = message.parts;
+    }
+  }
+  String? preview;
+  for (final item in items.reversed) {
+    final (seq, raw) = switch (item) {
+      UserChatItem() => (item.seq, item.text),
+      AssistantChatItem(streaming: false) => (item.seq, item.text),
+      _ => (null, ''),
+    };
+    if (seq == null || (before != null && seq >= before) || raw.isEmpty) continue;
+    final key = item is UserChatItem ? UserRow(item).key : item.key;
+    final parts = multipart[seq];
+    if (parts == null) {
+      if (matches(raw)) return key;
+    } else {
+      final indexed = [
+        for (final part in parts)
+          if (part is TextPart) part.text else if (part is ToolCallPart) ...[part.name, part.arguments],
+      ];
+      if (matches(indexed.join(' '))) return key;
+    }
+    // The outline fallback can omit tool calls and app-only notes.
+    final visible = item is UserChatItem ? withoutAppNotes(raw) : raw;
+    if (preview == null && (parts != null || visible != raw) && matches(visible)) preview = key;
+  }
+  return preview;
+}
+
 /// 「跳到这一轮」 (a turn picked in 对话详情's trajectory) and the times a tap on
 /// a message shows.
 ///

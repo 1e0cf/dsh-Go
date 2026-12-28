@@ -873,6 +873,23 @@ Map<String, Object?> prepareModelRequestBody(TavernModelConfig config, Map<Strin
     payload.putIfAbsent('thinking', () => {'type': config.thinking ? 'enabled' : 'disabled'});
   } else {
     final host = Uri.tryParse(config.baseUrl)?.host.toLowerCase() ?? '';
+    final openRouter = host == 'openrouter.ai' || host.endsWith('.openrouter.ai');
+    // This is a channel default. Preserve more specific choices made by the
+    // preset, including OpenRouter's independent reasoning visibility flag.
+    final effort = config.reasoningEffort;
+    if (effort != TavernReasoningEffort.auto && !payload.containsKey('reasoning_effort')) {
+      if (openRouter) {
+        // An explicit token budget and an effort level are mutually exclusive.
+        final reasoning = payload['reasoning'] ?? const <String, Object?>{};
+        if (reasoning is Map<String, Object?> &&
+            reasoning['enabled'] != false &&
+            !reasoning.containsKey('max_tokens')) {
+          payload['reasoning'] = {'effort': effort.name, ...reasoning};
+        }
+      } else {
+        payload['reasoning_effort'] = effort.name;
+      }
+    }
     if (host == 'api.openai.com' && payload.containsKey('max_tokens')) {
       final limit = payload.remove('max_tokens');
       payload.putIfAbsent('max_completion_tokens', () => limit);
@@ -881,7 +898,7 @@ Map<String, Object?> prepareModelRequestBody(TavernModelConfig config, Map<Strin
       if (payload['frequency_penalty'] == 0) payload.remove('frequency_penalty');
       if (payload['presence_penalty'] == 0) payload.remove('presence_penalty');
     }
-    _normalizeOpenAiBody(payload, keepReasoning: host == 'openrouter.ai' || host.endsWith('.openrouter.ai'));
+    _normalizeOpenAiBody(payload, keepReasoning: openRouter);
   }
   return payload;
 }

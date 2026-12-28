@@ -5,7 +5,9 @@ import 'package:dsh_app/plugins/native/native_model.dart';
 import 'package:dsh_app/plugins/native/native_state.dart';
 import 'package:dsh_app/state/agents_state.dart';
 import 'package:dsh_app/state/chat_state.dart';
+import 'package:dsh_app/state/connection_state.dart' show hostNameProvider;
 import 'package:dsh_app/state/features_state.dart' show jobsProvider;
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/quick_panel_state.dart';
 import 'package:dsh_app/state/session_detail_state.dart';
 import 'package:dsh_app/ui/chat/chat_header.dart';
@@ -34,6 +36,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../chat/support/composer_fakes.dart';
 import '../chat/support/harness.dart';
 import '../chat/support/sample_chat.dart';
+import '../phone/support.dart' show FixedActiveHost;
 
 ChatState _chat() => ChatState(
   items: <ChatItem>[
@@ -703,6 +706,24 @@ void main() {
       expect(find.byType(ConversationOverview), findsOneWidget);
       expect(find.text('修复登录重复提交的问题并补上回归测试'), findsOneWidget);
       expect(find.byKey(const ValueKey('overview-model')), findsOneWidget);
+    });
+
+    testWidgets('a disconnected SSH overview still names the selected host', (tester) async {
+      const host = HostRef.ssh('work');
+      await panel(
+        tester,
+        harness: ChatHarness(
+          connected: false,
+          session: 's1',
+          states: {'s1': _chat()},
+          extra: [
+            activeHostProvider.overrideWith(() => FixedActiveHost(host)),
+            hostNameProvider(host).overrideWithValue('Office'),
+          ],
+        ),
+      );
+      expect(find.text('Office · SSH'), findsOneWidget);
+      expect(find.byKey(const ValueKey('overview-version')), findsNothing);
     });
 
     testWidgets('before the conversation has loaded, 信息 shows the title the list knows', (tester) async {

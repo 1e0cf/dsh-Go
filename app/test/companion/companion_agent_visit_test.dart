@@ -1942,7 +1942,7 @@ void main() {
         visit = await _Visit.open([_message(words: '灯还亮着。')], memoryPath: path);
         await _screenStoryResident(visit, _AmbientUi()).openMemory();
         if (nextAction == 'submit') {
-          await visit.attachment.submit(newer);
+          await expectLater(visit.attachment.submit(newer), completion(isFalse));
           expect(visit.ui.failures.single.error, isA<SqliteException>().having((e) => e.resultCode, 'busy', SqlError.SQLITE_BUSY));
           expect(visit.ui.failures.single.retry, newer);
           expect(visit.requests, isEmpty);
@@ -1952,7 +1952,7 @@ void main() {
         side.close();
       }
       if (nextAction == 'submit') {
-        await visit.attachment.submit(newer);
+        await expectLater(visit.attachment.submit(newer), completion(isTrue));
         expect(visit.attachment.error, isNull);
         expect(visit.requests, hasLength(1));
         expect(jsonEncode(visit.requests.single['messages']), contains(original));
@@ -4839,10 +4839,22 @@ void main() {
     });
   }
 
+  test('#2152 voice and room submissions receive only their own delivery result', () async {
+    final visit = await _Visit.open([_message(words: '听见了。')]);
+    final first = visit.attachment.submit('第一句');
+    await expectLater(visit.attachment.submit('第二句', voiceCall: true), completion(isFalse));
+    await expectLater(first, completion(isTrue));
+    expect(visit.ui.commits, ['第一句']);
+    expect(visit.userSource['text'], '第一句');
+    visit.attachment.detach();
+    await expectLater(visit.attachment.submit('第三句', voiceCall: true), completion(isFalse));
+    expect(visit.requests, hasLength(1));
+  });
+
   test('offline full mode without a phone key reports the host failure before any phone model request', () async {
     final visit = await _Visit.open([], apiKey: '');
     await visit.container.read(companionModeProvider.notifier).choose(CompanionMode.full);
-    await visit.attachment.submit(_raw);
+    await expectLater(visit.attachment.submit(_raw), completion(isTrue));
     expect(visit.ui.failures.single.error, isA<CompanionHostError>()
         .having((error) => error.hostFailure, 'host failure', CompanionHostFailure.disconnected));
     expect(visit.ui.fallbacks, isEmpty);

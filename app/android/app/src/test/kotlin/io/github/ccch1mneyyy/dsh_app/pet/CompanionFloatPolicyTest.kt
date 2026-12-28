@@ -37,6 +37,13 @@ class CompanionFloatPolicyTest {
         assertEquals(CompanionFloatRecovery.Failure.RETRY, policy.failed())
     }
 
+    @Test fun residentPixelPetStillOpensTheWorkConversation() {
+        assertFalse(openCompanionOnDoubleTap(resident = true, showingCompanion = false))
+        assertTrue(openCompanionOnDoubleTap(resident = true, showingCompanion = true))
+        assertFalse(openCompanionOnDoubleTap(resident = false, showingCompanion = true))
+        assertFalse(openCompanionOnDoubleTap(resident = false, showingCompanion = false))
+    }
+
     @Test fun everyKnownHiddenOrPowerGateStopsTheRendererWithoutChangingPixelPolicy() {
         fun allowed(selected: Boolean = true, fallback: Boolean = false, shown: Boolean = true,
             interactive: Boolean = true, systemShown: Boolean = true, capturing: Boolean = false,

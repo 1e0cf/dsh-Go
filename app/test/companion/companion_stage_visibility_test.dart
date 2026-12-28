@@ -85,6 +85,9 @@ class _Room {
   void contextLost() =>
       page.channels['DshCompanion']!.onMessageReceived(const JavaScriptMessage(message: '{"type":"contextLost"}'));
 
+  void loading() =>
+      page.channels['DshCompanion']!.onMessageReceived(const JavaScriptMessage(message: '{"type":"loading"}'));
+
   Future<void> cover(WidgetTester tester) async {
     unawaited(
       navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('memory')))),
@@ -115,6 +118,48 @@ void main() {
   tearDown(() {
     IslandPlatform.instance = previousPlatform;
     root.deleteSync(recursive: true);
+  });
+
+  testWidgets('#2189 initial loading waits for a visible room and still times out when stuck', (tester) async {
+    final room = _Room(root);
+    await room.open(tester, lifecycle: AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(minutes: 1));
+    expect(room.failures, isEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 39));
+    expect(room.failures, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(room.failures, ['timeout']);
+    await room.close(tester);
+  });
+
+  testWidgets('#2164 covering the room during startup suspends the timeout until it can render', (tester) async {
+    final room = _Room(root);
+    await room.open(tester);
+    await room.cover(tester);
+    await tester.pump(const Duration(minutes: 1));
+    expect(room.failures, isEmpty);
+    await room.uncover(tester);
+    room.ready();
+    await tester.pump(const Duration(minutes: 1));
+    expect(room.commands, ['resume']);
+    expect(room.failures, isEmpty);
+    await room.close(tester);
+  });
+
+  testWidgets('#2189 model progress buys time on slow phones but a stalled load still fails', (tester) async {
+    final room = _Room(root);
+    await room.open(tester);
+    await tester.pump(const Duration(seconds: 35));
+    room.loading();
+    await tester.pump(const Duration(seconds: 35));
+    room.loading();
+    await tester.pump(const Duration(seconds: 39));
+    expect(room.failures, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(room.failures, ['timeout']);
+    await room.close(tester);
   });
 
   testWidgets('#4157 context loss waits for a visible room before offering retry', (tester) async {

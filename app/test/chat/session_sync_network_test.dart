@@ -90,6 +90,30 @@ void main() {
   }
 
   test(
+    'manual recovery joins a replacement socket already waiting for ready',
+    () => scenario((h) async {
+      final opened = Completer<void>();
+      final ready = Completer<void>();
+      h.host.beforeEventsReady = () {
+        if (!opened.isCompleted) opened.complete();
+        return ready.future;
+      };
+      h.backendRun = 2;
+      h.client.mux.reconnect();
+      await opened.future.timeout(const Duration(seconds: 3));
+      expect(h.client.mux.state, DshConnectionState.reconnecting);
+      expect(h.client.mux.waitingToRetry, isFalse);
+      final recovery = h.chat.resync();
+      ready.complete();
+      expect(await recovery, isTrue);
+      expect(h.host.sockets, hasLength(2));
+      expect(h.observedTurns, [1, 2]);
+      expect(h.state.controlReady, isTrue);
+      expect(h.state.streamLost, isFalse);
+    }),
+  );
+
+  test(
     'manual recovery actually reopens a failed follow without resetting the mux',
     () => scenario((h) async {
       await h.enter('terminal-follow-error');

@@ -19,6 +19,7 @@ import '../../state/chat_state.dart';
 import '../../state/connection_state.dart';
 import '../../state/features_state.dart';
 import '../../state/header_schedule_state.dart';
+import '../../state/hosts_state.dart' show activeHostProvider, hostLabel;
 import '../../state/models_state.dart';
 import '../../state/session_detail_state.dart';
 import '../../state/session_modes.dart';
@@ -614,8 +615,10 @@ class _Basics extends ConsumerWidget {
       null => null,
     };
     final connection = ref.watch(activeConnectionProvider).value;
-    final localVersion = ref.watch(localRuntimeProvider.select((r) => r.status.dshVersion));
-    final version = (connection?.isLocal ?? true) ? localVersion : connection?.client.carrier.hostVersion;
+    final host = ref.watch(activeHostProvider);
+    final version = (connection?.isLocal ?? host.isLocal)
+        ? ref.watch(localRuntimeProvider.select((r) => r.status.dshVersion))
+        : connection?.client.carrier.hostVersion;
     final workspace = folderLabel(cwd);
     final schedules = ref.watch(sessionSchedulesProvider(sessionId)).value ?? const <ScheduleTask>[];
     final next = schedules.firstOrNull?.scheduledAt;
@@ -682,7 +685,7 @@ class _Basics extends ConsumerWidget {
         setting(
           icon: AppIcons.remoteHosts,
           title: l10n.shellPanelHost,
-          value: connection?.label ?? l10n.commonThisPhone,
+          value: connection?.label ?? hostLabel(host.kind, ref.watch(hostNameProvider(host))),
         ),
         ExecHostRow(sessionId: sessionId, under: under, readOnly: readOnly),
         if (version != null)

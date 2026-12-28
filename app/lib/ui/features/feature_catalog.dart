@@ -272,9 +272,8 @@ final featureSections = <FeatureSection>[
       title: (l10n) => l10n.catalogSkills,
       summary: (l10n) => l10n.catalogSkillsSummary,
       icon: AppIcons.skill,
-      needsSession: true,
       requiresDsh: true,
-      native: (id) => SkillsPage(sessionId: _session(id)),
+      native: (id) => SkillsPage(sessionId: id),
     ),
     FeatureItem.localized(
       id: 'subagents',

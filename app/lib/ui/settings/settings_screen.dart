@@ -310,7 +310,15 @@ class SettingsScreen extends ConsumerWidget {
               value: settings.foldCompletedTurns,
               onChanged: (v) => unawaited(notifier.setFoldCompletedTurns(v)),
             ),
-            if (!settings.foldCompletedTurns)
+            if (settings.foldCompletedTurns)
+              SettingsSwitchTile(
+                icon: AppIcons.reply,
+                tint: SettingsHues.appearance,
+                spot: Spots.keepFoldedReplies,
+                value: settings.keepFoldedReplies,
+                onChanged: (v) => unawaited(notifier.setKeepFoldedReplies(v)),
+              )
+            else
               SettingsSwitchTile(
                 icon: AppIcons.expand,
                 tint: SettingsHues.appearance,

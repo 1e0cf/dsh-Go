@@ -115,13 +115,13 @@ List<Override> _overrides(
   FakeBridge bridge, {
   Map<String, List<SlotOccupant>> web = const {},
   bool routeGuard = true,
-  IslandBudget budget = const OpenIslandBudget(),
+  IslandBudget? budget = const OpenIslandBudget(),
   SeatRenderers? renderers,
   SeatOverrides seatOverrides = SeatOverrides.none,
 }) => [
   ...nativeOverrides(bridge, bundles: [seats.probeBundle, seats.petBundle]),
   seatInventoryProvider.overrideWith((ref) => seats.seatInventory(occupancy: web, routeGuard: routeGuard)),
-  islandBudgetProvider.overrideWithValue(budget),
+  if (budget != null) islandBudgetProvider.overrideWithValue(budget),
   seatRenderersProvider.overrideWithValue(renderers ?? seats.testRenderers()),
   seatWebOpenerProvider.overrideWithValue((context, ref, target) => seats.openedWeb.add(target)),
   seatOverridesProvider.overrideWithValue(seatOverrides),
@@ -383,6 +383,47 @@ void main() {
   });
 
   group('sheet', () {
+    testWidgets('the chat island keeps the last WebView slot it just acquired', (tester) async {
+      var live = <LiveIsland>[];
+      await _openSheet(tester, [
+        ..._overrides(_bridge(panels: false), web: _web, budget: null),
+        islandBudgetProvider.overrideWith(
+          (ref) => IslandBudgetSnapshot(supported: true, max: 1, live: live, allowHost: (_) => true),
+        ),
+      ]);
+      final island = find.byType(seats.FakeIsland);
+      final before = tester.element(island);
+      final spec = tester.widget<seats.FakeIsland>(island).spec;
+      final owner = ProviderScope.containerOf(before);
+      // The pool notifies the planner immediately after acquiring the panel.
+      live = [LiveIsland(key: spec.key, form: spec.form, visible: true, lastSeen: DateTime(2026))];
+      owner.invalidate(islandBudgetProvider);
+      await pumpFrames(tester, 12);
+      expect(island, findsOneWidget);
+      expect(tester.element(island), same(before));
+      expect(owner.read(chatWebPluginsProvider('s2')).island, isNull);
+    });
+
+    for (final landscape in [false, true]) {
+      testWidgets('the keyboard leaves plugin controls reachable, landscape=$landscape', (tester) async {
+        await _openSheet(tester, _overrides(_bridge(panels: false), web: _web));
+        final view = tester.view;
+        if (landscape) view.physicalSize = const Size(1688, 780);
+        view.viewInsets = FakeViewPadding(bottom: landscape ? 420 : 600);
+        await pumpFrames(tester, 12);
+        final keyboardTop = (view.physicalSize.height - view.viewInsets.bottom) / view.devicePixelRatio;
+        final list = find.byKey(const ValueKey('chat-plugins-list'));
+        expect(tester.getBottomRight(list).dy, lessThanOrEqualTo(keyboardTop));
+        expect(tester.getSize(list).height, greaterThanOrEqualTo(kMinInteractiveDimension));
+        final link = find.text('在网页版打开');
+        await tester.ensureVisible(find.text('在网页版打开', skipOffstage: false));
+        await pumpFrames(tester, 12);
+        expect(link.hitTestable(), findsOneWidget);
+        await tester.tap(link);
+        expect(seats.openedWeb.single, const DshWebTarget(sessionId: 's1'));
+      });
+    }
+
     testWidgets('native panels first, then whose the web parts are, then their island; 20 on both sides', (
       tester,
     ) async {

@@ -375,10 +375,12 @@ void main() {
   test('a host that stops answering is noticed and reconnected', () async {
     final l = link();
     await l.open();
+    final reconnecting = l.statuses.firstWhere((s) => s.phase == HostLinkPhase.reconnecting);
     host.hostAnswers = 500;
-    await _until(() => l.status.phase == HostLinkPhase.reconnecting);
+    await reconnecting.timeout(const Duration(seconds: 5));
     host.hostAnswers = 200;
-    await _until(() => l.status.isConnected);
+    await l.statuses.firstWhere((s) => s.isConnected).timeout(const Duration(seconds: 5));
+    expect(road.connects, 2);
   });
 
   test('a kick while reconnecting skips the wait', () async {

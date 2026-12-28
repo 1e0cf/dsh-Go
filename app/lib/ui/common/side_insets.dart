@@ -5,11 +5,12 @@
 // the way iOS hands out landscape safe areas, so a centred layout stays
 // centred on the glass and left / right keys stay mirror images.
 
-import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' show DisplayFeatureType;
 
 import 'package:flutter/widgets.dart';
+
+import '../../app_platform.dart';
 
 /// The larger of the left and right system insets: what content keeps clear
 /// of on each side.
@@ -88,7 +89,7 @@ class MirroredSideInsets extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final cutout = Platform.operatingSystem == 'ohos' ? cutoutInset(media) : 0.0;
+    final cutout = appOperatingSystem == 'ohos' ? cutoutInset(media) : 0.0;
     return MediaQuery(
       data: media.copyWith(padding: mirror(media.padding, cutout), viewPadding: mirror(media.viewPadding, cutout)),
       child: child,

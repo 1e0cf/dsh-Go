@@ -6,7 +6,7 @@
 //   against the whitelist and runs only within 3 s of the tap — except data
 //   updates. While the call is out, the control shows it is working.
 // - `insert` fills the composer and never sends. `link` asks every time,
-//   naming the host. `command` needs an open conversation.
+//   naming the host. An unscoped DSH command offers a fresh chat.
 // - A plugin that reads the draft, the clipboard or the message asks once.
 
 import 'dart:async';
@@ -50,6 +50,7 @@ import '../../settings/index/settings_pages.dart' show SettingsIndex, settingsPa
 import '../../settings/settings_screen.dart';
 import '../../terminal/terminal_open.dart' show openRootTerminal, openTerminal;
 import '../canvas/canvas_view.dart' show openNativeCanvasScreen;
+import 'native_command.dart';
 import 'native_panel.dart';
 import 'native_prompt_sheet.dart';
 import 'native_voice_consent.dart';
@@ -972,7 +973,11 @@ Future<void> _runEffect(
     case InsertEffect(:final text):
       insertIntoComposer(context, ref, text, sessionId: sessionId, composer: composer, onReveal: onReveal);
     case CommandEffect(:final line):
-      await runComposerCommand(context, ref, line, sessionId: sessionId, backend: backend);
+      if (sessionId == null && backend == 'dsh') {
+        await runNewChatCommand(context, ref, plugin, line, stillCurrent, onReveal);
+      } else {
+        await runComposerCommand(context, ref, line, sessionId: sessionId, backend: backend);
+      }
     case OpenEffect(:final page?, :final params):
       await openNativePage(
         context,
@@ -1341,9 +1346,8 @@ Future<void> openNativePage(
   }
 }
 
-/// An https page in the browser, after a confirmation that names its host.
-Future<void> openConfirmedLink(BuildContext context, Uri url, {bool Function()? stillCurrent}) async {
-  if (url.scheme != 'https') return;
+Future<bool> confirmBrowserLink(BuildContext context, Uri url) async {
+  if (url.scheme != 'https') return false;
   final l10n = context.l10n;
   final ok = await showAppDialog<bool>(
     context: context,
@@ -1355,7 +1359,12 @@ Future<void> openConfirmedLink(BuildContext context, Uri url, {bool Function()? 
       ],
     ),
   );
-  if (ok == true && stillCurrent?.call() != false) {
+  return ok == true;
+}
+
+/// An https page in the browser, after a confirmation that names its host.
+Future<void> openConfirmedLink(BuildContext context, Uri url, {bool Function()? stillCurrent}) async {
+  if (await confirmBrowserLink(context, url) && stillCurrent?.call() != false) {
     await launchUrl(url, mode: LaunchMode.externalApplication).catchError((_) => false);
   }
 }

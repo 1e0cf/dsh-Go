@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:dsh_tavern/dsh_tavern.dart' show TavernReasoningEffort;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -308,6 +309,15 @@ class TavernSettingsController extends Notifier<TavernSettings> {
     final channels = [...state.channels];
     final at = channels.indexWhere((c) => c.id == channel.id);
     at < 0 ? channels.add(channel) : channels[at] = channel;
+    await _storeChannels(channels);
+  }
+
+  /// A quick adjustment from the stage leaves keys and headers untouched.
+  Future<void> setReasoningEffort(String id, TavernReasoningEffort effort) => _storeChannels([
+    for (final channel in state.channels) channel.id == id ? channel.copyWith(reasoningEffort: effort) : channel,
+  ]);
+
+  Future<void> _storeChannels(List<TavernChannel> channels) async {
     state = state.copyWith(channels: channels);
     await _save((prefs) => prefs.setString(channelsKey, TavernChannel.listToJson(channels)));
   }
@@ -317,8 +327,7 @@ class TavernSettingsController extends Notifier<TavernSettings> {
     final channels = [...state.channels]..removeWhere((c) => c.id == id);
     if (state.channel == id) await setChannel(null);
     if (state.auxiliary == id) await setAuxiliary(null);
-    state = state.copyWith(channels: channels);
-    await _save((prefs) => prefs.setString(channelsKey, TavernChannel.listToJson(channels)));
+    await _storeChannels(channels);
     await ref.read(tavernChannelKeysProvider).delete(id);
   }
 

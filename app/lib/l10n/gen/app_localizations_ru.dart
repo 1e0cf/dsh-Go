@@ -8036,6 +8036,26 @@ class L10nRu extends L10n {
   String get chatThinking => 'Размышления';
 
   @override
+  String get chatKeepFoldedReplies => 'Показывать все ответы при сворачивании';
+
+  @override
+  String get chatTranslateHint => 'Перевести сообщение с помощью сервиса, выбранного на хосте';
+
+  @override
+  String get chatNeedsCollapsedSteps => 'Доступно, если включено «Сворачивать шаги по завершении»';
+
+  @override
+  String get chatRecentSkillsPreview =>
+      'Навыки, загруженные в последний раз для этого рабочего пространства и пресета. Список обновится в начале чата.';
+
+  @override
+  String get chatEqualWidthCapsules => 'Кнопки одной ширины';
+
+  @override
+  String get chatEqualWidthCapsulesHint =>
+      'Кнопки делят свободное место над полем ввода. Если они не помещаются, прокрутите вбок. Разрешения остаются слева.';
+
+  @override
   String get chatTranslate => 'Перевести';
 
   @override
@@ -18252,6 +18272,52 @@ class L10nRu extends L10n {
   String get hubPrivacy => 'Приватность и обмен';
 
   @override
+  String get hubRecentsPreview => 'Скрыть предпросмотр в недавних';
+
+  @override
+  String get hubRecentsPreviewHint =>
+      'Скрывать миниатюру при переключении приложений. В самом приложении по-прежнему можно делать снимки экрана.';
+
+  @override
+  String get hubBackupTitle => 'Резервная копия и восстановление настроек';
+
+  @override
+  String get hubBackupInfo =>
+      'Сохраняются режим темы, размер текста чата и аватара ассистента, параметры ввода и отображения. Чаты, ключи и пароли не включаются.';
+
+  @override
+  String get hubBackupSsh => 'Добавить адреса SSH при экспорте';
+
+  @override
+  String get hubBackupSshHint =>
+      'Имена хостов, адреса и имена пользователей сохраняются открытым текстом. Данные доверия и команды запуска не включаются.';
+
+  @override
+  String get hubBackupSave => 'Экспорт в файл';
+
+  @override
+  String get hubBackupOpen => 'Восстановить из файла';
+
+  @override
+  String get hubBackupRestore => 'Восстановить настройки';
+
+  @override
+  String get hubBackupConfirm => 'Заменить режим темы, размер текста и аватара и настройки чата значениями из копии.';
+
+  @override
+  String get hubBackupHosts =>
+      'Добавятся только новые адреса. Существующие хосты сохранятся. Подтвердите каждый новый хост при подключении.';
+
+  @override
+  String get hubBackupInvalid => 'Выберите действительную резервную копию настроек приложения DSH Go.';
+
+  @override
+  String get hubBackupFailed => 'Не удалось восстановить все настройки. Повторите попытку.';
+
+  @override
+  String get hubBackupSaved => 'Настройки приложения восстановлены';
+
+  @override
   String get hubPrivacySharing => 'Обмен';
 
   @override
@@ -24001,7 +24067,7 @@ class L10nRu extends L10n {
 
   @override
   String get phoneSkillsLearnHint =>
-      'Успешные действия оформляются в черновики навыков; DSH использует их только после вашего одобрения';
+      'DSH может предложить черновик с полезными шагами. Навык используется после одобрения.';
 
   @override
   String get phoneSkillsLearnOffHint =>
@@ -24019,8 +24085,36 @@ class L10nRu extends L10n {
   String get phoneSkillsTabDraftsNone => 'На проверке';
 
   @override
-  String get phoneSkillsEmpty =>
-      'Навыков пока нет. Когда управление телефоном выполнит задачу, DSH подготовит черновик навыка на ваше одобрение.';
+  String get phoneSkillsEmpty => 'Навыков пока нет. После выполнения задачи проверьте, есть ли черновики на проверку.';
+
+  @override
+  String get phoneSkillsRecentSkip => 'Последний пропуск черновика на этом устройстве';
+
+  @override
+  String get phoneSkillsSkipGoal => 'Цель задачи не определена. Попробуйте сформулировать её прямо.';
+
+  @override
+  String get phoneSkillsSkipOutcome => 'Задача завершилась с ошибкой или без итогового ответа.';
+
+  @override
+  String get phoneSkillsSkipActions =>
+      'Недостаточно подходящих записей. Для обучения подходят не все недавние действия.';
+
+  @override
+  String get phoneSkillsSkipModel => 'Модель не вернула пригодный черновик навыка.';
+
+  @override
+  String get phoneSkillsSkipExisting => 'Использовался готовый навык, поэтому новый черновик не создавался.';
+
+  @override
+  String get phoneSkillsSkipProvider => 'Не удалось повторно использовать модель и провайдера задачи.';
+
+  @override
+  String get phoneSkillsSkipOff => 'На тот момент управление телефоном или обучение было отключено.';
+
+  @override
+  String get phoneSkillsSkipFailed =>
+      'Не удалось создать или сохранить черновик. Проверьте журнал движка в диагностике.';
 
   @override
   String get phoneSkillsDraftsEmpty => 'Нет черновиков на проверку';
@@ -26563,6 +26657,12 @@ class L10nRu extends L10n {
   }
 
   @override
+  String get plugslotsNewCommandTitle => 'Выполнить команду в новом чате?';
+
+  @override
+  String get plugslotsNewCommandRun => 'Создать и выполнить';
+
+  @override
   String get plugslotsNeedsChat => 'Сначала откройте чат';
 
   @override
@@ -27178,6 +27278,21 @@ class L10nRu extends L10n {
 
   @override
   String get readListFailed => 'Не обновлено · прошлые данные';
+
+  @override
+  String get remoteAttentionTitle => 'Входящие хоста';
+
+  @override
+  String get remoteAttentionRead => 'Отметить как прочитанное';
+
+  @override
+  String get remoteAttentionEmpty => 'На этом хосте нет ожидающих сеансов';
+
+  @override
+  String get remoteAttentionChanged => 'Соединение изменилось. Снова откройте входящие из списка чатов.';
+
+  @override
+  String get remoteAttentionPending => 'Ожидают';
 
   @override
   String get remoteDshMode => 'Управление экземпляром';
@@ -32940,6 +33055,23 @@ class L10nRu extends L10n {
   String get speechVoiceHello => 'Привет, это голос озвучивания.';
 
   @override
+  String get speechVoiceOpenAiLegacy =>
+      '6 января 2027 года OpenAI отключит эту речевую модель. Выберите OpenAI Realtime в популярных сервисах.';
+
+  @override
+  String get speechVoiceOpenAiRealtime =>
+      'Действуют тарифы Realtime. Озвученный текст может немного отличаться от оригинала.';
+
+  @override
+  String get speechVoiceBreezeLoad => 'Загрузить мои голоса';
+
+  @override
+  String get speechVoiceBreezeEmpty => 'В этом аккаунте нет сохранённых голосов. Можно ввести ID голоса вручную.';
+
+  @override
+  String get speechVoiceBreezeError => 'Не удалось загрузить голоса. Проверьте подключение и ключ API.';
+
+  @override
   String get speechVoiceDeepseek => 'DeepSeek';
 
   @override
@@ -33034,7 +33166,7 @@ class L10nRu extends L10n {
 
   @override
   String get speechCallBargeInHint =>
-      'Когда вы начинаете говорить, ИИ приглушает голос: на «угу» или «да» продолжит, на любую другую фразу остановится и выслушает';
+      'Если включено, ИИ продолжит говорить после «да», а другие слова прервут его. Если выключено, речь во время воспроизведения игнорируется, а новые голосовые сообщения ждут, пока чат занят.';
 
   @override
   String get speechCallSpoken => 'Разговорные ответы';
@@ -34348,6 +34480,10 @@ class L10nRu extends L10n {
 
   @override
   String get stateSubscriptionUnsupported => 'Этот движок не поддерживает вход по подписке';
+
+  @override
+  String get stateSubscriptionAccessPolicy =>
+      'Рабочая область не разрешает этот вход. Попросите администратора проверить правила доступа внешних приложений к ChatGPT.';
 
   @override
   String get stateSubscriptionUnreachable =>
@@ -42900,6 +43036,17 @@ class L10nRu extends L10n {
   @override
   String get webRelayUnavailable =>
       'Через ретрансляцию DSH Remote веб-версия недоступна — откройте её на том компьютере';
+
+  @override
+  String get webLegacyEngine =>
+      'Версия браузера может быть слишком старой для DSH Web. Обновите Android System WebView или вернитесь к встроенному интерфейсу.';
+
+  @override
+  String get webCompatibility => 'Совместимость веб-интерфейса';
+
+  @override
+  String get webCompatibilityHint =>
+      'Попробуйте, если страница на устройстве или через SSH зависает или не реагирует на нажатия. Перед переключением сохраните черновик, так как страница перезагрузится.';
 
   @override
   String get webMissingStructuredClone =>

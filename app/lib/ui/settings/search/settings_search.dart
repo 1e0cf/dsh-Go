@@ -177,8 +177,10 @@ bool _hiddenOnDesktop(SettingSpot spot) {
   if (_desktopHiddenPages.contains(spot.page)) return true;
   if (spot.opens case final opens? when _desktopHiddenPages.contains(opens)) return true;
   return spot.id == Spots.phoneFiles.id ||
+      spot.id == Spots.recentsPreview.id ||
       spot.id == Spots.permissionPhoneConfirm.id ||
       spot.id == Spots.webPhoneLayout.id ||
+      spot.id == Spots.webCompatibility.id ||
       spot.id == Spots.feelHaptics.id ||
       spot.id == Spots.feelStreamHaptics.id ||
       spot.id == Spots.feelLaunchHaptics.id ||

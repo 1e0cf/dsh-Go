@@ -314,6 +314,7 @@
   "stateExportFailed": "No se pudo exportar",
   "stateSizeExtraLarge": "Extragrande",
   "stateSubscriptionUnsupported": "Este motor no admite inicio de sesión por suscripción",
+  "stateSubscriptionAccessPolicy": "El espacio de trabajo no permite esta autorización. Pide al administrador que revise la política de acceso a aplicaciones externas de ChatGPT.",
   "stateSubscriptionUnreachable": "No se puede conectar con el servicio de inicio de sesión. Revisa tu red e inténtalo de nuevo.",
   "stateSubscriptionSignInFailed": "No se pudo completar el inicio de sesión. Inténtalo de nuevo.",
   "stateSubscriptionTimeout": "Se agotó el tiempo de espera. Revisa tu red e inténtalo de nuevo.",

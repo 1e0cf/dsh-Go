@@ -144,6 +144,14 @@ internal fun computeIslandSupport(
     return hasIsland to shows
 }
 
+/** Keep the overlay controls until the live notification for this task is active. */
+internal fun phoneIslandShows(supported: Boolean, task: Long?, activePhoneTask: Long?): Boolean =
+    supported && task != null && task == activePhoneTask
+
+/** Android can accept the notification without promoting it. HyperOS also has its own template. */
+internal fun phonePostIsIsland(sdk: Int, flags: Int, focusTemplate: Boolean): Boolean =
+    focusTemplate || (sdk >= Build.VERSION_CODES.BAKLAVA && flags and Notification.FLAG_PROMOTED_ONGOING != 0)
+
 /** Builds the unified Wire Contract B + legacy approval action event payload. */
 internal fun buildApprovalActionPayload(
     host: String,
@@ -207,6 +215,7 @@ object LiveActivity {
 
     const val CHANNEL = "dsh-live"
     const val ID = 3083
+    private const val EXTRA_PHONE_TASK = "dsh.live.phoneTask"
 
     /** `Notification.EXTRA_REQUEST_PROMOTED_ONGOING` (string literal for SDK 36.0/36.1 compatibility). */
     const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
@@ -273,6 +282,7 @@ object LiveActivity {
     @Volatile private var island: Boolean? = null
     @Volatile private var islandAt = 0L
     @Volatile private var islandChecking = false
+    @Volatile private var activePhoneTask: Long? = null
 
     /** Told when [islandShows] or disclosure of phone progress changes. */
     @Volatile var islandListener: (() -> Unit)? = null
@@ -401,7 +411,31 @@ object LiveActivity {
             islandChecking = true
             handler.post { checkIsland(ctx) }
         }
-        return island == true
+        return phoneIslandShows(island == true, PhoneControl.peek()?.liveTask()?.id, activePhoneTask)
+    }
+
+    private fun updateActivePhoneTask(task: Long?) {
+        if (activePhoneTask == task) return
+        activePhoneTask = task
+        islandListener?.invoke()
+    }
+
+    // notify() enqueues work in system_server. Verify it off the main thread, after
+    // Android had time to publish it. The same notification ID also serves chat.
+    private val verifyPhonePost = Runnable {
+        val ctx = app ?: return@Runnable
+        val task = shown?.phoneTaskId ?: return@Runnable
+        val active = runCatching {
+            nm(ctx).activeNotifications.any {
+                it.id == ID && it.tag == null && it.notification.extras.getLong(EXTRA_PHONE_TASK, -1L) == task
+                    && phonePostIsIsland(
+                        Build.VERSION.SDK_INT,
+                        it.notification.flags,
+                        it.notification.extras.containsKey(XiaomiFocus.EXTRA_PARAM),
+                    )
+            }
+        }.getOrDefault(false)
+        updateActivePhoneTask(task.takeIf { active })
     }
 
     /**
@@ -647,6 +681,8 @@ object LiveActivity {
                 LiveNullAction.CANCEL_NOW -> {
                     cancelHold()
                     handler.removeCallbacks(repost)
+                    handler.removeCallbacks(verifyPhonePost)
+                    updateActivePhoneTask(null)
                     unwatchUnlock(ctx)
                     clearPendingApproval()
                     if (posted) nm(ctx).cancel(ID)
@@ -673,11 +709,19 @@ object LiveActivity {
         val ok = runCatching { post(ctx, content, locked, processingApproval, color) }
             .onFailure { err -> Log.w(TAG, "post live activity failed (kind=${content.kind.wire})", err) }
             .isSuccess
-        if (!ok) return
+        if (!ok) {
+            handler.removeCallbacks(verifyPhonePost)
+            updateActivePhoneTask(null)
+            shownKey = null
+            return
+        }
         posted = true
         shown = content
         shownKey = renderKey
         postedAt = SystemClock.elapsedRealtime()
+        if (content.phoneTaskId != activePhoneTask) updateActivePhoneTask(null)
+        handler.removeCallbacks(verifyPhonePost)
+        if (content.phoneTaskId != null) handler.postDelayed(verifyPhonePost, MIN_GAP_MS / 2)
         if (locked && (content.canApprove || XiaomiFocus.allowed(ctx))) {
             watchUnlock(ctx)
         } else {
@@ -747,7 +791,10 @@ object LiveActivity {
             .setPublicVersion(publicVersion(ctx, c, color))
             .setContentIntent(openIntent(ctx, c))
             .setTimeoutAfter(if (c.ending) ENDING_TIMEOUT_MS else TIMEOUT_MS)
-            .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+            .addExtras(Bundle().apply {
+                putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
+                c.phoneTaskId?.let { putLong(EXTRA_PHONE_TASK, it) }
+            })
         badgeSubText?.let(builder::setSubText)
         val since = c.sinceMs
         if (since != null && !c.ending) builder.setWhen(since).setShowWhen(true).setUsesChronometer(true) else builder.setShowWhen(false)

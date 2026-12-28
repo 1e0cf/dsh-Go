@@ -288,6 +288,58 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final (code, flag, retryable) in const [
+    ('RPC_TIMEOUT', true, true),
+    ('gateway/internal', null, true),
+    ('session/format-unsupported', false, false),
+  ]) {
+    testWidgets('resume recovers only an exhausted remote follow ($code)', (tester) async {
+      final h = await _Harness.start(tester, remote: true);
+      final link = h.host.links.single;
+      final client = h.clients.single;
+      final foreground = h.container.read(appForegroundProvider.notifier);
+      foreground.set(false);
+      h.host.hold = true;
+      if (code == 'gateway/internal') {
+        // The quiet follow takes over while the remote turn is running.
+        link.item(link.follow, syncEvent('turn/start', 0, 1));
+        await h.flush(tester);
+        await tester.pump(ChatController.quietAfter);
+        await h.flush(tester);
+        expect(h.host.follows, 2);
+      }
+      final attempts = retryable ? 6 : 1;
+      final exhausted = h.host.follows + attempts - 1;
+      for (var i = 0; i < attempts; i++) {
+        link.onFrame({
+          'type': 'error',
+          'streamId': link.follow,
+          'error': {
+            'code': code,
+            'message': 'follow failed',
+            if (flag != null) 'details': {'retryable': flag},
+          },
+        });
+        await tester.pump();
+        await tester.pump(client.mux.options.retryCaps.last);
+      }
+      expect(h.state.streamLost, isTrue);
+      expect(h.host.follows, exhausted);
+      expect(client.mux.state, DshConnectionState.connected);
+      h.host.hold = false;
+      foreground.set(true);
+      await h.flush(tester);
+      expect(h.host.follows, retryable ? exhausted + 1 : exhausted);
+      expect(h.state.controlReady, retryable);
+      expect(h.state.streamLost, !retryable);
+      expect(h.host.links.single, same(link));
+      foreground.set(false);
+      foreground.set(true);
+      await h.flush(tester);
+      expect(h.host.follows, retryable ? exhausted + 1 : exhausted);
+    });
+  }
+
   for (final cancel in [false, true]) {
     testWidgets('backgrounding does not restart a download (cancelled=$cancel)', (tester) async {
       final h = await _Harness.start(tester, remote: true);

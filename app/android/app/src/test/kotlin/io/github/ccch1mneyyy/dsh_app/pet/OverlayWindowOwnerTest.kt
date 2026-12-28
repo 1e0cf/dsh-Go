@@ -249,6 +249,24 @@ class OverlayWindowOwnerTest {
         assertEquals(1, host.removeCalls)
     }
 
+    @Test fun blockedOpenExplainsUnavailableNotificationsOnlyForTheCurrentPet() {
+        val host = Host()
+        val owner = OverlayWindowOwner()
+        owner.begin(host)
+        add(owner, host)
+        val token = owner.openToken()!!
+        var explanations = 0
+        owner.offerOpenFallback(token, { true }) { explanations++ }
+        assertEquals(0, explanations)
+        owner.offerOpenFallback(token, { false }) { explanations++ }
+        assertEquals(1, explanations)
+        owner.offerOpenFallback(token, { throw SecurityException("notification permission changed") }) { explanations++ }
+        assertEquals(2, explanations)
+        owner.retire()
+        owner.offerOpenFallback(token, { error("retired window") }) { explanations++ }
+        assertEquals(2, explanations)
+    }
+
     @Test fun notificationTokenExpiresOnRetirementAndProcessRestart() {
         val host = Host()
         val owner = OverlayWindowOwner("process-one")

@@ -221,7 +221,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
     final host = _host.text.trim();
     final user = _user.text.trim();
     final port = int.tryParse(_port.text.trim());
-    final remotePort = int.tryParse(_remotePort.text.trim());
+    final remotePort = _dshMode.resolveRemotePort(int.tryParse(_remotePort.text.trim()));
     final errors = <_F, String>{
       if (host.isEmpty) _F.host: context.l10n.remoteSshAddressRequired,
       if (user.isEmpty) _F.user: context.l10n.remoteSshUsernameRequired,
@@ -230,8 +230,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
         _F.password: context.l10n.remoteSshPasswordRequired,
       if (_auth == SshAuthMethod.privateKey && _effectivePrivateKey.isEmpty)
         _F.key: context.l10n.remoteSshKeyRequired,
-      if (_dshMode == SshDshMode.attachOnly && (remotePort == null || remotePort < 1 || remotePort > 65535))
-        _F.remotePort: '1–65535',
+      if (remotePort == null) _F.remotePort: '1–65535',
       if (_dshMode == SshDshMode.attachOnly && _useTokenFile && _tokenFile.text.trim().isEmpty)
         _F.attachToken: context.l10n.remoteTokenFileRequired,
       if (_dshMode == SshDshMode.attachOnly && !_useTokenFile && _effectiveAttachToken.isEmpty)
@@ -266,7 +265,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
       user: user,
       auth: _auth,
       dshMode: _dshMode,
-      remotePort: remotePort ?? 3080,
+      remotePort: remotePort!,
       attachTokenFile: _dshMode == SshDshMode.attachOnly && _useTokenFile ? _tokenFile.text.trim() : null,
       compression: _compression,
       joinHive: _joinHive,

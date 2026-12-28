@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'package:dsh_tavern/dsh_tavern.dart' show TavernReasoningEffort;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,31 @@ import '../settings/settings_widgets.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+
+/// The editor changes a draft, while the settings and stage rows apply at once.
+Widget tavernEffortTile(
+  BuildContext context, {
+  required String keyPrefix,
+  required TavernReasoningEffort selected,
+  required ValueChanged<TavernReasoningEffort> onChanged,
+  bool tinted = true,
+}) {
+  final l10n = context.l10n;
+  return SettingsSegmentTile<TavernReasoningEffort>(
+    key: ValueKey('$keyPrefix-effort'),
+    icon: AppIcons.generating,
+    tinted: tinted,
+    title: l10n.viewModelEffort,
+    segments: [
+      PillSegment(TavernReasoningEffort.auto, l10n.tavernAuxiliaryAuto),
+      PillSegment(TavernReasoningEffort.low, l10n.viewModelThinkingLow),
+      PillSegment(TavernReasoningEffort.medium, l10n.viewModelThinkingMedium),
+      PillSegment(TavernReasoningEffort.high, l10n.viewModelThinkingHigh),
+    ],
+    selected: selected,
+    onChanged: onChanged,
+  );
+}
 
 class TavernChannelsPage extends ConsumerWidget {
   const TavernChannelsPage({super.key});
@@ -123,6 +149,7 @@ class _TavernChannelEditPageState extends ConsumerState<TavernChannelEditPage> {
   late final _model = TextEditingController(text: widget.channel?.model ?? '');
   late final _headers = TextEditingController(text: tavernHeaderLines(widget.channel?.headers ?? const {}));
   late var _deepseek = widget.channel?.deepseek ?? false;
+  late var _effort = widget.channel?.reasoningEffort ?? TavernReasoningEffort.auto;
   late final _edits = Listenable.merge([_name, _baseUrl, _key, _model, _headers]);
   int _copyRevision = 0;
   var _obscure = true;
@@ -170,6 +197,7 @@ class _TavernChannelEditPageState extends ConsumerState<TavernChannelEditPage> {
           _key.text.isNotEmpty ||
           _clearKey ||
           _model.text != (widget.channel?.model ?? '') ||
+          _effort != (widget.channel?.reasoningEffort ?? TavernReasoningEffort.auto) ||
           _headers.text != tavernHeaderLines(widget.channel?.headers ?? const {}) ||
           _deepseek != (widget.channel?.deepseek ?? false));
 
@@ -229,6 +257,7 @@ class _TavernChannelEditPageState extends ConsumerState<TavernChannelEditPage> {
       _name.text = provider.displayName;
       _baseUrl.text = provider.baseUrl;
       _model.text = provider.models.firstOrNull?.id ?? '';
+      _effort = TavernReasoningEffort.auto;
       _key.text = key ?? '';
       _headers.text = tavernHeaderLines(provider.headers);
       _baseUrlError = null;
@@ -257,6 +286,7 @@ class _TavernChannelEditPageState extends ConsumerState<TavernChannelEditPage> {
       baseUrl: baseUrl,
       model: model,
       deepseek: _deepseek,
+      reasoningEffort: _deepseek ? TavernReasoningEffort.auto : _effort,
       headers: headers,
     );
     final controller = ref.read(tavernSettingsProvider.notifier);
@@ -443,8 +473,21 @@ class _TavernChannelEditPageState extends ConsumerState<TavernChannelEditPage> {
               title: l10n.tavernChannelDeepSeekApi,
               subtitle: l10n.tavernChannelDeepSeekApiNote,
               value: _deepseek,
-              onChanged: (on) => setState(() => _deepseek = on),
+              onChanged: (on) => setState(() {
+                _copyRevision++;
+                _deepseek = on;
+              }),
             ),
+            if (!_deepseek)
+              tavernEffortTile(
+                context,
+                keyPrefix: 'tavern-channel',
+                selected: _effort,
+                onChanged: (effort) => setState(() {
+                  _copyRevision++;
+                  _effort = effort;
+                }),
+              ),
           ],
         ),
         if (widget.channel != null)

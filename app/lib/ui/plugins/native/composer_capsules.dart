@@ -9,6 +9,7 @@
 // while the capsules scroll: one row above the composer, not two.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dsh_client/dsh_client.dart' show DshGoScope;
 import 'package:flutter/material.dart';
@@ -79,10 +80,11 @@ abstract final class CapsuleMetrics {
 /// right, the height of the row. At work, its content gives way to a small
 /// ring in the middle: the capsule keeps its size, nothing moves.
 class ComposerCapsule extends ConsumerWidget {
-  const ComposerCapsule({super.key, required this.item, this.onTap});
+  const ComposerCapsule({super.key, required this.item, this.onTap, this.minWidth = 0});
 
   final CapsuleItem item;
   final VoidCallback? onTap;
+  final double minWidth;
 
   /// The working ring.
   static const ring = 14.0;
@@ -120,8 +122,8 @@ class ComposerCapsule extends ConsumerWidget {
             ? DshSurfaces.of(context).chrome.copyWith(blurSigma: 0)
             : null,
         onTap: tap,
-        child: SizedBox(
-          height: CapsuleMetrics.height,
+        child: ConstrainedBox(
+          constraints: BoxConstraints.tightFor(height: CapsuleMetrics.height).copyWith(minWidth: minWidth),
           child: Stack(
             alignment: Alignment.center,
             children: [
@@ -169,7 +171,7 @@ class ComposerCapsule extends ConsumerWidget {
 /// [shadowRoom] above and below, so the glass shadows are never cut and
 /// capsules slide out under the screen's edge, not the composer's. A
 /// [leading] widget stays put at the left; the band starts after it.
-class ComposerCapsuleRow extends StatelessWidget {
+class ComposerCapsuleRow extends ConsumerWidget {
   const ComposerCapsuleRow({super.key, required this.items, this.leading, this.bleed = 12});
 
   final List<CapsuleItem> items;
@@ -184,29 +186,40 @@ class ComposerCapsuleRow extends StatelessWidget {
   static const shadowRoom = 32.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final leading = this.leading;
+    final equalWidth =
+        items.isNotEmpty && ref.watch(composerCapsuleModeProvider.select((m) => m.contains('equalWidth')));
     return Padding(
       padding: const EdgeInsets.only(bottom: CapsuleMetrics.below),
       child: SizedBox(
         height: CapsuleMetrics.height,
         child: leading == null
-            ? _band(left: bleed)
-            : Row(
-                children: [
-                  leading,
-                  if (items.isNotEmpty) ...[
-                    const SizedBox(width: CapsuleMetrics.gap),
-                    // Under the pinned pills nothing slides: the band starts here.
-                    Expanded(child: _band(left: 0)),
+            ? _band(left: bleed, equalWidth: equalWidth)
+            : LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  children: [
+                    // Leave a visible tap target in the strip even at large text sizes.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: items.isEmpty
+                            ? constraints.maxWidth
+                            : math.max(0, constraints.maxWidth - CapsuleMetrics.gap - CapsuleMetrics.height),
+                      ),
+                      child: leading,
+                    ),
+                    if (items.isNotEmpty) ...[
+                      const SizedBox(width: CapsuleMetrics.gap),
+                      Expanded(child: _band(left: 0, equalWidth: equalWidth)),
+                    ],
                   ],
-                ],
+                ),
               ),
       ),
     );
   }
 
-  Widget _band({required double left}) => LayoutBuilder(
+  Widget _band({required double left, required bool equalWidth}) => LayoutBuilder(
     builder: (context, constraints) => OverflowBox(
       alignment: left == bleed ? Alignment.center : Alignment.centerLeft,
       minWidth: constraints.maxWidth + left + bleed,
@@ -215,7 +228,14 @@ class ComposerCapsuleRow extends StatelessWidget {
       maxHeight: CapsuleMetrics.height + 2 * shadowRoom,
       child: BackdropGroup(
         child: HorizontalEdgeFade(
-          child: _CapsuleStrip(items: items, padding: EdgeInsets.fromLTRB(left, shadowRoom, bleed, shadowRoom)),
+          child: _CapsuleStrip(
+            items: items,
+            padding: EdgeInsets.fromLTRB(left, shadowRoom, bleed, shadowRoom),
+            // Long labels can still take their natural width and scroll.
+            minWidth: equalWidth
+                ? math.max(0, (constraints.maxWidth - CapsuleMetrics.gap * (items.length - 1)) / items.length)
+                : 0,
+          ),
         ),
       ),
     ),
@@ -225,15 +245,16 @@ class ComposerCapsuleRow extends StatelessWidget {
 /// ui.json keeps its declared order at the start, and the built-in 插件
 /// shortcut stays last. Only plugin actions have a stable package#action id.
 class _CapsuleStrip extends ConsumerWidget {
-  const _CapsuleStrip({required this.items, required this.padding});
+  const _CapsuleStrip({required this.items, required this.padding, required this.minWidth});
 
   final List<CapsuleItem> items;
   final EdgeInsets padding;
+  final double minWidth;
 
   Widget _fixed(Iterable<CapsuleItem> entries) => Row(
     mainAxisSize: MainAxisSize.min,
     spacing: CapsuleMetrics.gap,
-    children: [for (final item in entries) ComposerCapsule(key: ValueKey(item.id), item: item)],
+    children: [for (final item in entries) ComposerCapsule(key: ValueKey(item.id), item: item, minWidth: minWidth)],
   );
 
   @override
@@ -286,6 +307,7 @@ class _CapsuleStrip extends ConsumerWidget {
             child: ComposerCapsule(
               key: ValueKey(item.id),
               item: item,
+              minWidth: minWidth,
               onTap: recent && i != 0
                   ? () {
                       move(i, 0);

@@ -24,6 +24,7 @@ class AppSettings {
     this.automaticDiagnostics = false,
     this.phoneStorage = false,
     this.webPhoneLayout = true,
+    this.webHybridComposition = false,
     this.chatSuggestions = true,
     this.hardwareEnterSends = false,
     this.queueDuringTurn = false,
@@ -31,6 +32,7 @@ class AppSettings {
     this.holdEmptyFieldToTalk = true,
     this.chatTextScale = 1.0,
     this.foldCompletedTurns = true,
+    this.keepFoldedReplies = false,
     this.expandProcessDetails = false,
     this.chatFollowWindow = false,
     this.assistantAvatarSize = AssistantAvatarSize.standard,
@@ -66,6 +68,7 @@ class AppSettings {
   /// Fit the embedded DSH Web to a phone (`assets/web/`). Off shows the
   /// official layout untouched, e.g. to check a plugin that restyles it.
   final bool webPhoneLayout;
+  final bool webHybridComposition;
 
   /// Show the fixed suggestion cards on the native chat's start page.
   final bool chatSuggestions;
@@ -81,9 +84,9 @@ class AppSettings {
   /// Applied after system scaling to chat content only, not the header or composer.
   final double chatTextScale;
 
-  /// A normally finished turn folds its thinking, tool calls and interim
-  /// messages into one summary line above the answer (DSH Web's default).
+  /// A normally finished turn folds its process into a summary above the answer.
   final bool foldCompletedTurns;
+  final bool keepFoldedReplies;
 
   /// In the native conversation only, while completed turns stay unfolded.
   final bool expandProcessDetails;
@@ -139,6 +142,7 @@ class AppSettings {
     bool? automaticDiagnostics,
     bool? phoneStorage,
     bool? webPhoneLayout,
+    bool? webHybridComposition,
     bool? chatSuggestions,
     bool? hardwareEnterSends,
     bool? queueDuringTurn,
@@ -146,6 +150,7 @@ class AppSettings {
     bool? holdEmptyFieldToTalk,
     double? chatTextScale,
     bool? foldCompletedTurns,
+    bool? keepFoldedReplies,
     bool? expandProcessDetails,
     bool? chatFollowWindow,
     double? assistantAvatarSize,
@@ -166,6 +171,7 @@ class AppSettings {
     automaticDiagnostics: automaticDiagnostics ?? this.automaticDiagnostics,
     phoneStorage: phoneStorage ?? this.phoneStorage,
     webPhoneLayout: webPhoneLayout ?? this.webPhoneLayout,
+    webHybridComposition: webHybridComposition ?? this.webHybridComposition,
     chatSuggestions: chatSuggestions ?? this.chatSuggestions,
     hardwareEnterSends: hardwareEnterSends ?? this.hardwareEnterSends,
     queueDuringTurn: queueDuringTurn ?? this.queueDuringTurn,
@@ -173,6 +179,7 @@ class AppSettings {
     holdEmptyFieldToTalk: holdEmptyFieldToTalk ?? this.holdEmptyFieldToTalk,
     chatTextScale: chatTextScale ?? this.chatTextScale,
     foldCompletedTurns: foldCompletedTurns ?? this.foldCompletedTurns,
+    keepFoldedReplies: keepFoldedReplies ?? this.keepFoldedReplies,
     expandProcessDetails: expandProcessDetails ?? this.expandProcessDetails,
     chatFollowWindow: chatFollowWindow ?? this.chatFollowWindow,
     assistantAvatarSize: assistantAvatarSize ?? this.assistantAvatarSize,
@@ -212,6 +219,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _automaticDiagnosticsKey = 'automatic_diagnostics';
   static const _phoneStorageKey = 'phone_storage';
   static const _webPhoneLayoutKey = 'web_phone_layout';
+  static const _webHybridKey = 'web_hybrid_composition';
   static const _chatSuggestionsKey = 'chat_suggestions';
   static const _holdEmptyFieldKey = 'hold_empty_field_to_talk';
   static const _queueDuringTurnKey = 'queue_during_turn';
@@ -219,6 +227,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _hardwareEnterKey = 'hardware_enter_sends';
   static const _chatTextScaleKey = 'chat_text_scale';
   static const _foldTurnsKey = 'fold_completed_turns';
+  static const _keepFoldedRepliesKey = 'keep_folded_replies';
   static const _expandDetailsKey = 'expand_process_details';
   static const _chatFollowWindowKey = 'chat_follow_window';
   static const _assistantAvatarSizeKey = 'assistant_avatar_size';
@@ -231,6 +240,8 @@ class SettingsController extends Notifier<AppSettings> {
   static const _companionTypedKey = 'companion_mind_typed';
   static const _secure = AppSecureStorage();
   late Future<void> _loaded;
+
+  Future<void> get ready => _loaded;
 
   @override
   AppSettings build() {
@@ -310,6 +321,7 @@ class SettingsController extends Notifier<AppSettings> {
       automaticDiagnostics: prefs?.getBool(_automaticDiagnosticsKey) ?? false,
       phoneStorage: prefs?.getBool(_phoneStorageKey) ?? false,
       webPhoneLayout: prefs?.getBool(_webPhoneLayoutKey) ?? true,
+      webHybridComposition: prefs?.getBool(_webHybridKey) ?? false,
       chatSuggestions: prefs?.getBool(_chatSuggestionsKey) ?? true,
       startNewChat: prefs?.getBool(startNewChatKey) ?? false,
       queueDuringTurn: prefs?.getBool(_queueDuringTurnKey) ?? false,
@@ -318,6 +330,7 @@ class SettingsController extends Notifier<AppSettings> {
       holdEmptyFieldToTalk: prefs?.getBool(_holdEmptyFieldKey) ?? true,
       chatTextScale: scale is double && ChatTextSize.isValidScale(scale) ? scale : 1.0,
       foldCompletedTurns: prefs?.getBool(_foldTurnsKey) ?? true,
+      keepFoldedReplies: prefs?.getBool(_keepFoldedRepliesKey) ?? false,
       expandProcessDetails: prefs?.getBool(_expandDetailsKey) ?? false,
       chatFollowWindow: prefs?.getBool(_chatFollowWindowKey) ?? false,
       assistantAvatarSize:
@@ -400,10 +413,11 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(apiKey: trimmed);
   }
 
-  Future<void> setThemeMode(ThemeMode mode) async {
+  Future<bool> setThemeMode(ThemeMode mode) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_themeKey, mode.name);
+    final saved = await prefs.setString(_themeKey, mode.name);
     state = state.copyWith(themeMode: mode);
+    return saved;
   }
 
   Future<void> setAutoApproveCommands(bool value) async {
@@ -436,12 +450,13 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(phoneStorage: value);
   }
 
-  Future<void> setChatTextScale(double value) async {
-    if (!ChatTextSize.isValidScale(value)) return;
+  Future<bool> setChatTextScale(double value) async {
+    if (!ChatTextSize.isValidScale(value)) return false;
     if (!state.loaded) await _loaded;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_chatTextScaleKey, value);
+    final saved = await prefs.setDouble(_chatTextScaleKey, value);
     if (ref.mounted) state = state.copyWith(chatTextScale: value);
+    return saved;
   }
 
   /// Back to DeepSeek's own [model].
@@ -460,32 +475,44 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(companionPicked: () => mind, companionTyped: typed ? mind : null);
   }
 
-  Future<void> setAssistantAvatarSize(double size) async {
+  Future<bool> setAssistantAvatarSize(double size) async {
     if (!state.loaded) await _loaded;
-    if (!ref.mounted || state.assistantAvatarSize == size) return;
-    state = state.copyWith(assistantAvatarSize: size);
+    if (!ref.mounted) return false;
+    // A previous write may have failed after the slider changed on screen.
+    if (state.assistantAvatarSize != size) state = state.copyWith(assistantAvatarSize: size);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_assistantAvatarSizeKey, size);
+    return prefs.setDouble(_assistantAvatarSizeKey, size);
   }
 
-  Future<void> setExpandProcessDetails(bool value) async {
+  Future<bool> setKeepFoldedReplies(bool value) async {
     if (!state.loaded) await _loaded;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_expandDetailsKey, value);
+    final saved = await prefs.setBool(_keepFoldedRepliesKey, value);
+    if (ref.mounted) state = state.copyWith(keepFoldedReplies: value);
+    return saved;
+  }
+
+  Future<bool> setExpandProcessDetails(bool value) async {
+    if (!state.loaded) await _loaded;
+    final prefs = await SharedPreferences.getInstance();
+    final saved = await prefs.setBool(_expandDetailsKey, value);
     if (ref.mounted) state = state.copyWith(expandProcessDetails: value);
+    return saved;
   }
 
-  Future<void> setChatFollowWindow(bool value) async {
+  Future<bool> setChatFollowWindow(bool value) async {
     if (!state.loaded) await _loaded;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_chatFollowWindowKey, value);
+    final saved = await prefs.setBool(_chatFollowWindowKey, value);
     if (ref.mounted) state = state.copyWith(chatFollowWindow: value);
+    return saved;
   }
 
-  Future<void> setFoldCompletedTurns(bool value) async {
+  Future<bool> setFoldCompletedTurns(bool value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_foldTurnsKey, value);
+    final saved = await prefs.setBool(_foldTurnsKey, value);
     state = state.copyWith(foldCompletedTurns: value);
+    return saved;
   }
 
   /// Takes effect at the next engine start (the instructions live in the
@@ -508,50 +535,58 @@ class SettingsController extends Notifier<AppSettings> {
     await (await SharedPreferences.getInstance()).setBool(_hiveSeenKey, true);
   }
 
-  Future<void> setWebPhoneLayout(bool value) async {
+  Future<bool> setWebPhoneLayout(bool value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_webPhoneLayoutKey, value);
+    final saved = await prefs.setBool(_webPhoneLayoutKey, value);
     state = state.copyWith(webPhoneLayout: value);
+    return saved;
   }
 
-  Future<void> setStartNewChat(bool value) async {
+  Future<void> setWebHybridComposition(bool value) async {
     await _loaded;
-    if (!ref.mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_webHybridKey, value);
+    if (ref.mounted) state = state.copyWith(webHybridComposition: value);
+  }
+
+  Future<bool> setStartNewChat(bool value) async {
+    await _loaded;
+    if (!ref.mounted) return false;
     state = state.copyWith(startNewChat: value);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(startNewChatKey, value);
+    return prefs.setBool(startNewChatKey, value);
   }
 
-  Future<void> setQueueDuringTurn(bool value) async {
+  Future<bool> setQueueDuringTurn(bool value) async {
     await _loaded;
-    if (!ref.mounted) return;
+    if (!ref.mounted) return false;
     state = state.copyWith(queueDuringTurn: value);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_queueDuringTurnKey, value);
+    return prefs.setBool(_queueDuringTurnKey, value);
   }
 
-  Future<void> setHardwareEnterSends(bool value) async {
+  Future<bool> setHardwareEnterSends(bool value) async {
     await _loaded;
-    if (!ref.mounted) return;
+    if (!ref.mounted) return false;
     state = state.copyWith(hardwareEnterSends: value);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_hardwareEnterKey, value);
+    return prefs.setBool(_hardwareEnterKey, value);
   }
 
-  Future<void> setHoldEmptyFieldToTalk(bool value) async {
+  Future<bool> setHoldEmptyFieldToTalk(bool value) async {
     await _loaded;
-    if (!ref.mounted) return;
+    if (!ref.mounted) return false;
     state = state.copyWith(holdEmptyFieldToTalk: value);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_holdEmptyFieldKey, value);
+    return prefs.setBool(_holdEmptyFieldKey, value);
   }
 
-  Future<void> setChatSuggestions(bool value) async {
+  Future<bool> setChatSuggestions(bool value) async {
     await _loaded;
-    if (!ref.mounted) return;
+    if (!ref.mounted) return false;
     state = state.copyWith(chatSuggestions: value);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_chatSuggestionsKey, value);
+    return prefs.setBool(_chatSuggestionsKey, value);
   }
 
   Future<void> setAutoStartLocal(bool value) async {

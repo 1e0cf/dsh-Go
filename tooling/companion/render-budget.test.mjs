@@ -9,27 +9,30 @@ const scene = readFileSync(new URL('../../app/assets/companion/scene.js', import
 
 async function canvasAllocation(search, pixelRatio = 3, recording) {
   const options = [];
+  const messages = [];
   const makeCanvas = () => ({
     clientWidth: 390, clientHeight: 844, width: 0, height: 0,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 844 }),
-    addEventListener() {},
+    events: {},
+    addEventListener(type, handler) { this.events[type] = handler; },
     getContext(type, attributes) {
-      if (type === '2d') return { setTransform() {} };
+      if (type === '2d') return { setTransform() {}, clearRect() {} };
       options.push(attributes);
-      return { getContextAttributes: () => ({ alpha: true }), ...recording?.gl };
+      return { canvas: this, getContextAttributes: () => ({ alpha: true }), ...recording?.gl };
     },
   });
   const canvases = { stage: makeCanvas(), fx: makeCanvas() };
   const context = vm.createContext({
     URL, URLSearchParams, TextEncoder, AbortController, performance: recording?.clock ?? performance, Path2D: class {},
-    setInterval: () => 0, requestAnimationFrame: recording?.schedule,
+    setInterval: () => 0, requestAnimationFrame: recording?.schedule, cancelAnimationFrame() {},
     location: { search, href: `http://127.0.0.1:1/fixture/app/index.html${search}` },
     document: {
       hidden: false, documentElement: { dataset: {} },
-      getElementById: id => canvases[id] ?? {}, querySelector: () => ({}), addEventListener() {},
+      getElementById: id => canvases[id] ?? { style: {} }, querySelector: () => ({}), addEventListener() {},
     },
     window: {
       devicePixelRatio: pixelRatio, addEventListener() {},
+      DshCompanion: { postMessage(message) { messages.push(JSON.parse(message)); } },
       CubismFw: {
         CubismUserModel: class { constructor() { if (recording) return recording.model; } },
         CubismMatrix44: class { setMatrix(m) { this.m = Array.from(m); } },
@@ -42,10 +45,33 @@ async function canvasAllocation(search, pixelRatio = 3, recording) {
   });
   vm.runInContext(float, context);
   vm.runInContext(scene, context);
+  if (recording?.scene) Object.assign(context.window.companionScene, recording.scene);
   vm.runInContext(stage, context);
   await new Promise(resolve => setImmediate(resolve));
-  return { canvases, options, stage: context.window.stage, ready: context.document.documentElement.dataset.ready };
+  return { canvases, options, messages, stage: context.window.stage, ready: context.document.documentElement.dataset.ready };
 }
+
+test('#2189 a low GPU room reports real startup progress and failures reach the app immediately', async () => {
+  const model = { async load() { throw new Error('fixture model failed'); } };
+  const room = await canvasAllocation('?gpuBudget=low', 2, { model });
+  assert.deepEqual(room.messages, [{ type: 'loading' }, { type: 'error', message: 'fixture model failed' }]);
+  const scene = { resize() { throw new Error('fixture scene failed'); } };
+  const broken = await canvasAllocation('', 2, { scene });
+  assert.deepEqual(broken.messages, [{ type: 'error', message: 'fixture scene failed' }]);
+});
+
+test('#2164 a context lost during loading never reports a blank room as ready', async () => {
+  const model = {
+    async load(gl) { gl.canvas.events.webglcontextlost({ preventDefault() {} }); },
+    adapt() {}, setRenderTargetSize() {}, startExpression() {},
+    getRenderer: () => ({ setModelColor() {} }),
+    core: { getModel: () => ({ parameters: { count: 0 }, drawables: { count: 0 }, parts: { count: 0 } }) },
+    expressions: new Map(), motions: new Map(), alias: new Map(), ruleAlias: new Map(), tailIds: [], hitZones: [],
+  };
+  const room = await canvasAllocation('?hour=12&reduceMotion=1', 2, { model });
+  assert.deepEqual(room.messages.map(m => m.type), ['contextLost']);
+  assert.equal(room.ready, undefined);
+});
 
 test('iPhone budget reaches both canvases before model allocation and disables MSAA', async () => {
   const { canvases, options } = await canvasAllocation('?dpr=1.5&antialias=0&maxTexture=2048');
@@ -77,6 +103,18 @@ test('she starts at the resolution her last visit settled on, never below half',
     assert.equal(canvases.stage.width, width, `quality=${given}`);
     // Her marks keep their own density.
     assert.equal(canvases.fx.width, 780);
+  }
+});
+
+test('#2194 scene and props occupy the viewport on WebViews without CSS inset', () => {
+  const css = readFileSync(new URL('../../app/assets/companion/stage.css', import.meta.url), 'utf8');
+  const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]+)\}/g)];
+  for (const layer of ['.scene', '.water', '.props', '.vignette', '.shafts', '#stage', '#fx']) {
+    const style = rules.filter(([, selectors]) => selectors.split(',').some(s => s.trim() === layer))
+      .map(([, , declarations]) => declarations).join('\n');
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      assert.ok(style.includes(`${side}:`), `${layer} needs a ${side} edge`);
+    }
   }
 });
 

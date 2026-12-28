@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../app_platform.dart';
 import '../desktop/runner_channel.dart' show runnerChannel;
 import '../l10n/l10n.dart';
 import 'android_features.dart' show operatingSystemProvider;
@@ -78,7 +79,7 @@ class ArtifactFiles {
   }) : _share = share ?? _systemShare,
        _cacheRoot = cacheRoot ?? getTemporaryDirectory,
        snapshots = snapshots ?? ImageSnapshots(root: cacheRoot),
-       _operatingSystem = operatingSystem ?? Platform.operatingSystem;
+       _operatingSystem = operatingSystem ?? appOperatingSystem;
 
   final HostConnection? connection;
   final FilesChannel channel;

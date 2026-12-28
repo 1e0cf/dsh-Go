@@ -180,6 +180,8 @@ Disclaimer:
 
 When a phone task ends normally and the phone has accepted at least three actions, DSH can ask the same model and provider to draft a reusable procedure. Learning is on by default. If you take over, decline a confirmation, stop the task, or complete it by following an existing skill, DSH skips the new draft.
 
+A completed action may not be usable for learning. If **To review** is empty and learning is on, **Phone skills** shows the most recent reason for skipping a draft found in the local engine log. The goal or steps may have been unclear, an existing skill may have handled the task, or the model may have returned no usable draft. The record can belong to an earlier task on this device.
+
 The drafting model receives your original goal, the final DSH answer, a summary of phone actions, and short descriptions of existing skills. The action summary omits screen text, images and coordinates, and replaces typed input with a placeholder. The model is asked to turn names, numbers, amounts, addresses and message text into parameters. Before saving the draft, DSH checks for secret fields and masks quoted values, groups of digits and amounts.
 
 <!-- nav: commonSettings,hubSettingsPhoneControl,phoneSkillsTitle -->

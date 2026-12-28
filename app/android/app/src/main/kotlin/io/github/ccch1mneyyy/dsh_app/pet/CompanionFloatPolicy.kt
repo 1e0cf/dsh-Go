@@ -98,6 +98,10 @@ internal class CompanionTuck(private val idleMs: Long) {
     }
 }
 
+/** Residency enables conversation on a single tap. A pixel pet still leads back to work. */
+internal fun openCompanionOnDoubleTap(resident: Boolean, showingCompanion: Boolean) =
+    resident && showingCompanion
+
 /** No GL survives a known hidden/capture/screen-off/power-save state. */
 internal fun companionCanRender(
     selected: Boolean, fallback: Boolean, shown: Boolean, interactive: Boolean,

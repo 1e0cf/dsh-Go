@@ -16,11 +16,22 @@ App 以 APK 分发、不上商店，更新靠 App 自己查 GitHub Releases、�
 | 构建号 | Android versionCode，由 `tooling/build-apk.sh` 按构建时间生成，见「构建号」 | `10251234` |
 | tag | `v` + 版本名（不带 `+N`） | `v1.2.0`、`v1.3.0-beta.1` |
 | APK | `dsh-go-<版本名>-<flavor>.apk`，正式版 flavor 固定为 `arm64`；文件名不带 `+N`（GitHub 会改写 `+`） | `dsh-go-1.2.0-arm64.apk` |
-| iOS 安装包 | `dsh-go-<版本名>-ios-unsigned.ipa`：iOS 编译工作流 `ios-unsigned-ipa` 产物里的 `DSH-Go-unsigned.ipa`（必须是发版提交上的那次运行，且「Archive as for TestFlight, and look inside」这一步通过；归档检查失败时 IPA 照样会上传，那份不能用），上传 Release 时改成这个名字；只挂在 GitHub Release，不进 `SHA256SUMS` 和 `update.json` | `dsh-go-1.2.0-ios-unsigned.ipa` |
+| iOS 安装包 | 从发版提交的 `ios-unsigned-ipa` 产物取 `DSH-Go-unsigned.ipa`，确认「Archive as for TestFlight, and look inside」通过后按下文加入伙伴包。归档失败时仍可能上传 IPA，请勿使用。只挂在 GitHub Release，不进 `SHA256SUMS` 和 `update.json` | `dsh-go-1.2.0-ios-unsigned.ipa` |
 | 增量补丁 | `dsh-go-<版本名>-from-<旧版本名>-arm64.dshdelta`，只发不到整包 60 % 的 | `dsh-go-1.2.0-from-1.1.0-arm64.dshdelta` |
 | 校验和 | `SHA256SUMS`，`sha256sum` 的标准输出，APK 和补丁都在里面 | `<hex>  dsh-go-1.2.0-arm64.apk` |
 | 清单 | `update.json`（schema 1），镜像和自托管源都读它 | 见下 |
 | 更新说明 | Release 正文（Markdown），App 弹窗里原样渲染 | |
+
+**iOS 伙伴素材**。公开 CI 没有授权的完整伙伴包。在发版机上用与 Android 相同的完整包生成一份新的未签名 IPA，再上传输出文件。示例中的 `version` 是不带 `v` 的版本名。
+
+```sh
+pack="${DSH_COMPANION_PACK:-$HOME/keys/dsh-go/companion-pack-whale-girl.zip}"
+ipa="dsh-go-${version}-ios-unsigned.ipa"
+python3 tooling/companion_pack.py ipa DSH-Go-unsigned.ipa "$pack" "$ipa"
+python3 tooling/companion_pack.py check "$ipa"
+```
+
+脚本保留原归档，把署名和素材一起写入新包，更新 Flutter 的 `AssetManifest.bin`，并核对清单、署名与运行库文件。签名在这一步之后进行。若有意发布不带素材的版本，在更新说明中注明首次使用小屋需手动导入含运行库的完整素材包。
 
 `update.json` 由脚本生成，不要手写：
 

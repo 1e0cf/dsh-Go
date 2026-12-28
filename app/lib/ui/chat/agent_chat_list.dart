@@ -137,6 +137,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
     PendingPrompt? pending,
     bool running,
     bool fold,
+    bool keepFoldedReplies,
     List<CommandNotice> commands,
     List<TurnTrace> turns,
   })?
@@ -233,6 +234,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
       pending: widget.pending,
       running: widget.running,
       fold: fold,
+      keepFoldedReplies: fold && ref.watch(settingsProvider.select((s) => s.keepFoldedReplies)),
       commands: _commands(),
       turns: widget.turns,
     );
@@ -244,6 +246,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
         identical(last.pending, made.pending) &&
         last.running == made.running &&
         last.fold == made.fold &&
+        last.keepFoldedReplies == made.keepFoldedReplies &&
         _same(last.commands, made.commands, _sameCommand) &&
         _same(last.turns, made.turns, _sameTurn)) {
       return _rows;
@@ -258,6 +261,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
       commands: made.commands,
       turns: made.turns,
       foldTurns: fold,
+      keepFoldedReplies: made.keepFoldedReplies,
     );
   }
 

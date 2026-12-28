@@ -474,6 +474,10 @@ final class TavernDeepSeekImported {
   final String chatId;
 }
 
+/// Optional default for an OpenAI-compatible channel. Auto leaves the request
+/// to the preset and provider. DeepSeek uses its own thinking switch.
+enum TavernReasoningEffort { auto, low, medium, high }
+
 /// Where the model calls go. The key is read through [apiKey] each call, so
 /// the app keeps it in secure storage and the engine never stores it.
 class TavernModelConfig {
@@ -483,6 +487,7 @@ class TavernModelConfig {
     this.model = 'deepseek-flash',
     this.deepseek = true,
     this.thinking = false,
+    this.reasoningEffort = TavernReasoningEffort.auto,
     this.headers = const {},
     this.auxiliary,
   });
@@ -496,6 +501,7 @@ class TavernModelConfig {
   /// endpoint.
   final bool deepseek;
   final bool thinking;
+  final TavernReasoningEffort reasoningEffort;
 
   /// Additional HTTP headers, never included in inspection data or logs.
   /// A non-empty [apiKey] overrides Authorization with Bearer authentication.
@@ -503,8 +509,8 @@ class TavernModelConfig {
   final Map<String, String> headers;
 
   /// Configuration for director, secret and other helper requests. Null keeps
-  /// the current channel, using DeepSeek flash or the configured generic model
-  /// with thinking disabled. An explicit configuration is used as supplied.
+  /// the current channel, using DeepSeek flash with thinking disabled or the
+  /// configured generic model and effort. An explicit configuration is used as supplied.
   final TavernModelConfig? auxiliary;
 }
 

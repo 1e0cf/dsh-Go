@@ -8,11 +8,12 @@ import 'package:dsh_app/tavern/tavern_generation.dart';
 import 'package:dsh_app/tavern/tavern_preview.dart';
 import 'package:dsh_app/tavern/tavern_provider.dart';
 import 'package:dsh_app/tavern/tavern_settings.dart';
+import 'package:dsh_app/ui/settings/settings_widgets.dart';
 import 'package:dsh_app/ui/tavern/tavern_channels_page.dart';
 import 'package:dsh_app/ui/tavern/tavern_number_tile.dart';
 import 'package:dsh_app/ui/tavern/tavern_settings_page.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
-import 'package:dsh_tavern/dsh_tavern.dart' show TavernModelConfig;
+import 'package:dsh_tavern/dsh_tavern.dart' show TavernModelConfig, TavernReasoningEffort;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,6 +96,22 @@ void main() {
       expect(TavernChannel.listFromJson('{"not": "a list"}'), isEmpty);
       expect(TavernChannel.listFromJson('not json'), isEmpty);
       expect(TavernChannel.listFromJson('[{"id": "x"}, ${jsonEncode(_relay.toJson())}]'), [_relay]);
+    });
+
+    test('#2197 channel effort survives reload and defaults to automatic on old preferences', () {
+      expect(_relay.toJson(), isNot(contains('reasoningEffort')));
+      final stored = {..._relay.toJson(), 'reasoningEffort': 'high'};
+      final channel = TavernChannel.fromJson(stored)!;
+      expect(channel.copyWith(name: 'Renamed').toJson()['reasoningEffort'], 'high');
+      expect(channel, isNot(_relay));
+      expect(TavernChannel.listFromJson(TavernChannel.listToJson([channel])), [channel]);
+      expect(TavernChannel.fromJson({...stored, 'reasoningEffort': 'unknown'}), _relay);
+      final config = tavernModelConfig(
+        TavernSettings(channel: channel.id, channels: [channel]),
+        appKey: () => '',
+        keys: _Keys(),
+      );
+      expect(config.reasoningEffort, TavernReasoningEffort.high);
     });
 
     test('/models sits where /chat/completions does', () {
@@ -224,6 +241,10 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('tavern-channel-base-url')), 'https://relay.example/v1');
     await tester.enterText(find.byKey(const ValueKey('tavern-channel-key')), 'sk-relay');
     await tester.enterText(find.byKey(const ValueKey('tavern-channel-model')), 'gpt-x');
+    final effort = find.byKey(const ValueKey('tavern-channel-effort'));
+    await _show(tester, effort);
+    await tester.tap(find.descendant(of: effort, matching: find.text('高')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('tavern-channel-save')));
     await tester.pumpAndSettle();
 
@@ -231,6 +252,7 @@ void main() {
     final settings = _container(tester).read(tavernSettingsProvider);
     expect(settings.activeChannel?.name, 'relay.example');
     expect(settings.activeChannel?.baseUrl, 'https://relay.example/v1');
+    expect(settings.activeChannel?.toJson()['reasoningEffort'], 'high');
     expect(keys.stored.values, ['sk-relay']);
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
@@ -245,6 +267,12 @@ void main() {
     );
     expect(find.byKey(const ValueKey('tavern-thinking')), findsNothing);
     expect(find.byKey(const ValueKey('tavern-key')), findsNothing);
+    final quick = find.byKey(const ValueKey('tavern-effort'));
+    await _show(tester, quick);
+    await tester.tap(find.descendant(of: quick, matching: find.text('自动')));
+    await tester.pumpAndSettle();
+    expect(_container(tester).read(tavernSettingsProvider).activeChannel?.toJson(), isNot(contains('reasoningEffort')));
+    expect(keys.stored.values, ['sk-relay']);
   });
 
   testWidgets('DeepSeek takes a model name typed under 自定义', (tester) async {
@@ -334,8 +362,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tavern-channel-c1-edit')));
     await tester.pumpAndSettle();
     expect(find.text('已存了 Key，不填就保持原样'), findsOneWidget);
-    await _show(tester, find.byKey(const ValueKey('tavern-channel-delete')));
-    await tester.tap(find.byKey(const ValueKey('tavern-channel-delete')));
+    final delete = find.byKey(const ValueKey('tavern-channel-delete'));
+    await tester.scrollUntilVisible(delete, 250, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(delete);
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除').last);
     await tester.pumpAndSettle();
@@ -365,14 +395,19 @@ void main() {
     container.read(tavernSettingsProvider);
     await Future<void>.delayed(Duration.zero);
     await container.read(tavernSettingsProvider.notifier).saveChannel(_relay.copyWith(headers: {'api-key': 'secret'}));
+    await container.read(tavernSettingsProvider.notifier).setReasoningEffort('c1', TavernReasoningEffort.low);
     expect(keys.headers['c1'], {'api-key': 'secret'});
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(TavernSettingsController.channelsKey), isNot(contains('secret')));
 
     final again = ProviderContainer(overrides: [tavernChannelKeysProvider.overrideWithValue(keys)]);
     addTearDown(again.dispose);
     again.read(tavernSettingsProvider);
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(Duration.zero);
-    expect(again.read(tavernSettingsProvider).channels.single.headers, {'api-key': 'secret'});
+    final restored = again.read(tavernSettingsProvider).channels.single;
+    expect(restored.headers, {'api-key': 'secret'});
+    expect(restored.reasoningEffort, TavernReasoningEffort.low);
   });
 
   test('a channel of its own needs no DeepSeek key to send', () async {
@@ -392,7 +427,13 @@ void main() {
   test('the engine is told the channel in use, its headers, and the helper model', () async {
     final keys = _Keys()..stored['c1'] = 'sk-relay';
     final relay = _relay.copyWith(headers: {'X-Title': 'T'});
-    final local = const TavernChannel(id: 'c2', name: 'Local', baseUrl: 'http://192.168.1.2:1234/v1', model: 'qwen');
+    const local = TavernChannel(
+      id: 'c2',
+      name: 'Local',
+      baseUrl: 'http://192.168.1.2:1234/v1',
+      model: 'qwen',
+      reasoningEffort: TavernReasoningEffort.medium,
+    );
     TavernModelConfig of(TavernSettings s) => tavernModelConfig(s, appKey: () => 'sk-app', keys: keys);
 
     // DeepSeek's own: the app's key, no helper of ours.
@@ -411,6 +452,8 @@ void main() {
     expect(await config.apiKey(), 'sk-relay');
     final helper = config.auxiliary!;
     expect((helper.baseUrl, helper.model, helper.thinking), ('http://192.168.1.2:1234/v1', 'qwen', false));
+    expect(config.reasoningEffort, TavernReasoningEffort.auto);
+    expect(helper.reasoningEffort, TavernReasoningEffort.medium);
     expect(await helper.apiKey(), isNull);
 
     // DeepSeek's flash as the helper, under any channel.
@@ -521,6 +564,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(field(tester, 'base-url'), 'https://bare.example');
       expect(field(tester, 'key'), isEmpty);
+    });
+
+    testWidgets('a pending provider copy cannot overwrite a newer effort selection', (tester) async {
+      final vault = _DelayedVault();
+      await show(tester, vault);
+      await copy(tester, 'go');
+      final effort = find.byKey(const ValueKey('tavern-channel-effort'));
+      await tester.scrollUntilVisible(effort, 250, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: effort, matching: find.text('高')));
+      await tester.pumpAndSettle();
+      vault.result.complete({'go': 'old-test-key'});
+      await tester.pumpAndSettle();
+      expect(tester.widget<SettingsSegmentTile<TavernReasoningEffort>>(effort).selected, TavernReasoningEffort.high);
+      expect(field(tester, 'key'), isEmpty);
+      expect(field(tester, 'model'), isEmpty);
     });
   });
 

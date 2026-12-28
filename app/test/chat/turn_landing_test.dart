@@ -5,10 +5,13 @@
 // A tap on a message opens one quiet line with its time, one message at a
 // time.
 
+import 'dart:async';
+
 import 'package:dsh_app/state/chat_reveal.dart';
 import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
+import 'package:dsh_app/ui/chat/widgets/message_stamp.dart';
 import 'package:dsh_app/ui/features/feature_format.dart' show formatWhen;
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -59,6 +62,7 @@ class _PagedChat extends FakeChatController {
   _PagedChat() : super('p1', ChatState(items: _turns(30, 40), hasMoreHistory: true, loading: false));
 
   int _oldest = 61;
+  Completer<void>? hold;
 
   @override
   Iterable<SessionLogEvent> get events => [UnknownEvent(_oldest, DateTime.utc(2026), 'fixture', const {})];
@@ -66,9 +70,19 @@ class _PagedChat extends FakeChatController {
   @override
   Future<void> loadOlder() async {
     loadOlderCalls++;
+    if (hold != null) await hold!.future;
     _oldest = 1;
     emit(ChatState(items: [..._turns(0, 30), ...state.items], loading: false));
   }
+}
+
+class _IndexedChat extends FakeChatController {
+  _IndexedChat(ChatTranscript transcript)
+    : events = transcript.events,
+      super('p1', ChatState(items: transcript.items, turns: transcript.turns, loading: false));
+
+  @override
+  final Iterable<SessionLogEvent> events;
 }
 
 void main() {
@@ -76,6 +90,99 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('跳到这一轮', () {
+    testWidgets('host snippets identify the exact folded step and space-separated text blocks', (tester) async {
+      final transcript = ChatTranscript()..apply(TurnStartedEvent(0, _today, const {}, turn: 1));
+      void reply(int step, List<Part> parts) {
+        transcript.apply(
+          AssistantMessageEvent(
+            step,
+            _today,
+            const {},
+            turn: 1,
+            step: step,
+            message: Message(
+              id: 'reply-$step',
+              role: MessageRole.assistant,
+              parts: parts,
+              source: const MessageSource('model', {}),
+            ),
+          ),
+        );
+      }
+
+      for (final step in [1, 2]) {
+        reply(step, [
+          const ReasoningPart('not indexed'),
+          const TextPart('Checking'),
+          ToolCallPart(id: 'call-$step', name: 'read', arguments: '{"file":"$step"}'),
+        ]);
+      }
+      reply(3, const [TextPart('All'), TextPart('done')]);
+      transcript.apply(TurnEndedEvent(4, _today, const {}, turn: 1, reason: const TurnEndReason('completed')));
+      final container = await _pump(
+        tester,
+        const ChatState(loading: false),
+        overrides: [chatProvider('p1').overrideWith(() => _IndexedChat(transcript))],
+      );
+      container.read(currentSessionProvider.notifier).select('p1');
+      await pumpFrames(tester);
+      expect(find.text('Checking').hitTestable(), findsNothing);
+
+      for (final step in [1, 2, 3]) {
+        final snippet = step == 3 ? 'All done' : 'Checking read {"file":"$step"}';
+        container.read(chatRevealProvider.notifier).reveal('p1', searchSnippet: snippet, toTurn: true);
+        await pumpFrames(tester, 12);
+        final answer = find.text(step == 3 ? 'Alldone' : 'Checking').hitTestable();
+        expect(answer, findsOneWidget);
+        final glow = tester.widget<LandingGlow>(find.ancestor(of: answer, matching: find.byType(LandingGlow)));
+        expect(glow.id, 'm1.$step');
+        expect(glow.glow.value, glow.id);
+      }
+    });
+
+    testWidgets('a full search hit does not stop at a longer prefix in the current page', (tester) async {
+      final chat = _PagedChat();
+      final container = await _pump(
+        tester,
+        ChatState(items: _turns(0, 2), loading: false),
+        overrides: [chatProvider('p1').overrideWith(() => chat)],
+      );
+      container.read(currentSessionProvider.notifier).select('p1');
+      await pumpFrames(tester);
+      final reveal = container.read(chatRevealProvider.notifier);
+      reveal.reveal('p1', searchSnippet: 'Prompt 3', toTurn: true);
+      await pumpFrames(tester, 12);
+      expect(find.text('Prompt 3').hitTestable(), findsOneWidget);
+      expect(chat.loadOlderCalls, 1);
+      reveal.reveal('p1', searchSnippet: 'Answer 15 A long paragraph…', toTurn: true);
+      await pumpFrames(tester, 12);
+      final answer = find.text('Answer 15').hitTestable();
+      expect(answer, findsOneWidget);
+      final glow = tester.widget<LandingGlow>(find.ancestor(of: answer, matching: find.byType(LandingGlow)));
+      expect(glow.glow.value, _reply(15).key);
+    });
+
+    testWidgets('a second landing during an older-page request takes over when the page arrives', (tester) async {
+      final chat = _PagedChat()..hold = Completer<void>();
+      final container = await _pump(
+        tester,
+        ChatState(items: _turns(0, 2), loading: false),
+        overrides: [chatProvider('p1').overrideWith(() => chat)],
+      );
+      container.read(currentSessionProvider.notifier).select('p1');
+      await pumpFrames(tester);
+      final reveal = container.read(chatRevealProvider.notifier);
+      reveal.reveal('p1', promptSeq: _prompt(2).seq, toTurn: true);
+      await pumpFrames(tester);
+      expect(chat.loadOlderCalls, 1);
+      reveal.reveal('p1', promptSeq: _prompt(12).seq, toTurn: true);
+      await tester.pump();
+      chat.hold!.complete();
+      await pumpFrames(tester, 12);
+      expect(find.text('Prompt 12').hitTestable(), findsOneWidget);
+      expect(chat.loadOlderCalls, 1);
+    });
+
     testWidgets('a turn far up the list lands under the header', (tester) async {
       final container = await _pump(tester, ChatState(items: _turns(0, 30), loading: false));
       expect(find.text('Prompt 29').hitTestable(), findsOneWidget, reason: 'opens at the newest line');

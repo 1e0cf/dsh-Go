@@ -119,6 +119,7 @@
     <string name="pet_label">펫</string>
     <string name="pet_open_channel">펫에서 열기</string>
     <string name="pet_tap_open">탭하여 열기</string>
+    <string name="pet_open_blocked">DSH Go의 백그라운드 팝업 또는 알림을 허용해 주세요.</string>
     <string name="pet_probe_title">로그인 수정</string>
     <string name="pet_probe_done">완료</string>
     <string name="pet_probe_public">대화가 완료되었습니다</string>

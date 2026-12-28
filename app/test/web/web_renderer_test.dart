@@ -5,8 +5,10 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
+import 'package:dsh_app/diagnostics/app_error_log.dart';
 import 'package:dsh_app/runtime/runtime_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
+import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/chat/render/mermaid_preview.dart';
 import 'package:dsh_app/ui/plugins/islands/island_platform.dart';
 import 'package:dsh_app/ui/shell/page_frame.dart';
@@ -14,7 +16,10 @@ import 'package:dsh_app/ui/web/local_web_screen.dart';
 import 'package:dsh_app/ui/web/web_target.dart';
 import 'package:dsh_app/ui/web/web_view_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 import '../chat/support/harness.dart';
@@ -75,6 +80,28 @@ void main() {
     expect(page.loads, [_url]);
   });
 
+  testWidgets('Web display compatibility replaces the local view and survives restart', (tester) async {
+    usePhoneView(tester);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.pumpWidget(
+      testApp(const LocalWebScreen(), overrides: [localRuntimeProvider.overrideWith(_LocalEngine.new)]),
+    );
+    await _settle(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(LocalWebScreen)), listen: false);
+    final settings = container.read(settingsProvider.notifier);
+    await settings.ready;
+    expect(tester.widget<WebViewPage>(find.byType(WebViewPage)).hybridComposition, isFalse);
+    await settings.setWebHybridComposition(true);
+    await _settle(tester);
+    expect(tester.widget<WebViewPage>(find.byType(WebViewPage)).hybridComposition, isTrue);
+    expect(_web.controllers, hasLength(2));
+    expect(_web.controllers.last.loads, [_url]);
+    final fresh = ProviderContainer.test();
+    await fresh.read(settingsProvider.notifier).ready;
+    expect(fresh.read(settingsProvider).webHybridComposition, isTrue);
+  });
+
   testWidgets('a local engine moving ports with the same token replaces the old connection', (tester) async {
     usePhoneView(tester);
     final engine = _LocalEngine();
@@ -124,6 +151,68 @@ void main() {
     page.finish();
     await tester.pump();
     expect(find.text('页面没有打开'), findsNothing);
+  });
+
+  testWidgets('a 401 after the DSH launch redirect reopens once at the original URL', (tester) async {
+    await _pumpPage(tester);
+    final first = _web.controller;
+    first.start();
+    void unauthorized(FakeWebViewController page, Uri uri) => page.delegate!.onHttpError!(
+      HttpResponseError(
+        request: WebResourceRequest(uri: uri),
+        response: const WebResourceResponse(uri: null, statusCode: 401),
+      ),
+    );
+    unauthorized(first, _url.resolve('/api/status'));
+    unauthorized(first, _url.replace(port: 3081));
+    await tester.pump();
+    expect(_web.controllers, hasLength(1));
+    unauthorized(first, _url.resolve('/'));
+    await _settle(tester);
+    expect(_web.controllers, hasLength(2));
+    final second = _web.controllers.last;
+    expect(second.loads, [_url]);
+    expect(_islands.destroyed, [first.webViewIdentifier]);
+    final request = NavigationRequest(url: _url.resolve('/').toString(), isMainFrame: true);
+    expect(await first.delegate!.navigate!(request), NavigationDecision.prevent);
+    expect(await second.delegate!.navigate!(request), NavigationDecision.navigate);
+    // Late callbacks from the error document must not finish the retry.
+    second.start();
+    first.finish();
+    first.fail();
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('页面没有打开'), findsNothing);
+    unauthorized(second, _url.resolve('/'));
+    second.finish();
+    await tester.pumpAndSettle();
+    expect(_web.controllers, hasLength(2));
+    expect(find.text('页面没有打开'), findsOneWidget);
+    expect(appErrorLog.snapshot().last.message, 'DSH Web HTTP 401');
+    await tester.tap(find.text('重试'));
+    await _settle(tester);
+    expect(second.loads, [_url, _url]);
+    second.start();
+    second.finish();
+    await tester.pump();
+    expect(find.text('页面没有打开'), findsNothing);
+  });
+
+  testWidgets('a rejected launch credential does not loop or log its query', (tester) async {
+    await _pumpPage(tester);
+    final first = _web.controller;
+    first.start();
+    first.delegate!.onHttpError!(
+      HttpResponseError(
+        request: WebResourceRequest(uri: _url),
+        response: const WebResourceResponse(uri: null, statusCode: 401),
+      ),
+    );
+    first.finish();
+    await tester.pumpAndSettle();
+    expect(_web.controllers, hasLength(1));
+    expect(find.text('页面没有打开'), findsOneWidget);
+    expect(appErrorLog.snapshot().last.message, 'DSH Web HTTP 401');
   });
 
   for (final hasUrl in [true, false]) {
@@ -329,6 +418,8 @@ void main() {
     expect(find.text('重新打开'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
+    const external = NavigationRequest(url: 'https://example.org/', isMainFrame: true);
+    expect(await page.delegate!.navigate!(external), NavigationDecision.prevent);
     page.start();
     page.delegate!.onProgress!(90);
     page.finish();

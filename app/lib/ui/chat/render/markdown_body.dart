@@ -8,11 +8,11 @@ import 'package:dsh_client/dsh_client.dart' show DshRemoteException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../desktop/platform.dart';
 import '../../../l10n/l10n.dart';
 import '../../../links/page_links.dart' show openReplyPageLink;
+import '../../../links/system_browser.dart';
 import '../../../state/artifacts.dart';
 import '../../../state/table_tint_state.dart';
 import '../../../state/workspace_state.dart';
@@ -21,7 +21,7 @@ import '../../common/streaming_cursor.dart';
 import '../../theme/app_icons.dart';
 import '../../plugins/native/native_fence_block.dart';
 import '../../plugins/native/native_message_scope.dart';
-import '../../plugins/native/native_taps.dart' show openConfirmedLink;
+import '../../plugins/native/native_taps.dart' show confirmBrowserLink;
 import '../../theme/theme.dart';
 import '../artifact_preview.dart';
 import '../dsh_ui/dsh_ui.dart';
@@ -295,17 +295,21 @@ class MarkdownBody extends StatefulWidget {
   /// The cursor with a [MarkdownPatterns] list, one list per list.
   static final _streamingWith = Expando<List<InlinePattern>>('streamingWith');
 
+  static Future<void> _openLink(BuildContext context, Uri uri, {bool confirm = false}) async {
+    if (confirm && !await confirmBrowserLink(context, uri)) return;
+    if (!await openBrowserLink(uri) && context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(appL10n.stateLinkOpenFailed)));
+    }
+  }
+
   // Builders stay static. gpt_markdown 1.4.0's config.isSame ignores
   // onLinkTap identity; its cached spans may retain this context-only callback.
-  static void _onLinkTap(BuildContext context, String url, String title) {
+  static Future<void> _onLinkTap(BuildContext context, String url, String title) async {
     if (!context.mounted) return;
     // `dshgo://open/<page>`: the guide's links to the app's own pages.
     if (openReplyPageLink(context, url)) return;
     final uri = linkToOpen(url);
-    if (uri != null) {
-      launchUrl(uri, mode: LaunchMode.externalApplication);
-      return;
-    }
+    if (uri != null) return _openLink(context, uri);
     final scope = MarkdownImageScope.maybeOf(context);
     // `[官网](example.com)`: a site written without https, unless the
     // workspace really has a file by that name.
@@ -313,7 +317,7 @@ class MarkdownBody extends StatefulWidget {
     // Detached share/replay text must not borrow an unrelated active session.
     final sessionId = scope?.sessionId;
     if (sessionId == null) {
-      if (site != null) unawaited(openConfirmedLink(context, site));
+      if (site != null) unawaited(_openLink(context, site, confirm: true));
       return;
     }
     final path = workspaceLinkPath(url, baseDir: scope?.baseDir);
@@ -372,7 +376,7 @@ class MarkdownBody extends StatefulWidget {
     if (file) {
       _preview(context, sessionId, path);
     } else {
-      await openConfirmedLink(context, site);
+      await _openLink(context, site, confirm: true);
     }
   }
 
@@ -787,7 +791,7 @@ class _MarkdownBodyState extends State<MarkdownBody> {
       inlineLinkBuilder: _linkHover?.build,
       onLinkTap: (url, title) {
         _linkHover?.hide();
-        MarkdownBody._onLinkTap(context, url, title);
+        unawaited(MarkdownBody._onLinkTap(context, url, title));
       },
       codeBuilder: MarkdownBody._codeBuilder,
       inlineCodeBuilder: MarkdownBody._inlineCodeBuilder,

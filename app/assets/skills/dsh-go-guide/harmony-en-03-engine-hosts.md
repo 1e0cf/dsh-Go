@@ -162,6 +162,12 @@ If a commit disconnects or its outcome is unclear, **Restores to check** keeps t
 
 Remote currently connects to one host at a time, so copying uses backup-to-phone followed by switching and restoring, rather than simultaneous host-to-host forwarding.
 
+## Remote inbox
+
+When the connected DSH Remote host supports it, tap **Remote inbox** in the native chat list. Questions and approvals come first, followed by running tasks and unread results. Tap a DSH chat to open it. For other backends, check the source, workspace and summary or copy the session ID. **Mark as read** applies only to completed or failed results and never grants an approval.
+
+Open the inbox to see pending requests. Bots keep their own alerts. Updates require an active connection. After a disconnect or host change, reopen the inbox for the new connection.
+
 ## DSH Web on a Remote host
 
 On HarmonyOS, DSH Web can't open over DSH Remote yet; the web entries say so. Native conversations, workspaces and conversation backups are unaffected.

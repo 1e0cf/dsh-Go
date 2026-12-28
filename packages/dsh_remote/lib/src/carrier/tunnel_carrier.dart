@@ -367,11 +367,15 @@ class RemoteTunnelCarrier extends DshCarrier
   }
 
   Future<bool> _check(RemoteHostSession session, Duration timeout) async {
+    final probe = Stopwatch()..start();
     try {
       await session.rpc.call('harness.transport.describe', const <String, Object?>{}, timeout: timeout);
     } on RemoteRpcException catch (error) {
       if (!error.isLocal || _session != session) return true; // a Host answer is a healthy channel
       if (error.code == 'RATE_LIMITED') return true; // No RPC slot was available to send the probe.
+      // A slow describe can time out despite other replies. Measure the
+      // actual wait: the timer may itself be delayed on a busy isolate.
+      if (error.code == 'RPC_TIMEOUT' && probe.elapsed > session.rpc.sinceInbound) return true;
       _recordFailure(RemoteFailure('CONNECTION_FAILED', 'Health check failed: ${error.message}', retryable: true));
       await session.close();
       return false;

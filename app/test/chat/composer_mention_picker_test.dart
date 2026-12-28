@@ -219,6 +219,23 @@ void main() {
     expect(find.byType(MentionPicker), findsNothing);
   });
 
+  testWidgets('Shift+Up extends the draft selection even with mention candidates open', (tester) async {
+    final setup = _Setup();
+    await setup.pump(tester);
+    await tester.tap(find.byType(TextField));
+    await _type(tester, 'first line\n@d');
+    expect(find.byType(MentionPicker), findsOneWidget);
+    final draft = _draft(tester);
+    final anchor = draft.selection.extentOffset;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await _settle(tester);
+    expect(draft.selection.baseOffset, anchor);
+    expect(draft.selection.extentOffset, lessThan(draft.text.indexOf('\n')));
+    expect(find.byType(MentionPicker), findsNothing);
+  });
+
   testWidgets('a new chat lists conversations from this phone', (tester) async {
     final now = DateTime.now();
     final setup = _Setup(

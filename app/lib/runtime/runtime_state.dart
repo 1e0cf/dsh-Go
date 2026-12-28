@@ -28,11 +28,13 @@ class RuntimeNotice {
   final int seq;
   final String text;
 
+  // l10n:keep iOS EngineChannel.notice and HarmonyOS LIFECYCLE_NOTICE
+  static const lifecycleRetry = '前后台状态尚未同步，本机任务可能仍在暂停或运行；正在重试。';
+
   /// iOS and HarmonyOS send the same message in both status and notice events.
   /// Match only their known wording and keep the original for diagnostics.
   static String? localized(String text, L10n l10n) => switch (text) {
-    // l10n:keep iOS EngineChannel.notice and HarmonyOS LIFECYCLE_NOTICE
-    '前后台状态尚未同步，本机任务可能仍在暂停或运行；正在重试。' => l10n.engineLifecycleRetry,
+    lifecycleRetry => l10n.engineLifecycleRetry,
     _ => null,
   };
 }
@@ -131,6 +133,7 @@ class LocalRuntimeController extends Notifier<LocalRuntimeState> {
 
   /// Said once per launch of the app: the engine repeats these at every start.
   final _relocationSaid = <RelocationIssue>{};
+  bool _lifecycleRetryShown = false;
 
   RuntimeBridge get _bridge => ref.read(runtimeBridgeProvider);
 
@@ -180,6 +183,12 @@ class LocalRuntimeController extends Notifier<LocalRuntimeState> {
           }
         }
       case RuntimeNoticeEvent(:final text):
+        // The same retry can recur on every foreground transition. Keep the
+        // live diagnostic on the engine page and announce it once per launch.
+        if (text == RuntimeNotice.lifecycleRetry) {
+          if (_lifecycleRetryShown) return;
+          _lifecycleRetryShown = true;
+        }
         state = state.copyWith(notice: RuntimeNotice((state.notice?.seq ?? 0) + 1, text));
     }
   }

@@ -7655,6 +7655,26 @@ class L10nEn extends L10n {
   String get chatThinking => 'Thinking';
 
   @override
+  String get chatKeepFoldedReplies => 'Keep all replies when collapsed';
+
+  @override
+  String get chatTranslateHint => 'Translate this message with the service configured on the host';
+
+  @override
+  String get chatNeedsCollapsedSteps => 'Available when “Collapse steps when done” is on';
+
+  @override
+  String get chatRecentSkillsPreview =>
+      'Skills last read for this workspace and preset. The list refreshes when the chat starts.';
+
+  @override
+  String get chatEqualWidthCapsules => 'Equal-width shortcuts';
+
+  @override
+  String get chatEqualWidthCapsulesHint =>
+      'Shortcuts share the space above the composer. Scroll sideways when they don’t fit. Permissions stay on the left.';
+
+  @override
   String get chatTranslate => 'Translate';
 
   @override
@@ -17514,6 +17534,53 @@ class L10nEn extends L10n {
   String get hubPrivacy => 'Privacy and sharing';
 
   @override
+  String get hubRecentsPreview => 'Hide preview in Recents';
+
+  @override
+  String get hubRecentsPreviewHint =>
+      'Hide the app thumbnail when switching apps. You can still take screenshots in the app.';
+
+  @override
+  String get hubBackupTitle => 'Back up and restore app settings';
+
+  @override
+  String get hubBackupInfo =>
+      'Export theme mode, chat text size, assistant avatar size, input and display preferences. Chats, keys and passwords are left out.';
+
+  @override
+  String get hubBackupSsh => 'Include SSH addresses in export';
+
+  @override
+  String get hubBackupSshHint =>
+      'Host names, addresses and usernames are saved as plain text. Trust records and startup commands are left out.';
+
+  @override
+  String get hubBackupSave => 'Export file';
+
+  @override
+  String get hubBackupOpen => 'Restore from file';
+
+  @override
+  String get hubBackupRestore => 'Restore settings';
+
+  @override
+  String get hubBackupConfirm =>
+      'Replace your current theme mode, text size, avatar size and chat preferences with those in this backup.';
+
+  @override
+  String get hubBackupHosts =>
+      'Only new addresses will be added. Existing hosts are kept. Verify each new host when connecting.';
+
+  @override
+  String get hubBackupInvalid => 'Choose a valid DSH Go app settings backup.';
+
+  @override
+  String get hubBackupFailed => 'Some settings could not be restored. Try again.';
+
+  @override
+  String get hubBackupSaved => 'App settings restored';
+
+  @override
   String get hubPrivacySharing => 'Sharing';
 
   @override
@@ -23137,7 +23204,7 @@ class L10nEn extends L10n {
   String get phoneSkillsLearn => 'Learn from what DSH does';
 
   @override
-  String get phoneSkillsLearnHint => 'Tasks that work out become drafts; DSH uses one only after you accept it';
+  String get phoneSkillsLearnHint => 'DSH can draft reusable steps. It uses a skill only after you accept it.';
 
   @override
   String get phoneSkillsLearnOffHint => 'While off, no new drafts; accepted skills still work';
@@ -23154,8 +23221,35 @@ class L10nEn extends L10n {
   String get phoneSkillsTabDraftsNone => 'To review';
 
   @override
-  String get phoneSkillsEmpty =>
-      'No skills yet. When phone control gets something done, DSH drafts a skill for you to accept.';
+  String get phoneSkillsEmpty => 'No skills yet. Check To review for suggestions after a phone task.';
+
+  @override
+  String get phoneSkillsRecentSkip => 'Last skipped draft on this device';
+
+  @override
+  String get phoneSkillsSkipGoal => 'The task goal was missing. Try stating it directly.';
+
+  @override
+  String get phoneSkillsSkipOutcome => 'The task did not finish normally or had no final reply.';
+
+  @override
+  String get phoneSkillsSkipActions =>
+      'There was too little usable action history. Some recent actions cannot be learned.';
+
+  @override
+  String get phoneSkillsSkipModel => 'The model did not return a usable skill draft.';
+
+  @override
+  String get phoneSkillsSkipExisting => 'This task used an existing skill, so there was no new draft.';
+
+  @override
+  String get phoneSkillsSkipProvider => 'The model and provider for this task could not be reused.';
+
+  @override
+  String get phoneSkillsSkipOff => 'Phone control or learning was off at the time.';
+
+  @override
+  String get phoneSkillsSkipFailed => 'Drafting or saving failed. Check the engine log in Diagnostics.';
 
   @override
   String get phoneSkillsDraftsEmpty => 'Nothing to review';
@@ -25552,6 +25646,12 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get plugslotsNewCommandTitle => 'Run this command in a new chat?';
+
+  @override
+  String get plugslotsNewCommandRun => 'Create and run';
+
+  @override
   String get plugslotsNeedsChat => 'Open a chat first';
 
   @override
@@ -26118,6 +26218,21 @@ class L10nEn extends L10n {
 
   @override
   String get readListFailed => 'Not updated · previous results';
+
+  @override
+  String get remoteAttentionTitle => 'Remote inbox';
+
+  @override
+  String get remoteAttentionRead => 'Mark as read';
+
+  @override
+  String get remoteAttentionEmpty => 'No pending sessions on this host';
+
+  @override
+  String get remoteAttentionChanged => 'The connection changed. Reopen the inbox from the chat list.';
+
+  @override
+  String get remoteAttentionPending => 'Waiting';
 
   @override
   String get remoteDshMode => 'Instance management';
@@ -31652,6 +31767,22 @@ class L10nEn extends L10n {
   String get speechVoiceHello => 'Hello, this is the reading voice.';
 
   @override
+  String get speechVoiceOpenAiLegacy =>
+      'OpenAI will retire this speech model on January 6, 2027. Switch to OpenAI Realtime under Popular services.';
+
+  @override
+  String get speechVoiceOpenAiRealtime => 'Realtime rates apply. The words you hear may differ slightly from the text.';
+
+  @override
+  String get speechVoiceBreezeLoad => 'Load my voices';
+
+  @override
+  String get speechVoiceBreezeEmpty => 'No voices saved in this account. You can also enter a voice ID.';
+
+  @override
+  String get speechVoiceBreezeError => 'Could not load voices. Check your connection and API key.';
+
+  @override
   String get speechVoiceDeepseek => 'DeepSeek';
 
   @override
@@ -31744,7 +31875,7 @@ class L10nEn extends L10n {
 
   @override
   String get speechCallBargeInHint =>
-      'When you speak over the AI it goes quiet; a “yeah” lets it go on, anything else stops it';
+      'When on, a “yes” lets the AI continue. Other words interrupt it. When off, speech during playback is ignored and new voice messages wait while the chat is busy.';
 
   @override
   String get speechCallSpoken => 'Spoken answers';
@@ -33049,6 +33180,10 @@ class L10nEn extends L10n {
 
   @override
   String get stateSubscriptionUnsupported => 'This engine doesn’t support subscription sign-in';
+
+  @override
+  String get stateSubscriptionAccessPolicy =>
+      'This workspace does not allow this sign-in. Ask an administrator to check the ChatGPT policy for external apps.';
 
   @override
   String get stateSubscriptionUnreachable => 'Can’t reach the sign-in service. Check your network and try again.';
@@ -40901,6 +41036,17 @@ class L10nEn extends L10n {
 
   @override
   String get webRelayUnavailable => 'DSH Web isn’t available through DSH Remote. Open it on that computer.';
+
+  @override
+  String get webLegacyEngine =>
+      'This browser engine may be too old for DSH Web. Update Android System WebView or switch to the native interface.';
+
+  @override
+  String get webCompatibility => 'Web display compatibility';
+
+  @override
+  String get webCompatibilityHint =>
+      'Try this if a local or SSH page freezes or ignores taps. Switching reloads the page. Save your draft first.';
 
   @override
   String get webMissingStructuredClone =>

@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../app_platform.dart';
 import 'performance_policy.dart';
 
 /// Marks a low-priority ambient animation (breathing cursor/dot, slow idle sprite)
@@ -49,7 +50,7 @@ class RefreshRateService {
 
   /// The OS by Dart's name for it, so a test can be on another one.
   @visibleForTesting
-  static String operatingSystem = Platform.operatingSystem;
+  static String operatingSystem = appOperatingSystem;
 
   /// How long after the last motion frame the preference is released.
   static const idleAfter = Duration(milliseconds: 700);

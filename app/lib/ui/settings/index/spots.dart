@@ -45,6 +45,9 @@ enum SpotCondition {
   /// Only with animations on.
   animationsOn,
 
+  /// Only while completed turns collapse.
+  turnsFolded,
+
   /// Only in builds that come with a Workshop.
   workshopBuilt,
 
@@ -64,6 +67,7 @@ enum SpotCondition {
     engineField => l10n.searchNeedsEngineField,
     openChat => l10n.searchNeedsChat,
     animationsOn => l10n.searchNeedsAnimations,
+    turnsFolded => l10n.chatNeedsCollapsedSteps,
     workshopBuilt => l10n.searchNeedsWorkshop,
     petsShown || communityShown || tavernShown => l10n.searchNeedsSlimShown,
   };
@@ -732,6 +736,14 @@ abstract final class Spots {
     title: (l) => l.hubSettingsCollapseSteps,
     keywords: (l) => l.searchKwFoldTurns,
   );
+  static final keepFoldedReplies = SettingSpot(
+    'keep-folded-replies',
+    page: SettingsPageId.hub,
+    group: _look,
+    title: (l) => l.chatKeepFoldedReplies,
+    keywords: (l) => l.searchKwFoldTurns,
+    condition: SpotCondition.turnsFolded,
+  );
   static final language = SettingSpot(
     'language',
     page: SettingsPageId.hub,
@@ -1124,6 +1136,12 @@ abstract final class Spots {
     title: (l) => l.hubRecentPluginCapsules,
     keywords: (l) => l.plugslotsSurfaceComposerActions,
   );
+  static final equalWidthCapsules = SettingSpot(
+    'equal-width-capsules',
+    page: SettingsPageId.interface,
+    title: (l) => l.chatEqualWidthCapsules,
+    keywords: (l) => '${l.plugslotsSurfaceComposerActions} ${l.chatEqualWidthCapsulesHint}',
+  );
   static final tableTint = SettingSpot(
     'table-tint',
     page: SettingsPageId.interface,
@@ -1149,6 +1167,13 @@ abstract final class Spots {
     page: SettingsPageId.interface,
     title: (l) => l.hubInterfacePhoneLayout,
     keywords: (l) => l.searchKwWebPhoneLayout,
+  );
+  static final webCompatibility = SettingSpot(
+    'web-compatibility',
+    page: SettingsPageId.interface,
+    title: (l) => l.webCompatibility,
+    keywords: (l) => '${l.webCompatibilityHint},WebView',
+    androidOnly: true,
   );
   static final webCodingView = SettingSpot(
     'web-coding-view',
@@ -1284,6 +1309,21 @@ abstract final class Spots {
   );
 
   // 隐私与分享.
+  static final appSettingsBackup = SettingSpot(
+    'app-settings-backup',
+    page: SettingsPageId.privacy,
+    title: (l) => l.hubBackupTitle,
+    keywords: (l) => '${l.hubBackupOpen},${l.hubBackupSave},${l.hubBackupSsh},JSON',
+  );
+
+  static final recentsPreview = SettingSpot(
+    'recents-preview',
+    page: SettingsPageId.privacy,
+    title: (l) => l.hubRecentsPreview,
+    keywords: (l) => l.hubRecentsPreviewHint,
+    androidOnly: true,
+  );
+
   static final shareConfig = SettingSpot(
     'share-config',
     page: SettingsPageId.privacy,
@@ -1494,6 +1534,7 @@ final _rows = <SettingSpot>[
   Spots.chatTextSize,
   Spots.chatFollowWindow,
   Spots.foldTurns,
+  Spots.keepFoldedReplies,
   Spots.language,
   Spots.askAi,
   Spots.community,
@@ -1548,10 +1589,12 @@ final _rows = <SettingSpot>[
   Spots.drawerFeaturesButton,
   Spots.drawerSmallGroupIcons,
   Spots.recentPluginCapsules,
+  Spots.equalWidthCapsules,
   Spots.tableTint,
   Spots.webApp,
   Spots.openWeb,
   Spots.webPhoneLayout,
+  Spots.webCompatibility,
   Spots.webCodingView,
   Spots.webCollapse,
   Spots.webBusySend,
@@ -1573,6 +1616,8 @@ final _rows = <SettingSpot>[
   Spots.notifySystem,
   Spots.shareConfig,
   Spots.importConfig,
+  Spots.appSettingsBackup,
+  Spots.recentsPreview,
   Spots.usageStats,
   Spots.chatLogUpload,
   Spots.autoStart,

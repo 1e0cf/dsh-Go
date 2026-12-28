@@ -1627,7 +1627,7 @@ internal object PetOverlay {
             if (dimmed) evaluate()
             dismissMenu()
             prefs.edit().putInt(K_TAP_HINTS, TAP_HINTS).apply()
-            if (companionResident) { openCompanion(); return }
+            if (openCompanionOnDoubleTap(companionResident, companionView != null)) { openCompanion(); return }
             val push = machine.last
             open(push?.sessionId, push?.host, null)
         }
@@ -2698,24 +2698,27 @@ internal object PetOverlay {
     private fun openIntent(entry: Intent, title: String?) {
         val token = windows.openToken() ?: return
         val intent = entry.putExtra(EntryActivity.EXTRA_PET_GENERATION, token).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        fun fallback() = windows.offerOpenFallback(token, { postOpenNotice(intent, title) }) {
+            Toast.makeText(app, AppStrings.get(app, R.string.pet_open_blocked), Toast.LENGTH_LONG).show()
+        }
         try {
             app.startActivity(intent)
         } catch (e: Exception) {
             Log.w(TAG, "open failed", e)
-            if (windows.acceptsOpen(token)) postOpenNotice(intent, title)
+            fallback()
             return
         }
-        main.postDelayed({ if (started == 0 && windows.acceptsOpen(token)) postOpenNotice(intent, title) }, OPEN_CHECK_MS)
+        main.postDelayed({ if (started == 0) fallback() }, OPEN_CHECK_MS)
     }
 
     fun acceptsOpen(token: String?) = windows.acceptsOpen(token)
 
-    private fun postOpenNotice(intent: Intent, title: String?) {
-        val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        if (!nm.areNotificationsEnabled()) return
+    private fun postOpenNotice(intent: Intent, title: String?): Boolean {
+        val nm = app.getSystemService(NotificationManager::class.java) ?: return false
+        if (!nm.areNotificationsEnabled()) return false
         nm.createNotificationChannel(NotificationChannel(CHANNEL_OPEN, AppStrings.get(app, R.string.pet_open_channel), NotificationManager.IMPORTANCE_HIGH))
+        if (nm.getNotificationChannel(CHANNEL_OPEN)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val pi = PendingIntent.getActivity(app, NOTICE_ID, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        openPendingIntent = pi
         val n = Notification.Builder(app, CHANNEL_OPEN)
             .setSmallIcon(R.drawable.ic_stat_dsh)
             .setContentTitle(title ?: AppStrings.APP_NAME)
@@ -2725,6 +2728,8 @@ internal object PetOverlay {
             .setTimeoutAfter(60_000)
             .build()
         nm.notify(NOTICE_ID, n)
+        openPendingIntent = pi
+        return true
     }
 
     // ---- system signals -------------------------------------------------------------------------

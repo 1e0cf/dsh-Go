@@ -13,6 +13,7 @@ import 'dart:io' show Platform;
 import 'dart:math';
 import 'dart:typed_data';
 
+import '../app_platform.dart';
 import '../diagnostics/diagnostics_channel.dart';
 import '../companion/companion_voice.dart';
 import '../companion/companion_voice_source.dart';
@@ -725,11 +726,11 @@ SpeechOut speechOutFor(
   ReadingPause? pause,
   DeepSeekSpeechFailure Function()? gap,
 }) {
-  if (Platform.operatingSystem == 'ohos' && settings is OhosSpeechVoiceSettings) {
+  if (appOperatingSystem == 'ohos' && settings is OhosSpeechVoiceSettings) {
     return _OhosDeepSeekOut(deepseek, audio, voice: settings.voice, call: call, levels: levels, gap: gap);
   }
   if (settings.source == CompanionVoiceSource.deepseek) {
-    if (Platform.operatingSystem == 'ohos') {
+    if (appOperatingSystem == 'ohos') {
       return _OhosDeepSeekOut(deepseek, audio, voice: settings.deepseekVoice, call: call, levels: levels, gap: gap);
     }
     return DeepSeekOut(
@@ -742,11 +743,11 @@ SpeechOut speechOutFor(
       pause: pause,
     );
   }
-  if (Platform.operatingSystem == 'ohos' && settings.source != CompanionVoiceSource.system) {
+  if (appOperatingSystem == 'ohos' && settings.source != CompanionVoiceSource.system) {
     return _OhosUnavailableOut();
   }
   speaker.settings = settings;
-  if (Platform.operatingSystem == 'ohos') {
+  if (appOperatingSystem == 'ohos') {
     final out = _OhosSystemOut(speaker, onPlaying: call ? (on) => unawaited(audio.playing(on)) : null);
     if (speaker is OhosSpeechSpeaker) speaker._attachSystemOut(out, call: call);
     return out;

@@ -120,9 +120,16 @@ class ChatWebPlugins {
 }
 
 final chatWebPluginsProvider = Provider.autoDispose.family<ChatWebPlugins, String>((ref, sessionId) {
+  // Check each slot's eligibility here and charge the budget only for the
+  // combined island below. Otherwise a full pool makes the just-opened
+  // panel evict itself, then immediately allows it to open again.
   final plans = [
     for (final slot in chatSheetSlots)
-      ref.watch(seatPlanProvider(SeatRequest(slot: slot, placement: SeatPlacement.panel, sessionId: sessionId))),
+      planSeat(
+        ref,
+        SeatRequest(slot: slot, placement: SeatPlacement.panel, sessionId: sessionId),
+        budget: const OpenIslandBudget(),
+      ),
   ];
   final seat = plans.first.seat;
   final items = [
@@ -168,8 +175,14 @@ final chatSheetPagesProvider = Provider.autoDispose.family<List<SeatItem>, Strin
   return [...tabs.visible, ...views.visible];
 });
 
-Future<void> showChatPluginsSheet(BuildContext context, {required String sessionId}) =>
-    showAppSheet<void>(context, isScrollControlled: true, builder: (_) => ChatPluginsSheet(sessionId: sessionId));
+Future<void> showChatPluginsSheet(BuildContext context, {required String sessionId}) => showAppSheet<void>(
+  context,
+  isScrollControlled: true,
+  builder: (sheet) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+    child: ChatPluginsSheet(sessionId: sessionId),
+  ),
+);
 
 class ChatPluginsSheet extends ConsumerWidget {
   const ChatPluginsSheet({super.key, required this.sessionId});
@@ -183,6 +196,12 @@ class ChatPluginsSheet extends ConsumerWidget {
     final canvases = ref.watch(chatNativeCanvasesProvider);
     final web = ref.watch(chatWebPluginsProvider(sessionId));
     final bottom = MediaQuery.paddingOf(context).bottom;
+    // Aim for half a screen even with the keyboard up. Half of just the
+    // remaining height can leave only the header in landscape.
+    final height = MediaQuery.sizeOf(context).height;
+    final room = height - MediaQuery.viewInsetsOf(context).bottom;
+    final target = height * ChatPluginsMetrics.initial;
+    final minimum = room <= target ? ChatPluginsMetrics.full : target / room;
     // Everything went (a plugin switched off) while it was open: nothing to
     // stay open for.
     if (native.isEmpty && canvases.isEmpty && web.isEmpty) {
@@ -192,10 +211,10 @@ class ChatPluginsSheet extends ConsumerWidget {
     }
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: ChatPluginsMetrics.initial,
-      minChildSize: ChatPluginsMetrics.initial,
+      initialChildSize: minimum,
+      minChildSize: minimum,
       maxChildSize: ChatPluginsMetrics.full,
-      snap: true,
+      snap: minimum < ChatPluginsMetrics.full,
       builder: (context, controller) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

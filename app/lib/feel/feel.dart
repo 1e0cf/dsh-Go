@@ -21,6 +21,7 @@ import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_platform.dart';
 import 'feel_patterns.dart';
 
 export 'feel_patterns.dart' show Haptic;
@@ -472,7 +473,7 @@ abstract final class Feel {
   }
 
   /// HarmonyOS has no `dsh/feel`: the beats are timed here.
-  static bool _timedBeats = Platform.operatingSystem == 'ohos';
+  static bool _timedBeats = appOperatingSystem == 'ohos';
 
   /// The timed beats still to come, by haptic: [hush] cancels the launch's.
   static final _beatsToCome = <Haptic, List<Timer>>{};
@@ -692,7 +693,7 @@ abstract final class Feel {
     _lifecycle?.dispose();
     _lifecycle = null;
     _prefsLoaded = null;
-    _timedBeats = Platform.operatingSystem == 'ohos';
+    _timedBeats = appOperatingSystem == 'ohos';
     _cancelTimedBeats();
   }
 }

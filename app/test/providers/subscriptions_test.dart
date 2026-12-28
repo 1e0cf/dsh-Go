@@ -559,6 +559,17 @@ void main() {
       });
     });
 
+    testWidgets('workspace policy denial explains who can change it without showing callback data', (tester) async {
+      const code = '3p_delegated_access_policy_denied';
+      final bridge = FakeSubscriptionBackend(
+        steps: const [LoginStep(phase: LoginPhase.failed, error: 'error=$code&state=sample-private')],
+      );
+      await _openSheet(tester, bridge);
+      expect(find.text(appL10n.stateSubscriptionAccessPolicy), findsOneWidget);
+      expect(find.textContaining('sample-private'), findsNothing);
+      expect(describeLoginError(const DshRemoteException(code, 'denied')), appL10n.stateSubscriptionAccessPolicy);
+    });
+
     testWidgets('failed: the reason and 再试一次 starts a new attempt', (tester) async {
       final bridge = FakeSubscriptionBackend(
         steps: const [LoginStep(phase: LoginPhase.failed, error: '授权已过期')],

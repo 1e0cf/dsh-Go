@@ -58,6 +58,8 @@ If a host restarted while chats were running, an **After the restart** banner ap
 
 ## Updates and installed tools
 
+When the Android runtime includes Python, the terminal and the chat Bash tool can run commands that pip installs in `/opt/python/bin` by name. Both search `/usr/local/bin` before `/opt/python/bin`, then look in the system directories. Use `command -v name` to check which executable runs.
+
 Normal engine updates replace only app-managed engine components without rebuilding your Linux system: apt tools (such as gh), default global npm packages, Python/pip packages, settings and workspaces stay. Bundled DSH, Node, pnpm and bridge directories are app-managed — do not install custom software there. After a major Node update, third-party native extensions may need rebuilding.
 
 Upgrades verify architecture, Ubuntu version and Python before adopting an existing runtime. If compatibility cannot be confirmed, the manifest is invalid or leftover processes are running, the update stops and explains why without wiping the environment. Retry an interrupted upgrade instead of deleting recovery directories manually.
@@ -201,6 +203,12 @@ Files and the catalog are encrypted in app-private storage, with the key protect
 If a commit disconnects or its outcome is unclear, **Restores to check** keeps the pending record. Connect to the original target with the original Remote device identity and tap **Check**. The server retains results for about five minutes; if unknown, inspect the target first. The app never automatically imports again. After checking, you can acknowledge and clear the pending record; another import may create a duplicate. If history was restored but not attached to the workspace, find the shown conversation ID instead of importing again. Deleting a local backup never deletes conversations on hosts.
 
 Remote currently connects to one host at a time, so copying uses backup-to-phone followed by switching and restoring, rather than simultaneous host-to-host forwarding.
+
+## Remote inbox
+
+When the connected DSH Remote host supports it, tap **Remote inbox** in the native chat list. Questions and approvals come first, followed by running tasks and unread results. Tap a DSH chat to open it. For other backends, check the source, workspace and summary or copy the session ID. **Mark as read** applies only to completed or failed results and never grants an approval.
+
+With live activities enabled, Android can show pending requests even when their chats are closed. On iOS, other requests count towards the badge on an existing live activity. A running chat and its first pending request count once. Bots keep their own alerts. Updates require an active connection. After a disconnect or host change, reopen the inbox for the new connection.
 
 ## Open DSH Web on a Remote host
 

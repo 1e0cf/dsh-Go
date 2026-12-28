@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:dsh_app/l10n/l10n.dart' show AppLocale;
 import 'package:dsh_app/state/chat_state.dart';
+import 'package:dsh_app/state/cot_translation_state.dart';
 import 'package:dsh_app/state/draft_store.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/dsh_ui/dsh_ui_model.dart' show dshUiPlainText;
+import 'package:dsh_app/ui/chat/widgets/message_translation.dart';
 import 'package:dsh_app/ui/common/segmented_pill.dart';
 import 'package:dsh_app/ui/settings/settings_widgets.dart' show SettingsTile;
 import 'package:dsh_app/ui/share/share_panel.dart';
@@ -398,6 +401,105 @@ void main() {
   });
 
   group('prompt actions', () {
+    for (final target in ['auto', 'ja']) {
+      testWidgets('changing language mid-translation respects the $target target', (tester) async {
+        _platform(tester);
+        addTearDown(() => AppLocale.use(AppLocale.zhCN));
+        final first = Completer<String>();
+        final requests = <(String, String)>[];
+        final harness = ChatHarness(
+          session: 's1',
+          states: {
+            's1': ChatState(loading: false, items: [_assistant(1, 'Start here.')]),
+          },
+          extra: [
+            cotTranslationProvider.overrideWith(
+              (ref) async => CotTranslationLimits(maxTextChars: 6, provider: 'bing', targetLanguage: target),
+            ),
+            reasoningTranslatorProvider.overrideWithValue((text, {required limits, sessionId}) async {
+              requests.add((text, limits.targetFor(reasoningUiLanguage)));
+              if (requests.length == 1) return first.future;
+              return 'second fragment';
+            }),
+          ],
+        );
+        await _pump(tester, harness);
+        await tester.longPress(find.textContaining('Start here.', findRichText: true).first);
+        await pumpFrames(tester);
+        await tester.tap(find.widgetWithText(TextSelectionToolbarTextButton, '更多'));
+        await pumpFrames(tester);
+        await tester.tap(find.widgetWithText(SettingsTile, '翻译'));
+        await pumpFrames(tester);
+        expect(requests, [('Start', target == 'auto' ? 'zh' : 'ja')]);
+
+        AppLocale.use(AppLocale.en);
+        tester.element(find.byType(TranslatableMessage)).markNeedsBuild();
+        await tester.pump();
+        first.complete('first fragment');
+        await pumpFrames(tester);
+        if (target == 'auto') {
+          expect(requests, hasLength(1));
+          expect(find.textContaining('first fragment'), findsNothing);
+        } else {
+          expect(requests, [('Start', 'ja'), ('here.', 'ja')]);
+          expect(find.text('first fragment second fragment'), findsOneWidget);
+        }
+      });
+    }
+
+    for (final prompt in [true, false]) {
+      testWidgets('explicit menu translation keeps the original and retries only failed text (prompt: $prompt)', (
+        tester,
+      ) async {
+        _platform(tester);
+        final calls = <(String, String?)>[];
+        var probes = 0;
+        final harness = ChatHarness(
+          session: 's1',
+          states: {
+            's1': ChatState(
+              loading: false,
+              items: [
+                _user(1, 'How do I **test** this?'),
+                _assistant(2, 'Start here.\n\n```dart\nfinal localOnly = 1;\n```\n~~~dart\nfinal hidden = 2;\n~~~'),
+              ],
+            ),
+          },
+          extra: [
+            cotTranslationProvider.overrideWith((ref) async {
+              probes++;
+              return const CotTranslationLimits(maxTextChars: 4000, provider: 'bing', targetLanguage: 'auto');
+            }),
+            reasoningTranslatorProvider.overrideWithValue((text, {required limits, sessionId}) async {
+              calls.add((text, sessionId));
+              if (calls.length == 1) throw StateError('offline');
+              return '这条消息的译文';
+            }),
+          ],
+        );
+        await _pump(tester, harness);
+        expect(probes, 0);
+        final original = find.textContaining(prompt ? 'How do I' : 'Start here.', findRichText: true).first;
+        await tester.longPress(original);
+        await pumpFrames(tester);
+        await tester.tap(find.widgetWithText(TextSelectionToolbarTextButton, '更多'));
+        await pumpFrames(tester);
+        expect(calls, isEmpty);
+        await tester.tap(find.widgetWithText(SettingsTile, '翻译'));
+        await pumpFrames(tester);
+        expect(find.text('翻译暂不可用'), findsOneWidget);
+        await tester.tap(find.text('重试'));
+        await pumpFrames(tester);
+        expect(original, findsOneWidget);
+        expect(find.text('这条消息的译文'), findsOneWidget);
+        expect(calls, List.filled(2, (prompt ? 'How do I test this?' : 'Start here.', 's1')));
+        await tester.tap(find.text('查看原文'));
+        await pumpFrames(tester);
+        expect(find.text('这条消息的译文'), findsNothing);
+        expect(harness.controllers['s1']!.sent, isEmpty);
+      });
+    }
+
     testWidgets('branch before the prompt starts blank and keeps the source draft', (tester) async {
       _platform(tester);
       final harness = ChatHarness(session: 's1', states: {'s1': _conversation()});

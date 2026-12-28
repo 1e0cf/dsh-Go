@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../../diagnostics/app_error_log.dart';
 import '../../l10n/l10n.dart';
 import '../common/empty_view.dart';
 import '../common/expand_reveal.dart';
@@ -44,6 +46,7 @@ class WebViewPage extends StatefulWidget {
     this.darkBackground = const Color(0xFF151517),
     this.dshWeb = false,
     this.phoneLayout = true,
+    this.hybridComposition = false,
     this.openTarget,
     this.leading,
     this.root = false,
@@ -81,6 +84,9 @@ class WebViewPage extends StatefulWidget {
   /// the seat moves past it ([WebChrome.seat]); wider windows show the app's
   /// bar ([WebChrome.bar]).
   final bool phoneLayout;
+
+  /// A separate display path for Android devices with frozen texture views.
+  final bool hybridComposition;
 
   /// With [dshWeb]: the page to land on after the first load
   /// (`assets/web/dsh_web_open.js`); null opens the home page.
@@ -630,6 +636,7 @@ class _WebViewPageState extends State<WebViewPage> {
   final _files = WebFileChooser();
   int _progress = 0;
   bool _loading = true;
+  bool _replayedLogin = false;
   String? _error;
   DateTime? _hiddenAt;
   Brightness? _bgFor;
@@ -711,7 +718,9 @@ class _WebViewPageState extends State<WebViewPage> {
       controller.setNavigationDelegate(
         NavigationDelegate(
           // DSH Web keeps to its own origin; other pages open in the browser.
-          onNavigationRequest: widget.dshWeb ? _onDshWebNavigation : null,
+          onNavigationRequest: widget.dshWeb
+              ? (request) => current() ? _onDshWebNavigation(request) : NavigationDecision.prevent
+              : null,
           onPageStarted: (_) {
             if (!current()) return;
             _files.invalidate();
@@ -727,6 +736,7 @@ class _WebViewPageState extends State<WebViewPage> {
           onPageFinished: (_) {
             if (!current()) return;
             _set(() => _loading = false);
+            if (_error != null) return;
             _appliedInsets = null;
             _applyInsets();
             if (widget._adapt) unawaited(_injectPhoneLayout());
@@ -749,6 +759,20 @@ class _WebViewPageState extends State<WebViewPage> {
                     dshWebNavigation(widget.url, uri.toString(), true) != DshWebNavigation.stay)) {
               return;
             }
+            // DSH redirects the launch URL to the same path without its
+            // token. Reopen that launch once if the cookie didn't stick.
+            // A new controller isolates late callbacks from the error page.
+            if (status == 401 &&
+                !_replayedLogin &&
+                uri != null &&
+                !uri.hasQuery &&
+                widget.url.queryParameters.containsKey('token')) {
+              _replayedLogin = true;
+              WebViewGuard.release(controller);
+              _reopen();
+              return;
+            }
+            appErrorLog.record(AppErrorSource.platform, 'DSH Web HTTP $status', StackTrace.empty);
             _set(() {
               _loading = false;
               _error = 'HTTP $status';
@@ -914,10 +938,10 @@ class _WebViewPageState extends State<WebViewPage> {
   void _onSidebar(JavaScriptMessage message) {
     // Plugin boot can fail before the official sidebar ever mounts. Keep the
     // page and its controls available; no external browser handoff.
-    if (message.message == 'missingStructuredClone') {
+    if (message.message == 'missingStructuredClone' || message.message == 'legacyWebView') {
       if (defaultTargetPlatform == TargetPlatform.android) {
-        ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(SnackBar(content: Text(context.l10n.webMissingStructuredClone)));
+        final hint = message.message == 'legacyWebView' ? context.l10n.webLegacyEngine : context.l10n.webMissingStructuredClone;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(hint)));
       }
       return;
     }
@@ -1186,9 +1210,7 @@ class _WebViewPageState extends State<WebViewPage> {
                     ? EdgeInsets.zero
                     : EdgeInsets.only(left: padding.left, right: padding.right, bottom: shrink),
                 // A dead WebView leaves the tree; a reopen is a new one.
-                child: _gone
-                    ? const SizedBox.expand()
-                    : WebViewWidget(key: ValueKey(_generation), controller: _controller),
+                child: _gone ? const SizedBox.expand() : _webView(),
               ),
               // No divider: the page colour fades in behind the controls.
               if (!widget.dshWeb)
@@ -1263,6 +1285,17 @@ class _WebViewPageState extends State<WebViewPage> {
         ),
       ),
     );
+  }
+
+  Widget _webView() {
+    final platform = _controller.platform;
+    if (widget.hybridComposition && platform is AndroidWebViewController) {
+      return WebViewWidget.fromPlatformCreationParams(
+        key: ValueKey(_generation),
+        params: AndroidWebViewWidgetCreationParams(controller: platform, displayWithHybridComposition: true),
+      );
+    }
+    return WebViewWidget(key: ValueKey(_generation), controller: _controller);
   }
 
   /// DSH Web as shipped at phone widths: its own drawer layout keeps a

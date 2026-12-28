@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+import '../../../app_platform.dart';
 
 /// The phone, as the island budget sees it (§7).
 @immutable
@@ -96,7 +97,7 @@ abstract class IslandPlatform {
 class MethodChannelIslandPlatform extends IslandPlatform {
   MethodChannelIslandPlatform([MethodChannel? channel, String? operatingSystem])
     : _channel = channel ?? const MethodChannel('dsh/islands'),
-      _ohos = (operatingSystem ?? (kIsWeb ? 'web' : Platform.operatingSystem)) == 'ohos';
+      _ohos = (operatingSystem ?? (kIsWeb ? 'web' : appOperatingSystem)) == 'ohos';
 
   final MethodChannel _channel;
 

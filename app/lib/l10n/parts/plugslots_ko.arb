@@ -22,6 +22,8 @@
   "plugslotsAllow": "허용",
   "plugslotsNoResponse": "'{plugin}' 플러그인이 응답하지 않아요",
   "plugslotsFailed": "'{plugin}' 플러그인에 오류가 발생했어요",
+  "plugslotsNewCommandTitle": "새 대화에서 이 명령을 실행할까요?",
+  "plugslotsNewCommandRun": "만들고 실행",
   "plugslotsNeedsChat": "먼저 채팅을 열어 주세요",
   "plugslotsFromPlugin": "'{plugin}' 제공",
   "plugslotsPanelOffline": "플러그인에 연결할 수 없어요",

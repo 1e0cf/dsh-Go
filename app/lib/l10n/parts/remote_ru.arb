@@ -1,4 +1,9 @@
 {
+  "remoteAttentionTitle": "Входящие хоста",
+  "remoteAttentionRead": "Отметить как прочитанное",
+  "remoteAttentionEmpty": "На этом хосте нет ожидающих сеансов",
+  "remoteAttentionChanged": "Соединение изменилось. Снова откройте входящие из списка чатов.",
+  "remoteAttentionPending": "Ожидают",
   "remoteDshMode": "Управление экземпляром",
   "remoteManaged": "Управляемый DSH",
   "remoteAttachOnly": "Готовый DSH",

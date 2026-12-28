@@ -24,6 +24,7 @@ import '../runtime/runtime_state.dart';
 import '../usage/usage_stats.dart';
 import 'agent_backend_state.dart' show agentBackendChoiceProvider;
 import 'agent_host_state.dart';
+import 'android_features.dart' show operatingSystemProvider;
 import 'computers_state.dart';
 import 'hosts_state.dart';
 import 'permission_default_repair.dart';
@@ -78,11 +79,13 @@ class HostConnection {
 typedef LocalClientConnector = Future<DshClient> Function({required Uri baseUri, required String token});
 
 /// [DshClient.connect]; tests swap it to decide when a connect finishes.
-final localClientConnectorProvider = Provider<LocalClientConnector>(
-  (ref) =>
-      ({required baseUri, required token}) =>
-          DshClient.connect(baseUri: baseUri, token: token, backgroundLists: true, startMux: false),
-);
+final localClientConnectorProvider = Provider<LocalClientConnector>((ref) {
+  // The HAP worker can stall before it returns a list. Keep the same HTTP
+  // endpoints and decoding on the main isolate there.
+  final backgroundLists = ref.watch(operatingSystemProvider) != 'ohos';
+  return ({required baseUri, required token}) =>
+      DshClient.connect(baseUri: baseUri, token: token, backgroundLists: backgroundLists, startMux: false);
+});
 
 /// Connects to the local `dsh web` once the native runtime reports it running.
 class LocalConnectionController extends AsyncNotifier<HostConnection?> {

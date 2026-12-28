@@ -163,6 +163,7 @@ void openDshWeb(BuildContext context, WidgetRef ref, {DshWebTarget target = cons
         reloadAfterBackground: const Duration(seconds: 60),
         dshWeb: true,
         phoneLayout: ref.read(settingsProvider).webPhoneLayout,
+        hybridComposition: ref.read(settingsProvider).webHybridComposition,
         openTarget: target,
       );
     case RelayDshWeb(:final carrier, :final session):

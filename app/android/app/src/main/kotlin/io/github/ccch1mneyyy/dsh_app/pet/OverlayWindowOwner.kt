@@ -109,6 +109,13 @@ internal class OverlayWindowOwner(private val nonce: String = UUID.randomUUID().
     fun openToken(): String? = entries[Role.PET]?.ticket?.takeIf(::owns)?.let { "$nonce:$generation:${it.sequence}" }
 
     fun acceptsOpen(token: String?) = token != null && token == openToken()
+
+    fun offerOpenFallback(token: String, post: () -> Boolean, explain: () -> Unit) {
+        if (!acceptsOpen(token)) return
+        // Permission can change between checking the channel and posting.
+        val posted = try { post() } catch (_: SecurityException) { false }
+        if (!posted) explain()
+    }
 }
 
 /**

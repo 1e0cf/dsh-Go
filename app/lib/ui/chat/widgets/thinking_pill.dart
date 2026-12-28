@@ -39,7 +39,7 @@ import 'stream_row.dart';
 ///
 /// 流式思考时下面是一段**最多三行的连续文字**:跟着最新写出来的字走,写满
 /// 一行就轻轻往上滑一行,高度固定,列表不会因为思考长了几行而跳。点这一行
-/// 展开全文,再点收回三行;一轮结束后手动展开的全文也自动收回去。
+/// 展开全文,再点收回三行;一轮结束后自动收起，正在看的译文除外。
 ///
 /// 实时窗口和全文**共用同一个槽**:同一时刻只有一块内容,切换时不会一段
 /// 淡出、一段淡入地叠在一起。
@@ -124,8 +124,9 @@ class _ThinkingPillState extends State<ThinkingPill> {
   @override
   void didUpdateWidget(ThinkingPill oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 一轮结束:过程收进摘要,亲手展开的全文也不留在外面。
-    if (oldWidget.streaming && !widget.streaming && !widget.expandByDefault) _toggled = null;
+    if (oldWidget.streaming && !widget.streaming && !widget.expandByDefault && !_translation.showTranslation) {
+      _toggled = null;
+    }
   }
 
   @override
@@ -677,8 +678,13 @@ class _TranslatableReasoning extends ConsumerStatefulWidget {
   ConsumerState<_TranslatableReasoning> createState() => _TranslatableReasoningState();
 }
 
-class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> {
+class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> with AutomaticKeepAliveClientMixin {
   ReasoningTranslation? _listening;
+  String? _finishPreview;
+
+  // Scrolling back to an explicitly translated block must not send it again.
+  @override
+  bool get wantKeepAlive => widget.holder.controller != null;
 
   @override
   void initState() {
@@ -693,10 +699,15 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
   @override
   void didUpdateWidget(_TranslatableReasoning old) {
     super.didUpdateWidget(old);
-    _listen(widget.holder.controller);
-    if (old.text != widget.text || old.active != widget.active) {
-      widget.holder.controller?.update(widget.text, running: widget.active);
-    }
+    final controller = widget.holder.controller;
+    _listen(controller);
+    if (controller == null || widget.holder.language != reasoningUiLanguage) return;
+    if (old.text == widget.text && old.active == widget.active) return;
+    controller.update(widget.text, running: widget.active);
+    // Keep the translated prefix in place while the tail catches up.
+    _finishPreview = old.active && !widget.active && controller.pending && controller.hasTranslation
+        ? controller.text.trim()
+        : null;
   }
 
   @override
@@ -712,6 +723,7 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
   }
 
   void _changed() {
+    if (_listening?.pending != true) _finishPreview = null;
     if (mounted) setState(() {});
   }
 
@@ -725,14 +737,19 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
     );
     _listen(controller);
     setState(() => holder.showTranslation = true);
+    updateKeepAlive();
     controller.update(widget.text, running: widget.active);
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l10n = context.l10n;
     final holder = widget.holder;
-    if (holder.controller != null && holder.language != reasoningUiLanguage) holder.reset();
+    if (holder.controller != null && holder.language != reasoningUiLanguage) {
+      holder.reset();
+      updateKeepAlive();
+    }
     final controller = holder.controller;
     final availability = ref.watch(cotTranslationProvider);
     final limits = availability.value;
@@ -743,9 +760,12 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
         reasoningNeedsTranslation(widget.text, limits.targetFor(reasoningUiLanguage));
     final failed = controller?.failed ?? availability.hasError;
     final showing = holder.showTranslation && controller != null && !failed;
+    // A finished block should reflow only once, even on a slow paragraph.
+    var text = widget.text;
+    if (showing) text = widget.active || !controller.pending ? controller.text.trim() : _finishPreview ?? text;
     final body = _CollapsibleReasoningBody(
       onCollapse: widget.onBodyTap,
-      child: _reasoningText(context, showing ? controller.text.trim() : widget.text, widget.active, widget.automatic),
+      child: _reasoningText(context, text, widget.active, widget.automatic),
     );
     if (controller == null && !offered && !failed) return body;
 

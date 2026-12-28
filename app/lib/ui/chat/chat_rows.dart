@@ -209,7 +209,7 @@ int debugDeriveRowsCount = 0;
 /// - 结束了的轮带回合脚注:挂在这一轮最后一条回复的操作行上,没有这样的
 ///   回复时单独一行 [TurnFootnoteRow];
 /// - [foldTurns] 时,正常结束的一轮每一片把过程收进一行 [TurnProcessRow]:
-///   最后一片留最终回答,插话之前的片留它最后说的那句话(回答自己的思考也
+///   [keepFoldedReplies] 留下全部正文，否则最后一片留最终回答(回答自己的思考也
 ///   收进去);用户消息不会被收进去;带原生卡片的调用,工具行收进去、卡片
 ///   本身留在外面(接在过程行后面);
 /// - 斜杠指令按 seq 插进它执行时的位置,本机还没落盘的接在末尾;
@@ -227,6 +227,8 @@ List<ChatRow> deriveRows({
   List<CommandNotice> commands = const [],
   List<TurnTrace> turns = const [],
   bool foldTurns = false,
+  bool keepFoldedReplies = false,
+  String? revealReply,
   List<TurnArtifacts> artifacts = const [],
   bool compactTools = false,
   bool expandTools = false,
@@ -335,11 +337,9 @@ List<ChatRow> deriveRows({
     final start = pieceStart!;
     // Prefer explicit final answers: a late subagent result can produce another
     // answer in the same turn. Older hosts/models keep the positional fallback.
-    final hasFinalAnswer = rows
-        .getRange(start, pieceEnd)
-        .whereType<AssistantRow>()
-        .any((row) => row.item.isFinalAnswer && row.item.text.trim().isNotEmpty);
-    var answer = hasFinalAnswer ? null : reply;
+    bool keep(AssistantRow row) => (keepFoldedReplies || row.item.isFinalAnswer) && row.item.text.trim().isNotEmpty;
+    final hasKeptAnswer = rows.getRange(start, pieceEnd).whereType<AssistantRow>().any(keep);
+    var answer = hasKeptAnswer ? null : reply;
     if (answer != null) {
       for (var i = answer + 1; i < pieceEnd; i++) {
         final row = rows[i];
@@ -368,14 +368,14 @@ List<ChatRow> deriveRows({
         case final ToolGroupRow row:
           toolCalls += row.tools.length;
           process.add(row);
-        case final AssistantRow row when row.item.isFinalAnswer && row.item.text.trim().isNotEmpty:
+        case final AssistantRow row when keep(row) || row.key == revealReply:
           var item = row.item;
           if (item.reasoning.trim().isNotEmpty) {
             final (thinking, reply) = _splitReasoning(item);
             process.add(AssistantRow(thinking));
             item = reply;
           }
-          keptAnswer = kept.length;
+          if (keep(row)) keptAnswer = kept.length;
           kept.add(AssistantRow(item));
         case final AssistantRow row:
           if (row.item.text.trim().isNotEmpty) messages++;

@@ -6,6 +6,7 @@
 import 'dart:ui' show SemanticsAction;
 
 import 'package:dsh_app/plugins/native/native_model.dart';
+import 'package:dsh_app/ui/chat/widgets/permission_pill.dart';
 import 'package:dsh_app/ui/plugins/native/composer_capsules.dart';
 import 'package:dsh_app/ui/plugins/native/composer_strip.dart';
 import 'package:dsh_app/ui/plugins/native/native_composer_bar.dart';
@@ -14,6 +15,7 @@ import 'package:dsh_app/ui/plugins/view/plugin_view.dart';
 import 'package:dsh_app/ui_config/ui_config.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -51,6 +53,57 @@ void expectClose(double actual, double expected, String what) =>
 void main() {
   setUpAll(loadTestFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final narrow in [false, true]) {
+    testWidgets('pinned permissions leave a usable capsule strip (narrow: $narrow)', (tester) async {
+      usePhoneView(tester);
+      final leading = narrow
+          ? AutoApprovePill(onDisable: () {})
+          : PermissionPill(preset: 'danger-full-access', onTap: () {});
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(narrow ? 2.5 : 1)),
+              child: Center(
+                child: SizedBox(
+                  width: narrow ? 205 : 360,
+                  child: ComposerCapsuleRow(
+                    leading: leading,
+                    items: [
+                      CapsuleItem(id: 'one', label: 'A', onTap: () {}),
+                      CapsuleItem(id: 'two', label: narrow ? 'A long shortcut' : 'BB', onTap: () {}),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          overrides: nativeOverrides(FakeBridge(contributions([]))),
+        ),
+      );
+      await pumpFrames(tester);
+      final row = find.byType(ComposerCapsuleRow);
+      final app = ProviderScope.containerOf(tester.element(row));
+      await app.read(composerCapsuleModeProvider.notifier).save(['equalWidth']);
+      await pumpFrames(tester);
+      final first = find.byType(ComposerCapsule).first;
+      final last = find.byType(ComposerCapsule).last;
+      final pinned = tester.getRect(find.byWidget(leading));
+      expectClose(tester.getRect(first).left - pinned.right, CapsuleMetrics.gap, 'gap after permission');
+      if (narrow) {
+        expect(tester.getRect(first).left, lessThan(tester.getRect(row).right));
+        await tester.drag(first, const Offset(-120, 0));
+        await pumpFrames(tester);
+        expect(tester.getRect(find.byWidget(leading)), pinned);
+        expect(tester.getRect(last).left, lessThan(tester.getRect(row).right));
+      } else {
+        expectClose(tester.getSize(first).width, tester.getSize(last).width, 'equal widths');
+        expectClose(tester.getRect(last).right, tester.getRect(row).right, 'fills remaining width');
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('usage updates replace digits in place without fading the status line', (tester) async {
     usePhoneView(tester);

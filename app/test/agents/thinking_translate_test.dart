@@ -3,6 +3,8 @@
 // in place with a toggle back; failures keep the original with a retry.
 // Goldens: `flutter test --update-goldens test/agents/thinking_translate_test.dart`.
 
+import 'dart:async';
+
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/cot_translation_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
@@ -40,10 +42,12 @@ const _translations = {
 class _Translator {
   final asked = <(String, String?, String)>[];
   bool fail = false;
+  Completer<String>? waiting;
 
   Future<String> call(String text, {required CotTranslationLimits limits, String? sessionId}) async {
     asked.add((text, sessionId, limits.targetFor(reasoningUiLanguage)));
     if (fail) throw StateError('offline');
+    if (waiting != null) return waiting!.future;
     return _translations[text] ?? text;
   }
 }
@@ -96,6 +100,67 @@ Future<void> _translateAndFoldWhileStreaming(WidgetTester tester, _Translator tr
 void main() {
   setUpAll(loadTestFonts);
 
+  testWidgets('translation swaps whole paragraphs together and survives scrolling out of view', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final last = Completer<String>();
+    var calls = 0;
+    await tester.pumpWidget(
+      testApp(
+        Scaffold(
+          body: ListView.builder(
+            controller: scroll,
+            itemCount: 100,
+            itemBuilder: (_, index) =>
+                index == 3 ? const ThinkingPill(reasoning: _english) : SizedBox(height: 110, child: Text('row $index')),
+          ),
+        ),
+        overrides: [
+          currentSessionProvider.overrideWith(() => FixedSession('s1')),
+          cotTranslationProvider.overrideWith((ref) async => _limits),
+          reasoningTranslatorProvider.overrideWithValue((text, {required limits, sessionId}) async {
+            calls++;
+            return calls == 1 ? '第一段译文' : last.future;
+          }),
+        ],
+      ),
+    );
+    await _expand(tester);
+    await tester.tap(find.text('翻译'));
+    await pumpFrames(tester);
+    expect(calls, 2);
+    expect(find.textContaining('double taps'), findsOneWidget);
+    expect(find.textContaining('第一段译文'), findsNothing);
+    last.complete('第二段译文');
+    await pumpFrames(tester);
+    expect(find.textContaining('第一段译文'), findsOneWidget);
+    scroll.jumpTo(6200);
+    await pumpFrames(tester);
+    scroll.jumpTo(0);
+    await pumpFrames(tester);
+    expect(find.textContaining('第二段译文'), findsOneWidget);
+    expect(calls, 2);
+  });
+
+  testWidgets('the translated prefix stays visible while the final paragraph finishes', (tester) async {
+    final translator = _Translator();
+    await tester.pumpWidget(_app(_english, streaming: true, translator: translator));
+    await pumpFrames(tester);
+    await tester.tap(find.byType(ThinkingLabel));
+    await pumpFrames(tester);
+    await tester.tap(find.text('翻译'));
+    await pumpFrames(tester);
+    expect(find.textContaining('只发出一次请求'), findsOneWidget);
+    final last = translator.waiting = Completer<String>();
+    await tester.pumpWidget(_app(_english, translator: translator));
+    await pumpFrames(tester);
+    expect(find.textContaining('只发出一次请求'), findsOneWidget);
+    expect(find.textContaining('double taps'), findsNothing);
+    last.complete('最后一段');
+    await pumpFrames(tester);
+    expect(find.textContaining('最后一段'), findsOneWidget);
+  });
+
   testWidgets('translate, show the original, back to the translation', (tester) async {
     final translator = _Translator();
     await tester.pumpWidget(_app(_english, translator: translator));
@@ -140,7 +205,7 @@ void main() {
         expect(translator.asked, hasLength(2));
         await tester.pumpWidget(_app(_complete, translator: translator));
         await pumpFrames(tester);
-        await _expand(tester);
+        expect(find.text('查看原文'), findsOneWidget);
       }
       expect(find.textContaining(_translations[_lastParagraph]!), findsOneWidget);
       expect(translator.asked.map((request) => request.$1), _complete.split('\n\n'));

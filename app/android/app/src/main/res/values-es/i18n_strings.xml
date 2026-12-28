@@ -123,6 +123,7 @@
     <string name="pet_label">Mascota</string>
     <string name="pet_open_channel">Abrir desde mascota</string>
     <string name="pet_tap_open">Toca para abrir</string>
+    <string name="pet_open_blocked">Permite que DSH Go muestre ventanas en segundo plano o notificaciones.</string>
     <string name="pet_probe_title">Corregir inicio de sesión</string>
     <string name="pet_probe_done">Listo</string>
     <string name="pet_probe_public">Turno finalizado</string>

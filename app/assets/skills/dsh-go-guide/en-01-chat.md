@@ -31,6 +31,8 @@ Before sending, tap a still image in the draft and choose **Crop**. Drag an edge
 
 On Android, choose DSH Go in “Open with” for a PDF, Word, Excel or PowerPoint file from another app. The app adds it to a new chat draft for you to review before sending.
 
+On Android and iOS, web links in native replies and web search sources open in a browser tab inside the app when available. Go back to return to the chat. If the tab cannot open, the app tries the external browser. Opening a link does not send the page to the model.
+
 When you follow a directory link in a native chat, the file browser opens that folder if the host confirms it is a directory in the current workspace. This leaves other projects untouched.
 
 
@@ -83,7 +85,9 @@ If the host lacks the plugin, **Create** offers **Install on this host**. Config
 
 ## Commands
 
-In a new chat, `/` can show skills recently read on this connection for the same account, working directory and preset. Choosing one fills in the composer. With no preview, you can type `/skill-name task` directly. The host reads the full list once a chat exists.
+Turn on **Equal-width shortcuts** on the Interface page in Settings to share the space above the composer evenly. Scroll sideways for longer labels. Permissions stay on the left. Each host remembers this setting and the recent-first order separately.
+
+In a new chat, type `/` or open Skills from All features to preview skills recently read on this connection for the same account, working directory and preset. Choosing one fills in the composer. With no preview, you can type `/skill-name task` directly. The host reads the full list once a chat exists.
 
 Type `/` in the composer for commands, or `@` to reference a file or another chat. Common commands:
 
@@ -130,6 +134,10 @@ The action row under a reply copies, shares, branches and regenerates in one tap
 
 Hold your sent message text and tap **Edit and resend** in the toolbar, or **More** for the full menu.
 
+If the host has reasoning translation enabled, hold a sent message or a finished reply in native DSH chat and choose **Translate** under **More**. Only then does the app send the prose to the translation service configured on the host. The translation appears below the original. Tap **View original** to hide it. Translated reasoning also stays open when you scroll away and back.
+
+With **Collapse steps when done** on, only final replies stay visible by default. Turn on **Keep all replies when collapsed** under Appearance in Settings to keep intermediate replies visible while reasoning and tool details stay folded.
+
 - **Regenerate**: available on the last reply only (not while replying, steering/queueing, or when the question had file attachments). The notice offers **Back to original chat**.
 - **Edit and resend**: loads your message into the composer (re-add attachments if needed). Tap **Back to original chat** on the notice to cancel before sending; sending adds a new version while keeping the original.
 - In-place versions: both actions keep versions under the same chat entry. Tap **Previous reply version** or **Next reply version** under the reply (or under your message for edits) to switch and continue from that version. Deleting the chat deletes only the selected version; version indexes stay on this device.
@@ -144,6 +152,7 @@ To hide the button on your phone, open **Interface** in Settings and turn off **
 
 ## Organize the chat list and Days you came by
 
+- Choose a message result in **Search chats** to locate the excerpt returned by the host. The app loads earlier pages as needed. If the same text appears several times, it picks the latest match. A title-only result opens the chat as usual.
 - **Days you came by**: tap the active-day header at the top of the drawer to open the **Days you came by** monthly bubble calendar, the past-year conversation heatmap, and live GitHub Star count.
 - Single and batch actions: hold a chat for **Pin**, **Rename**, **Move to folder**, **Share**, **Select**, **Archive** and **Delete permanently**.
   - **Archive**: stops an active turn; tap **Undo** within 4 seconds to restore it untouched (leaving the app archives immediately). Find archived chats in **Search chats** and tap **Restore and open**.
@@ -183,4 +192,4 @@ Focus the chat composer before using shortcuts:
 
 - Sending requires a connected host and text or attachments, and pauses during voice input or IME composition.
 - While the AI is replying, press Esc twice within half a second to stop the turn (holding Esc doesn't count; one press stays in the composer).
-- With the `@` picker open, ↑ / ↓ select, Enter or Tab inserts, and Tab opens a selected folder. Esc closes the picker first; press Esc twice afterwards to stop a reply.
+- With the `@` picker open, ↑ / ↓ select, Enter or Tab inserts, and Tab opens a selected folder. Shift plus an arrow key still adjusts the draft selection. Esc closes the picker first. Press Esc twice afterwards to stop a reply.

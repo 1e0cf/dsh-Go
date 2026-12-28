@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../app_platform.dart';
 import '../l10n/l10n.dart';
 import '../phone/phone_channel.dart';
 import '../speech/deepseek_speech.dart';
@@ -83,7 +84,7 @@ class CompanionVoice {
   /// Whether the phone's engine can speak [language] (starting it the first time).
   Future<bool> ready({String? language}) async {
     // HarmonyOS's offline voice only accepts zh-CN.
-    final locale = Platform.operatingSystem == 'ohos' ? AppLocale.zhCN : AppLocale.current;
+    final locale = appOperatingSystem == 'ohos' ? AppLocale.zhCN : AppLocale.current;
     try {
       return await _channel.invokeMethod<bool>('ready', {'language': language ?? locale.toLanguageTag()}) ?? false;
     } on Object {
@@ -255,6 +256,7 @@ class CompanionSpeaker {
   /// The settings to speak with from now on; a different source cuts what is under way.
   set settings(CompanionVoiceSettings next) {
     if (next.source != _settings.source ||
+        (next.source == CompanionVoiceSource.preset && next.preset != _settings.preset) ||
         (next.source == CompanionVoiceSource.custom &&
             (next.customUrl != _settings.customUrl ||
                 next.customPost != _settings.customPost ||
@@ -420,7 +422,7 @@ class CompanionSpeaker {
     }
     final download = _VoiceDownload(_client());
     try {
-      final audio = fetchCompanionVoice(settings, text, download);
+      final audio = fetchCompanionVoice(settings, text, download, cancelled: download.cancelled.future);
       _downloads.add(download);
       return await Future.any([
         audio,
@@ -635,7 +637,7 @@ final companionSpeakerProvider = Provider<CompanionSpeaker>((ref) {
 /// DeepSeek's (that one streams: speech_out.dart). Its own queue: reading a
 /// reply aloud never cuts into her lines' bookkeeping.
 final speechSpeakerProvider = Provider<CompanionSpeaker>((ref) {
-  if (Platform.operatingSystem == 'ohos') {
+  if (appOperatingSystem == 'ohos') {
     late final OhosSpeechSpeaker speaker;
     speaker = OhosSpeechSpeaker(
       ref.watch(deepSeekSpeechProvider),

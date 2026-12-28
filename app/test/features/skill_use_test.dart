@@ -4,6 +4,7 @@
 // Goldens: the skill sheet, light and dark. Regenerate with
 // `flutter test --update-goldens test/features/skill_use_test.dart`.
 
+import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/agents_state.dart';
 import 'package:dsh_app/state/composer_insert.dart';
@@ -13,6 +14,7 @@ import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/common/app_sheet.dart';
 import 'package:dsh_app/ui/engine_settings/field_sheets.dart' show SheetActions;
+import 'package:dsh_app/ui/features/feature_catalog.dart';
 import 'package:dsh_app/ui/features/skill_use.dart';
 import 'package:dsh_app/ui/features/skills_page.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -113,6 +115,41 @@ Future<ProviderContainer> _open(
 
 void main() {
   setUpAll(loadTestFonts);
+
+  for (final preview in [false, true]) {
+    testWidgets('skills before the first message, cached preview: $preview', (tester) async {
+      usePhoneView(tester);
+      final item = featureSections.expand((s) => s.items).singleWhere((item) => item.id == 'skills');
+      expect(item.needsSession, isFalse);
+      await tester.pumpWidget(
+        testApp(
+          const Scaffold(body: Text('聊天')),
+          overrides: [
+            activeConnectionProvider.overrideWithValue(AsyncData(fakeConnection)),
+            recentSkillsForNewChatProvider.overrideWithValue(preview ? _skills : const []),
+            skillsProvider.overrideWith((ref, id) async => fail('no session to read: $id')),
+          ],
+        ),
+      );
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(MaterialPageRoute<void>(builder: (_) => item.native!(null)));
+      await tester.pumpAndSettle();
+      if (!preview) {
+        expect(find.text(appL10n.activitySlashSkillsAfterCreate), findsOneWidget);
+        expect(find.text(appL10n.featuresSkillsEmpty), findsNothing);
+        return;
+      }
+      final container = ProviderScope.containerOf(tester.element(find.byType(SkillsPage)));
+      await tester.tap(find.text('/pdf'));
+      await tester.pumpAndSettle();
+      expect(find.text(SkillUseActions.hereLabel), findsNothing);
+      await tester.tap(find.text(SkillUseActions.freshLabel));
+      await tester.pumpAndSettle();
+      expect(find.text('聊天'), findsOneWidget);
+      expect(container.read(composerInsertProvider), ComposerInsert.skill('pdf', sessionId: null));
+    });
+  }
 
   group('the sheet', () {
     testWidgets('two actions of equal size, the primary on the right', (tester) async {
