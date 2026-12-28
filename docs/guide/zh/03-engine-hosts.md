@@ -168,7 +168,12 @@ python3 -m pip --version
 
 服务器支持时也可选「扫码配对电脑」：先在 App 登录 DeepSeek，再扫电脑 Remote 插件显示的配对二维码，核对电脑指纹后按提示输入验证码。相机权限只用于拍摄二维码；拒绝后仍可从相册识码或粘贴配对链接。打开扫码界面会按需初始化共用的 ML Kit SDK，不需要先开启手机操控的文字识别，也不会改变它的开关；SDK 的统计说明见[常见问题](11-faq.md#本机文字识别与-google-ml-kit)。
 
-连接默认自动尝试局域网 / P2P、TURN，最后回落 Relay，无需打开直连开关；相应路径需服务端与主机支持。点击连接卡或主机旁的网络标签，查看实际路径、连接耗时、可测的往返延迟和回落原因；WebRTC 路径还显示所选 ICE 候选的手机／主机 IPv4 或 IPv6、UDP 或 TCP，不显示原始 IP。未测量或无法确认的项目不会冒充已知结果。
+<!-- nav: commonSettings,commonRemoteHost,remoteTransportTitle -->
+`设置 › 远程主机 › DSH Remote 连接方式`
+
+默认**自动**尝试局域网 / P2P、TURN，最后回落 Relay。跨网直连总是超时时，可选 **TURN 优先**跳过直连，TURN 不可用时改走 Relay。**仅 Relay** 始终使用服务器中继。更改从下次连接或自动重连生效，当前对话不会断开。各路径需服务端与主机支持。
+
+点击连接卡或主机旁的网络标签，查看实际路径、连接耗时、可测的往返延迟和回落原因；WebRTC 路径还显示所选 ICE 候选的手机／主机 IPv4 或 IPv6、UDP 或 TCP，不显示原始 IP。未测量或无法确认的项目不会冒充已知结果。
 
 <!-- nav: commonSettings,commonRemoteHost,remoteCompactHistory -->
 `设置 › 远程主机 › 精简历史`

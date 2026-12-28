@@ -664,7 +664,7 @@
   "remoteRelaySignOutTitle": "退出 DSH Remote？",
   "remoteRelaySignOutBody": "将从账号移除这台手机；主机上的 DSH 和对话不受影响，随时可重登。",
   "remoteRelaySignInTitle": "登录 DSH Remote",
-  "remoteRelaySignInHelp": "用 DSH Remote 账号跨网同步多台电脑（可选）",
+  "remoteRelaySignInHelp": "想接着电脑上的对话聊，推荐用 DSH Remote。可跨网连接多台电脑。",
   "remoteBrowserSignIn": "在浏览器中登录",
   "remoteSignInWithProvider": "使用 {provider} 登录",
   "@remoteSignInWithProvider": {
@@ -862,7 +862,7 @@
       }
     }
   },
-  "remoteDirectoryInvalidName": "名字里不能有「/」",
+  "remoteDirectoryInvalidName": "请使用单个文件夹名称，不含 / 或 \\",
   "remoteWorkspaceErrNameConflict": "已有同名的工作区",
   "remoteWorkspaceErrInvalidPath": "这个文件夹不能用作工作区",
   "remoteWorkspaceErrNotFound": "这个工作区已经不在了",
@@ -1045,6 +1045,13 @@
   "remotePathLan": "LAN 局域网",
   "remotePathP2p": "P2P 点对点",
   "remoteNetworkDetails": "网络详情",
+  "remoteTransportTitle": "DSH Remote 连接方式",
+  "remoteTransportAuto": "自动",
+  "remoteTransportTurn": "TURN 优先",
+  "remoteTransportRelay": "仅 Relay",
+  "remoteTransportAutoHint": "下次连接时自动尝试直连、TURN 和 Relay。",
+  "remoteTransportTurnHint": "下次连接跳过直连，按 TURN → Relay 的顺序尝试。",
+  "remoteTransportRelayHint": "下次连接只使用 Relay 中继。",
   "remoteNetworkAutomatic": "自动依次尝试 LAN → P2P → TURN → Relay，连接全程端到端加密。",
   "remoteNetworkCurrentPath": "当前路径",
   "remoteNetworkConnectDuration": "连接耗时",

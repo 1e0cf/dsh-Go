@@ -146,6 +146,26 @@ void main() {
     expect(startup, findsOneWidget);
   });
 
+  testWidgets('transport preference is searchable and explains its effect on reconnect', (tester) async {
+    await pump(tester, _InspectableLink(HostLinkStatus.idle), page: true);
+    final tile = find.byKey(const ValueKey('remote-transport'));
+    expect(SettingsIndex.spot('remote-transport'), isNotNull);
+    await tester.scrollUntilVisible(tile, 300);
+    await tester.pump();
+    await tester.tap(find.text('TURN 优先'));
+    await frames(tester);
+    expect(find.textContaining('TURN → Relay'), findsOneWidget);
+    await tester.tap(find.text('仅 Relay'));
+    await frames(tester);
+    expect(find.textContaining('只使用 Relay'), findsOneWidget);
+  });
+
+  testWidgets('HarmonyOS has no unavailable WebRTC choices', (tester) async {
+    await pump(tester, _InspectableLink(HostLinkStatus.idle), page: true, os: 'ohos');
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('remote-compact-history')), 300);
+    expect(find.byKey(const ValueKey('remote-transport')), findsNothing);
+  });
+
   testWidgets('compact history is an opt-in searchable preference with delayed application explained', (tester) async {
     await pump(tester, _InspectableLink(HostLinkStatus.idle), page: true);
     final compact = find.byKey(const ValueKey('remote-compact-history'));

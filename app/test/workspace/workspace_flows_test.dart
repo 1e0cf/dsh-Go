@@ -495,6 +495,56 @@ void main() {
       ),
     );
 
+    for (final supported in [true, false]) {
+      testWidgets('a missing typed child needs explicit confirmation and parent support ($supported)', (tester) async {
+        final host = FakeWorkspaceHost(folders: ['/root/code'])..createByPath['/root/code'] = supported;
+        await _pump(
+          tester,
+          Builder(
+            builder: (context) => TextButton(onPressed: () => addWorkspace(context), child: const Text('open')),
+          ),
+          [
+            ...relayOverrides(host),
+            activeHostProvider.overrideWith(() => _FixedHost(const HostRef.relay('remote'))),
+          ],
+        );
+        await tester.tap(find.text('open'));
+        await _settle(tester);
+        await tester.tap(find.text('输入路径'));
+        await _settle(tester);
+        await tester.enterText(find.byType(TextField), '/root/code/new-app');
+        await tester.tap(find.text('前往'));
+        await _settle(tester);
+        expect(host.argsOf('workspace/create'), isEmpty);
+        expect(host.argsOf('directoryPicker/createDirectory'), isEmpty);
+        final create = find.text('创建「new-app」');
+        if (!supported) {
+          expect(create, findsNothing);
+          expect(find.text('重试'), findsOneWidget);
+          return;
+        }
+        await tester.tap(create);
+        await _settle(tester);
+        expect(host.argsOf('directoryPicker/createDirectory').single, {'path': '/root/code', 'name': 'new-app'});
+        expect(host.argsOf('workspace/create'), isEmpty);
+        await tester.tap(find.text('添加「new-app」'));
+        await _settle(tester);
+        expect(host.argsOf('workspace/create').single, {
+          'request': {'path': '/root/code/new-app'},
+        });
+      });
+    }
+
+    testWidgets('remote home prioritizes actual common folders and keeps their host paths', (tester) async {
+      final host = FakeWorkspaceHost(folders: ['/root/Applications', '/root/Documents', '/root/.cache']);
+      await _pump(tester, const DirectoryBrowserPage(), relayOverrides(host));
+      expect(tester.getTopLeft(find.text('Documents')).dy, lessThan(tester.getTopLeft(find.text('Applications')).dy));
+      expect(find.text('Downloads'), findsNothing);
+      await tester.tap(find.text('Documents'));
+      await _settle(tester);
+      expect(host.argsOf('directoryPicker/list').last, {'path': '/root/Documents'});
+    });
+
     testWidgets('Remote creation follows the current listing and never registers a workspace', (tester) async {
       final host = FakeWorkspaceHost(folders: ['/root/code'])
         ..createByPath['/root/code'] = true;

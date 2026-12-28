@@ -7191,6 +7191,12 @@ class L10nZh extends L10n {
   String get chatRegenerateHint => '保留原回答，在同一对话里切换版本';
 
   @override
+  String get chatBranchBeforePrompt => '从这条消息之前分叉';
+
+  @override
+  String get chatBranchBeforePromptHint => '新对话只保留此前的记录，原对话不变';
+
+  @override
   String get chatBranchHint => '在新对话中继续，原对话不变';
 
   @override
@@ -8088,6 +8094,9 @@ class L10nZh extends L10n {
 
   @override
   String get companionPhoneConnectionReplaced => '另一个手机连接接手了这个会话，请回到当前伙伴会话再试。';
+
+  @override
+  String get companionRoomReplaced => '消息未发送。请复制草稿后重新打开伙伴小屋。';
 
   @override
   String get companionPhoneSessionUnavailable => '主机找不到当前伙伴会话（或预设已变），请重新打开伙伴小屋。';
@@ -25919,7 +25928,7 @@ class L10nZh extends L10n {
   String get remoteRelaySignInTitle => '登录 DSH Remote';
 
   @override
-  String get remoteRelaySignInHelp => '用 DSH Remote 账号跨网同步多台电脑（可选）';
+  String get remoteRelaySignInHelp => '想接着电脑上的对话聊，推荐用 DSH Remote。可跨网连接多台电脑。';
 
   @override
   String get remoteBrowserSignIn => '在浏览器中登录';
@@ -26285,7 +26294,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get remoteDirectoryInvalidName => '名字里不能有「/」';
+  String get remoteDirectoryInvalidName => '请使用单个文件夹名称，不含 / 或 \\';
 
   @override
   String get remoteWorkspaceErrNameConflict => '已有同名的工作区';
@@ -26419,6 +26428,27 @@ class L10nZh extends L10n {
 
   @override
   String get remoteNetworkDetails => '网络详情';
+
+  @override
+  String get remoteTransportTitle => 'DSH Remote 连接方式';
+
+  @override
+  String get remoteTransportAuto => '自动';
+
+  @override
+  String get remoteTransportTurn => 'TURN 优先';
+
+  @override
+  String get remoteTransportRelay => '仅 Relay';
+
+  @override
+  String get remoteTransportAutoHint => '下次连接时自动尝试直连、TURN 和 Relay。';
+
+  @override
+  String get remoteTransportTurnHint => '下次连接跳过直连，按 TURN → Relay 的顺序尝试。';
+
+  @override
+  String get remoteTransportRelayHint => '下次连接只使用 Relay 中继。';
 
   @override
   String get remoteNetworkAutomatic => '自动依次尝试 LAN → P2P → TURN → Relay，连接全程端到端加密。';
@@ -39321,6 +39351,12 @@ class L10nZh extends L10n {
 
   @override
   String get workshopErrorRateLimited => '操作太频繁了，过一会儿再试。';
+
+  @override
+  String get workshopErrorBadCatalog => '工坊目录格式有误，暂时无法更新。';
+
+  @override
+  String get workshopErrorCatalogRollback => '新目录比本机缓存更旧，或缺少下架记录，已保留原目录。';
 
   @override
   String get workshopErrorBadData => '工坊返回数据异常，已忽略，请稍后再试。';

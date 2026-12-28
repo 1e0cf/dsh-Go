@@ -32,6 +32,7 @@ import '../../../state/agents_state.dart';
 import '../../../state/android_features.dart';
 import '../../../state/attachments.dart';
 import '../../../state/chat_state.dart';
+import '../../../state/commands_state.dart';
 import '../../../state/connection_state.dart';
 import '../../../state/draft_store.dart' show ChatDraftOwner, chatDraftOwnerProvider;
 import '../../../state/features_state.dart';
@@ -121,6 +122,12 @@ final class ContextChoice extends PlusChoice {
   const ContextChoice();
 }
 
+/// Prefill only. The person can still edit the line before sending.
+final class SlashChoice extends PlusChoice {
+  const SlashChoice(this.line);
+  final String line;
+}
+
 /// Create a conversation if needed and open its team page without switching modes.
 final class TeamChoice extends PlusChoice {
   const TeamChoice();
@@ -155,6 +162,7 @@ typedef ContextUse = ({double? fraction, int? used, int? window});
 /// [backend] when a host bridge is available.
 Future<PlusChoice?> showPlusPanel(
   BuildContext context, {
+  List<SlashCommand>? commands,
   bool files = true,
   bool generate = false,
   bool call = false,
@@ -172,6 +180,7 @@ Future<PlusChoice?> showPlusPanel(
       child: SingleChildScrollView(
         child: SheetNavigator(
           root: (_) => _PlusRoot(
+            commands: commands,
             files: files,
             generate: generate,
             call: call,
@@ -203,6 +212,7 @@ Future<void> showPermissionSheet(BuildContext context, String sessionId) {
 
 class _PlusRoot extends ConsumerWidget {
   const _PlusRoot({
+    this.commands,
     required this.files,
     required this.generate,
     required this.call,
@@ -213,6 +223,7 @@ class _PlusRoot extends ConsumerWidget {
     this.backend = 'dsh',
   });
 
+  final List<SlashCommand>? commands;
   final bool files;
   final bool generate;
   final bool call;
@@ -277,6 +288,29 @@ class _PlusRoot extends ConsumerWidget {
           ),
         ),
         _PluginTools(dsh: dsh, backend: backend),
+        if (commands case final commands?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(PlusPanelMetrics.side, 12, PlusPanelMetrics.side, 0),
+            child: Wrap(
+              spacing: PlusPanelMetrics.gap,
+              children: [
+                ActionChip(
+                  label: Text('/ ${l10n.activitySlashCommands}'),
+                  onPressed: () => Navigator.pop(context, const SlashChoice('/')),
+                ),
+                for (final name in [
+                  for (final c in commands)
+                    if (c.kind == SlashCommandKind.host && (c.name == 'plan' || c.name == 'goal')) c.name,
+                  ?compactCommandName(commands),
+                ])
+                  ActionChip(
+                    key: ValueKey('plus-slash-$name'),
+                    label: Text('/$name'),
+                    onPressed: () => Navigator.pop(context, SlashChoice('/$name ')),
+                  ),
+              ],
+            ),
+          ),
         if (sessionId != null || contextUse.fraction != null || team) ...[
           const SizedBox(height: 16),
           _ThisChatCard(sessionId: dsh ? sessionId : null, contextUse: contextUse, team: team, autoRead: autoRead),

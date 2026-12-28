@@ -15,6 +15,8 @@ If a preset plugin fails to load when creating a chat and another preset is avai
 
 For a longer draft, hold `+` until it turns into `↑`, then release to edit in full screen. Slide away to cancel. A quick tap still opens the attachment menu. Enter adds a line break and send shortcuts are disabled. Tap **Done** or go back to keep your draft, references and attachments. Send from the regular message box when ready. You can also touch and hold in the regular composer to undo or redo recent edits.
 
+With an empty composer, tap `+` to see quick commands available on the host. Tap one to fill the composer, add any arguments, then send it when ready.
+
 If a send times out and the app says the host may have received your message, check the chat before retrying. This helps avoid running a task twice.
 
 ## Choose a model
@@ -132,6 +134,7 @@ Hold your sent message text and tap **Edit and resend** in the toolbar, or **Mor
 - **Edit and resend**: loads your message into the composer (re-add attachments if needed). Tap **Back to original chat** on the notice to cancel before sending; sending adds a new version while keeping the original.
 - In-place versions: both actions keep versions under the same chat entry. Tap **Previous reply version** or **Next reply version** under the reply (or under your message for edits) to switch and continue from that version. Deleting the chat deletes only the selected version; version indexes stay on this device.
 - **Branch here**: creates a separate chat and leaves the original unchanged.
+- Choose **Branch before this message** from **More** on a message you sent. The new chat contains only the earlier messages. The original chat stays available.
 
 ## All features
 

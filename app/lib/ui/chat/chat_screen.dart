@@ -1342,7 +1342,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   // ---------------------------------------------------------------------------
   // 附件
 
-  Future<void> _attach() async {
+  Future<void> _attach(List<SlashCommand>? commands) async {
     final room = maxAttachments - _drafts.length;
     final client = ref.read(activeConnectionProvider).value?.client;
     // A draft or connection that changes away and back still retires this pick.
@@ -1362,11 +1362,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final hostChanges = ref.listenManual(activeHostProvider, (previous, next) {
       if (previous != next) hostRetired = true;
     });
+    bool canInsert() =>
+        _input.text.isEmpty &&
+        _drafts.isEmpty &&
+        ref.read(composerQuoteProvider)[_draftKey] == null &&
+        ref.read(generateModeProvider).byKey[_draftKey] == null;
     try {
       final sessionId = ref.read(currentSessionProvider);
       final usage = sessionId == null ? null : ref.read(sessionUsageProvider(sessionId));
       final choice = await showPlusPanel(
         context,
+        commands: canInsert() ? commands : null,
         files: canStageFiles(ref.read(activeConnectionProvider).value, ref.read(activeHostProvider)),
         sessionId: sessionId,
         contextUse: (fraction: usage?.contextFraction, used: usage?.contextTokens, window: usage?.contextWindow),
@@ -1374,6 +1380,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         call: !isDesktop,
         autoRead: !isDesktop && sessionId != null && widget.back == null ? _autoRead != null : null,
       );
+      if (choice is SlashChoice) {
+        if (ownsDraft() && canInsert()) {
+          _input.value = TextEditingValue(
+            text: choice.line,
+            selection: TextSelection.collapsed(offset: choice.line.length),
+          );
+          _focus.requestFocus();
+        }
+        return;
+      }
       if (choice is AutoReadChoice) {
         if (ownsDraft() && sessionId == ref.read(currentSessionProvider)) {
           _stopAutomatic(disable: true);
@@ -2848,7 +2864,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                           leading: TextFieldTapRegion(
                             groupId: _composerGroup,
                             child: AttachButton(
-                              onPressed: connected ? _attach : null,
+                              onPressed: connected ? () => _attach(commands) : null,
                               onExpand: _creating == null && _syncWait == null ? () => _setDraftEditor(true) : null,
                               contextFraction: contextFraction,
                             ),

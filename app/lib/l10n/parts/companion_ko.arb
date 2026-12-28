@@ -1,5 +1,6 @@
 {
   "companionPhoneConnectionReplaced": "다른 휴대폰 연결이 이 세션을 이어받았어요. 현재 컴패니언 세션으로 돌아가 다시 시도해 주세요.",
+  "companionRoomReplaced": "메시지가 전송되지 않았어요. 작성한 내용을 복사한 후 동반자의 방을 다시 열어 주세요.",
   "companionPhoneSessionUnavailable": "호스트에서 현재 컴패니언 세션을 찾을 수 없거나 프리셋이 변경되었어요. 컴패니언 하우스를 다시 열어 주세요.",
   "companionPhoneToolsConflict": "이번 차례에 휴대폰 도구를 연결하지 못했어요. 현재 컴패니언 세션에 다시 들어와 시도해 주세요.",
   "companionHostSelectionChanged": "호스트에서 선택한 모델이 바뀌었어요. 현재 세션을 확인한 뒤 다시 보내 주세요.",

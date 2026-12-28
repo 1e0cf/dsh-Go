@@ -36,6 +36,7 @@ class DshRemoteRelayBackend
     this.peerConnector,
     bool direct = true,
     Future<RemoteNetworkRoute> Function()? resolveNetworkRoute,
+    Future<RemoteTransportPreference> Function()? loadTransportPreference,
     this._loadCompactHistory,
   }) : account =
            account ??
@@ -54,7 +55,15 @@ class DshRemoteRelayBackend
     this.direct = direct;
     if (account == null) {
       final resolveRoute = resolveNetworkRoute ?? resolveRemoteNetworkRoute;
-      this.account.preferredTransports = () async => transportsForRemoteRoute(await resolveRoute());
+      // Re-evaluate for each new tunnel, without disturbing a live turn.
+      this.account.preferredTransports = () async => switch (await loadTransportPreference?.call()) {
+        RemoteTransportPreference.turnFirst => const [
+          remote.RemoteTransportMode.turn,
+          remote.RemoteTransportMode.relay,
+        ],
+        RemoteTransportPreference.relayOnly => const [remote.RemoteTransportMode.relay],
+        _ => transportsForRemoteRoute(await resolveRoute()),
+      };
     }
   }
 
@@ -213,7 +222,12 @@ class DshRemoteRelayBackend
   bool reconnect(DshClient client) {
     final carrier = client.remoteCarrier;
     if (carrier == null || carrier.isClosed) return false;
-    carrier.reconnect();
+    // The link receives connection states asynchronously. A kick for the old
+    // backoff must not interrupt an in-flight handshake or a new ready tunnel.
+    final mux = client.mux;
+    if (mux.waitingToRetry || mux.state == DshConnectionState.unauthorized || mux.state == DshConnectionState.idle) {
+      carrier.reconnect();
+    }
     return true;
   }
 

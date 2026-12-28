@@ -271,6 +271,8 @@
   "chatBranchFromHere": "Bifurcar desde aquí",
   "chatEditAndResend": "Editar y reenviar",
   "chatRegenerateHint": "Conserva la respuesta original y cambia de versión en este mismo chat.",
+  "chatBranchBeforePrompt": "Crear una rama antes de este mensaje",
+  "chatBranchBeforePromptHint": "El nuevo chat solo incluye los mensajes anteriores. El original se conserva.",
   "chatBranchHint": "Continúa en un nuevo chat. El original queda intacto.",
   "chatEditResendHint": "Edita en el cuadro de texto y envía para añadir una versión. Vuelve a añadir adjuntos.",
   "chatSaveToPhotos": "Guardar en Fotos",

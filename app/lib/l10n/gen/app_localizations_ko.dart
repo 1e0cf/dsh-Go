@@ -7219,6 +7219,12 @@ class L10nKo extends L10n {
   String get chatRegenerateHint => '원래 답변을 유지하면서 이 채팅 안에서 버전을 전환해요.';
 
   @override
+  String get chatBranchBeforePrompt => '이 메시지 이전에서 분기';
+
+  @override
+  String get chatBranchBeforePromptHint => '새 대화에는 이전 기록만 포함됩니다. 원래 대화는 그대로 유지됩니다.';
+
+  @override
   String get chatBranchHint => '새 채팅에서 이어가며 원래 채팅은 그대로 유지해요.';
 
   @override
@@ -8119,6 +8125,9 @@ class L10nKo extends L10n {
 
   @override
   String get companionPhoneConnectionReplaced => '다른 휴대폰 연결이 이 세션을 이어받았어요. 현재 컴패니언 세션으로 돌아가 다시 시도해 주세요.';
+
+  @override
+  String get companionRoomReplaced => '메시지가 전송되지 않았어요. 작성한 내용을 복사한 후 동반자의 방을 다시 열어 주세요.';
 
   @override
   String get companionPhoneSessionUnavailable => '호스트에서 현재 컴패니언 세션을 찾을 수 없거나 프리셋이 변경되었어요. 컴패니언 하우스를 다시 열어 주세요.';
@@ -26047,7 +26056,7 @@ class L10nKo extends L10n {
   String get remoteRelaySignInTitle => 'DSH Remote 로그인';
 
   @override
-  String get remoteRelaySignInHelp => 'DSH Remote 계정으로 여러 컴퓨터를 다른 네트워크에서 동기화해요 (선택)';
+  String get remoteRelaySignInHelp => '컴퓨터에서 나눈 대화를 이어가려면 DSH Remote를 추천해요. 서로 다른 네트워크에 있는 여러 컴퓨터에 연결할 수 있어요.';
 
   @override
   String get remoteBrowserSignIn => '브라우저에서 로그인';
@@ -26413,7 +26422,7 @@ class L10nKo extends L10n {
   }
 
   @override
-  String get remoteDirectoryInvalidName => '이름에는 \'/\'를 넣을 수 없어요';
+  String get remoteDirectoryInvalidName => '폴더 이름에 / 또는 \\ 문자를 사용할 수 없어요';
 
   @override
   String get remoteWorkspaceErrNameConflict => '같은 이름의 워크스페이스가 이미 있어요';
@@ -26547,6 +26556,27 @@ class L10nKo extends L10n {
 
   @override
   String get remoteNetworkDetails => '네트워크 상세';
+
+  @override
+  String get remoteTransportTitle => 'DSH Remote 연결 방식';
+
+  @override
+  String get remoteTransportAuto => '자동';
+
+  @override
+  String get remoteTransportTurn => 'TURN 우선';
+
+  @override
+  String get remoteTransportRelay => 'Relay만';
+
+  @override
+  String get remoteTransportAutoHint => '다음 연결부터 직접 연결, TURN, Relay 순서로 시도합니다.';
+
+  @override
+  String get remoteTransportTurnHint => '다음 연결부터 직접 연결을 건너뛰고 TURN → Relay 순서로 시도합니다.';
+
+  @override
+  String get remoteTransportRelayHint => '다음 연결부터 Relay만 사용합니다.';
 
   @override
   String get remoteNetworkAutomatic => 'LAN → P2P → TURN → 릴레이 순서로 자동 시도하며, 모든 연결은 종단간 암호화돼요.';
@@ -39506,6 +39536,12 @@ class L10nKo extends L10n {
 
   @override
   String get workshopErrorRateLimited => '요청이 너무 잦아요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get workshopErrorBadCatalog => '공방 카탈로그 형식이 잘못되어 업데이트할 수 없어요.';
+
+  @override
+  String get workshopErrorCatalogRollback => '새 카탈로그가 더 오래되었거나 게시 중단 기록이 누락되어 기존 카탈로그를 유지했어요.';
 
   @override
   String get workshopErrorBadData => '워크숍에서 잘못된 데이터를 받아 무시했어요. 잠시 후 다시 시도해 주세요.';

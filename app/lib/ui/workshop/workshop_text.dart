@@ -25,9 +25,9 @@ String workshopErrorLine(L10n l10n, String code) => switch (code) {
   'workshop_state_conflict' ||
   'workshop_moc_policy_unavailable' => l10n.workshopErrorServer,
   'workshop_rate_limited' => l10n.workshopErrorRateLimited,
+  'workshop_catalog_rollback' => l10n.workshopErrorCatalogRollback,
+  'workshop_bad_catalog' => l10n.workshopErrorBadCatalog,
   'workshop_bad_response' ||
-  'workshop_bad_catalog' ||
-  'workshop_catalog_rollback' ||
   'workshop_cache_invalid' ||
   'workshop_download_range' => l10n.workshopErrorBadData,
   'workshop_catalog_changed' => l10n.workshopErrorCatalogChanged,

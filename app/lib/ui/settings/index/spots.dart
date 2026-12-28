@@ -1403,6 +1403,15 @@ abstract final class Spots {
     keywords: (l) => l.backupSearchKeywords,
   );
 
+  static final remoteTransport = SettingSpot(
+    'remote-transport',
+    page: SettingsPageId.remote,
+    title: (l) => l.remoteTransportTitle,
+    keywords: (l) => 'LAN,P2P,WebRTC,TURN,Relay,${l.remoteTransportTurn},${l.remoteTransportRelay}',
+    androidOnly: true,
+    iosToo: true,
+  );
+
   static final remoteCompactHistory = SettingSpot(
     'remote-compact-history',
     page: SettingsPageId.remote,
@@ -1578,6 +1587,7 @@ final _rows = <SettingSpot>[
   Spots.pairComputer,
   Spots.addSshHost,
   Spots.remoteAutoConnect,
+  Spots.remoteTransport,
   Spots.remoteCompactHistory,
   Spots.remoteSessionBackup,
   Spots.subagentDepth,

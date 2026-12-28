@@ -229,6 +229,12 @@ List<SlashCommand> mergeSlashCommands(
   return [for (final (_, c) in indexed) c];
 }
 
+/// The palette can synthesize /compact at high pressure. Prefer an explicit
+/// host alternative, never a plugin or skill with a similar name.
+String? compactCommandName(List<SlashCommand> commands) => const ['acompact', 'compact'].where((name) {
+  return commands.any((c) => c.name == name && c.kind == SlashCommandKind.host && !c.takesInput);
+}).firstOrNull;
+
 /// What the composer holds when it starts with `/`.
 class SlashInput {
   const SlashInput(this.token, this.rest);

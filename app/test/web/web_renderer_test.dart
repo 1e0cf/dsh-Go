@@ -126,6 +126,38 @@ void main() {
     expect(find.text('页面没有打开'), findsNothing);
   });
 
+  for (final hasUrl in [true, false]) {
+    testWidgets('DSH HTTP launch failure offers retry without exposing the token (URL: $hasUrl)', (tester) async {
+      await _pumpPage(tester);
+      final page = _web.controller;
+      page.start();
+      void failed(Uri? uri) => page.delegate!.onHttpError?.call(
+        HttpResponseError(
+          request: uri == null ? null : WebResourceRequest(uri: uri),
+          response: const WebResourceResponse(uri: null, statusCode: 503),
+        ),
+      );
+      failed(_url.resolve('/favicon.ico'));
+      await tester.pump();
+      expect(find.text('页面没有打开'), findsNothing);
+      failed(hasUrl ? _url : null);
+      page.finish();
+      await tester.pumpAndSettle();
+      expect(find.text('页面没有打开'), findsOneWidget);
+      await tester.tap(find.text('详情'));
+      await tester.pumpAndSettle();
+      expect(find.text('HTTP 503'), findsOneWidget);
+      await tester.tap(find.text('重试'));
+      await _settle(tester);
+      page.start();
+      page.finish();
+      failed(null);
+      await tester.pumpAndSettle();
+      expect(find.text('页面没有打开'), findsNothing);
+      expect(page.loads, [_url, _url]);
+    });
+  }
+
   testWidgets('a failed navigation delegate never opens DSH outside its guard and can be recreated', (tester) async {
     _web.onCreate = (page) => page.delegateError = StateError('platform failed');
     await _pumpPage(tester);

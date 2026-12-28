@@ -114,6 +114,22 @@ bool _isPickerUnavailable(Object? error) =>
 bool _canUseSystemPickerFallback(Object? error, HostConnection? conn) =>
     _isPickerUnavailable(error) && (conn?.isThisComputer ?? false);
 
+// Unreadable can also mean denied. Check the parent before offering to create
+// a missing child. Only the host's directory picker can perform that write.
+Future<String?> _missingChildParent(HostConnection conn, String path) async {
+  final parent = parentFolder(path);
+  final name = folderName(path);
+  if (parent == null || folderNameProblem(name) != null) return null;
+  try {
+    final listing = await conn.client.browseDirectory(parent);
+    if (conn.kind == HostKind.relay && !listing.canCreateDirectory) return null;
+    if (listing.truncated || listing.entries.any((entry) => entry.name == name)) return null;
+    return listing.path;
+  } on DshException {
+    return null; // Preserve the typed path's original error and retry action.
+  }
+}
+
 /// The picker's first step (a sheet): places to start, recent places,
 /// 「输入路径」.
 class DirectoryLocationsSheet extends ConsumerStatefulWidget {
@@ -135,6 +151,7 @@ class _DirectoryLocationsSheetState extends ConsumerState<DirectoryLocationsShee
     DirectoryLevel? initialLevel,
     DshClient? initialOwner,
     Object? initialError,
+    String? createParent,
   }) async {
     if (_busy) return;
     final navigator = Navigator.of(context);
@@ -146,6 +163,7 @@ class _DirectoryLocationsSheetState extends ConsumerState<DirectoryLocationsShee
         initialLevel: initialLevel,
         initialOwner: initialOwner,
         initialError: initialError,
+        createParent: createParent,
       ),
       onRouteChanged: widget.onRouteChanged,
     );
@@ -170,10 +188,17 @@ class _DirectoryLocationsSheetState extends ConsumerState<DirectoryLocationsShee
     setState(() => _busy = true);
     DirectoryLevel? level;
     Object? error;
+    String? createParent;
     try {
       level = await client.browseDirectory(path);
     } catch (e) {
       error = e;
+      if (!conn.isLocal &&
+          client.canCreateDirectories &&
+          e is DshRemoteException &&
+          e.code == WorkspaceErrors.unreadable) {
+        createParent = await _missingChildParent(conn, path);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -184,7 +209,7 @@ class _DirectoryLocationsSheetState extends ConsumerState<DirectoryLocationsShee
       Navigator.of(context).pop(path);
       return;
     }
-    await _browse(path, initialLevel: level, initialOwner: level == null ? null : client, initialError: error);
+    await _browse(path, initialLevel: level, initialOwner: client, initialError: error, createParent: createParent);
   }
 
   @override
@@ -359,6 +384,7 @@ class DirectoryBrowserPage extends ConsumerStatefulWidget {
     this.initialLevel,
     this.initialOwner,
     this.initialError,
+    this.createParent,
   });
 
   /// Folder to open first; null opens the host's home folder.
@@ -368,6 +394,7 @@ class DirectoryBrowserPage extends ConsumerStatefulWidget {
   final DirectoryLevel? initialLevel;
   final DshClient? initialOwner;
   final Object? initialError;
+  final String? createParent;
 
   @override
   ConsumerState<DirectoryBrowserPage> createState() => _DirectoryBrowserPageState();
@@ -456,11 +483,7 @@ class _DirectoryBrowserPageState extends ConsumerState<DirectoryBrowserPage> {
   }
 
   Future<void> _enterPath() async {
-    final path = await askFolderPath(
-      context,
-      confirm: widget.confirmLabel,
-      onRouteChanged: widget.onRouteChanged,
-    );
+    final path = await askFolderPath(context, confirm: widget.confirmLabel, onRouteChanged: widget.onRouteChanged);
     if (path != null && mounted) Navigator.of(context).pop(path);
   }
 
@@ -481,10 +504,14 @@ class _DirectoryBrowserPageState extends ConsumerState<DirectoryBrowserPage> {
       onRouteChanged: widget.onRouteChanged,
     );
     if (name == null || !mounted || _client != client) return;
+    await _createFolder(client, level.path, name);
+  }
+
+  Future<void> _createFolder(DshClient client, String parent, String name) async {
     setState(() => _busy = true);
     final String created;
     try {
-      created = await client.createDirectory(level.path, name);
+      created = await client.createDirectory(parent, name);
     } catch (e) {
       if (!mounted || _client != client) return;
       final unsupported = client.isOptionalEndpointAbsent(e, 'directoryPicker/createDirectory');
@@ -508,6 +535,9 @@ class _DirectoryBrowserPageState extends ConsumerState<DirectoryBrowserPage> {
     final level = _level;
     final title = level == null ? l10n.remoteDirectoryPickerTitle : levelTitle(level, local: local);
     final confirmLabel = widget.confirmLabel ?? l10n.remoteDirectoryChoose;
+    final createParent = widget.createParent;
+    final start = widget.start;
+    final canOfferCreation = level == null && _error == widget.initialError && conn?.client == widget.initialOwner;
     final canCreate =
         conn != null &&
         level != null &&
@@ -582,14 +612,25 @@ class _DirectoryBrowserPageState extends ConsumerState<DirectoryBrowserPage> {
             right: 0,
             bottom: 0,
             child: FormBottomBar(
-              child: FilledButton(
-                onPressed: level == null || _busy ? null : () => Navigator.of(context).pop(level.path),
-                child: Text(
-                  level == null ? confirmLabel : l10n.remoteDirectoryConfirmFolder(confirmLabel, title),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+              child: canOfferCreation && createParent != null && start != null && conn != null
+                  ? FilledButton(
+                      onPressed: _busy ? null : () => _createFolder(conn.client, createParent, folderName(start)),
+                      child: Text(
+                        l10n.remoteDirectoryConfirmFolder(l10n.commonCreate, folderName(start)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    )
+                  : FilledButton(
+                      onPressed: level == null || _busy || conn?.client != _levelOwner
+                          ? null
+                          : () => Navigator.of(context).pop(level.path),
+                      child: Text(
+                        level == null ? confirmLabel : l10n.remoteDirectoryConfirmFolder(confirmLabel, title),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
             ),
           ),
         ],
@@ -617,10 +658,15 @@ class _LevelList extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final hidden = level.entries.where((e) => e.hidden).length;
-    final shown = [
-      for (final e in level.entries)
-        if (showHidden || !e.hidden) e,
-    ];
+    final home = !local && level.path == level.home;
+    const common = {'Desktop', 'Documents', 'Downloads'};
+    final first = <DirectoryEntry>[];
+    final shown = <DirectoryEntry>[];
+    for (final entry in level.entries) {
+      if (!showHidden && entry.hidden) continue;
+      (home && common.contains(entry.name) ? first : shown).add(entry);
+    }
+    shown.insertAll(0, first);
     final colors = DshColors.of(context);
     final theme = Theme.of(context);
     return Column(

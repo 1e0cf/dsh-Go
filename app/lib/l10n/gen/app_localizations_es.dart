@@ -7635,6 +7635,13 @@ class L10nEs extends L10n {
   String get chatRegenerateHint => 'Conserva la respuesta original y cambia de versión en este mismo chat.';
 
   @override
+  String get chatBranchBeforePrompt => 'Crear una rama antes de este mensaje';
+
+  @override
+  String get chatBranchBeforePromptHint =>
+      'El nuevo chat solo incluye los mensajes anteriores. El original se conserva.';
+
+  @override
   String get chatBranchHint => 'Continúa en un nuevo chat. El original queda intacto.';
 
   @override
@@ -8603,6 +8610,10 @@ class L10nEs extends L10n {
   @override
   String get companionPhoneConnectionReplaced =>
       'Otra conexión de teléfono tomó esta sesión. Vuelve al chat actual del compañero e inténtalo de nuevo.';
+
+  @override
+  String get companionRoomReplaced =>
+      'Mensaje sin enviar. Copia el borrador y vuelve a abrir la habitación de tu compañera.';
 
   @override
   String get companionPhoneSessionUnavailable =>
@@ -27457,7 +27468,8 @@ class L10nEs extends L10n {
   String get remoteRelaySignInTitle => 'Iniciar sesión en DSH Remote';
 
   @override
-  String get remoteRelaySignInHelp => 'Sincroniza varios equipos entre redes con una cuenta DSH Remote (opcional)';
+  String get remoteRelaySignInHelp =>
+      'Recomendamos DSH Remote para continuar una conversación del ordenador. Puedes conectar varios equipos en redes distintas.';
 
   @override
   String get remoteBrowserSignIn => 'Iniciar sesión en el navegador';
@@ -27835,7 +27847,7 @@ class L10nEs extends L10n {
   }
 
   @override
-  String get remoteDirectoryInvalidName => 'El nombre no puede contener \"/\"';
+  String get remoteDirectoryInvalidName => 'El nombre de carpeta no puede contener / ni \\';
 
   @override
   String get remoteWorkspaceErrNameConflict => 'Ya existe un espacio de trabajo con este nombre';
@@ -28025,6 +28037,27 @@ class L10nEs extends L10n {
 
   @override
   String get remoteNetworkDetails => 'Detalles de red';
+
+  @override
+  String get remoteTransportTitle => 'Conexión de DSH Remote';
+
+  @override
+  String get remoteTransportAuto => 'Auto';
+
+  @override
+  String get remoteTransportTurn => 'TURN primero';
+
+  @override
+  String get remoteTransportRelay => 'Solo Relay';
+
+  @override
+  String get remoteTransportAutoHint => 'La próxima conexión probará la ruta directa, TURN y luego Relay.';
+
+  @override
+  String get remoteTransportTurnHint => 'La próxima conexión omitirá la ruta directa y probará TURN → Relay.';
+
+  @override
+  String get remoteTransportRelayHint => 'La próxima conexión solo usará Relay.';
 
   @override
   String get remoteNetworkAutomatic =>
@@ -41950,6 +41983,13 @@ class L10nEs extends L10n {
 
   @override
   String get workshopErrorRateLimited => 'Demasiadas solicitudes. Inténtalo de nuevo en un rato.';
+
+  @override
+  String get workshopErrorBadCatalog => 'El catálogo del taller tiene un formato incorrecto y no se pudo actualizar.';
+
+  @override
+  String get workshopErrorCatalogRollback =>
+      'El catálogo recibido es anterior o le faltan registros de retiradas. Se conservó la copia local.';
 
   @override
   String get workshopErrorBadData => 'El Taller devolvió datos inesperados (ignorados). Inténtalo más tarde.';

@@ -302,6 +302,8 @@
   "chatBranchFromHere": "Branch here",
   "chatEditAndResend": "Edit and resend",
   "chatRegenerateHint": "Keep the original reply and switch versions in this chat.",
+  "chatBranchBeforePrompt": "Branch before this message",
+  "chatBranchBeforePromptHint": "The new chat includes only earlier messages. The original stays intact.",
   "chatBranchHint": "Continue in a new chat. The original stays as is.",
   "chatEditResendHint": "Edit in the composer, then send to add a version. Add attachments again.",
   "chatSaveToPhotos": "Save to Photos",

@@ -8,6 +8,7 @@ import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/ui/remote/network_details_sheet.dart';
 import 'package:dsh_app/ui/shell/sessions_drawer.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -231,6 +232,7 @@ void main() {
     await _frames(tester);
     final footer = find.byType(IdentityBar);
     expect(find.descendant(of: footer, matching: find.text('重新连接中')), findsOneWidget);
+    expect(tester.renderObject<RenderParagraph>(find.text('重新连接中')).didExceedMaxLines, isFalse);
     expect(find.descendant(of: footer, matching: find.text(RelayPath.p2p.label)), findsNothing);
     await tester.tap(find.byKey(_detailsKey));
     await _frames(tester);

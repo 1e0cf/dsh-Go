@@ -1241,6 +1241,34 @@ void main() {
       await _settle(tester);
     });
 
+    testWidgets('a superseded room explains the unsent line and preserves the draft', (tester) async {
+      final store = installedStore();
+      CompanionStageEvents? stageEvents;
+      CompanionPage room() => CompanionPage(
+        storeOverride: store,
+        stageBuilder: (_, events) {
+          stageEvents = events;
+          return const SizedBox.expand();
+        },
+      );
+      await tester.pumpWidget(_app(room()));
+      (await _stageUp(tester, () => stageEvents)).onReady();
+      await _until2(tester, () => find.byType(EditableText).evaluate().isNotEmpty);
+      await tester.enterText(find.byType(EditableText), '还没发的话');
+      final nav = Navigator.of(tester.element(find.byType(CompanionPage)));
+      stageEvents = null;
+      unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => room())));
+      (await _stageUp(tester, () => stageEvents)).onReady();
+      nav.pop();
+      await _settle(tester);
+      await tester.tap(find.byIcon(AppIcons.send).last);
+      await tester.pump();
+      expect(find.text('还没发的话'), findsOneWidget);
+      expect(find.text('消息未发送。请复制草稿后重新打开伙伴小屋。'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await _settle(tester);
+    });
+
     testWidgets('back from a phone task asked in her room: what covers it closes, the same room stays', (tester) async {
       CompanionStageEvents? stageEvents;
       await tester.pumpWidget(_app(const Scaffold(body: SystemEntryHost())));

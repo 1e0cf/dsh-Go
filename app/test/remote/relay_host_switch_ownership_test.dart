@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dsh_app/remote/link_status.dart' show RelayPath;
 import 'package:dsh_app/remote/relay/dsh_remote_backend.dart';
 import 'package:dsh_app/remote/relay/network_route.dart';
 import 'package:dsh_app/remote/relay/relay_backend.dart';
@@ -219,6 +220,43 @@ void main() {
   _LoopbackBinding();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('TURN preference skips direct ICE and Relay only skips WebRTC entirely', () async {
+    final server = await FakeRemoteServer.start();
+    addTearDown(() => server.close().timeout(_guard));
+    server.webrtc = true;
+    server.iceServers = [
+      {
+        'urls': ['turn:turn.example:3478'],
+      },
+    ];
+    final network = FakeRtcNetwork();
+    final host = await FakeRemoteHost.start(server)
+      ..webrtc = true
+      ..rtcNetwork = network;
+    addTearDown(() => host.close().timeout(_guard));
+    await host.goOffline();
+    await host.goOnline();
+    var policy = RemoteTransportPreference.turnFirst;
+    final backend = DshRemoteRelayBackend(
+      secrets: app_secrets.MemorySecretStore(),
+      serverUrl: server.url,
+      peerConnector: network.connector,
+      loadTransportPreference: () async => policy,
+    );
+    addTearDown(() => backend.close().timeout(_guard));
+    await backend.loginWithPassword(FakeRemoteServer.account, FakeRemoteServer.password);
+    final target = (await backend.listHosts()).single;
+    backend.approveHost(target);
+    final first = await backend.connectHost(target).timeout(_guard);
+    expect(network.policies, [remote.RemoteIceTransportPolicy.relay]);
+    expect(backend.pathOf(first), RelayPath.turn);
+    policy = RemoteTransportPreference.relayOnly;
+    await backend.disconnectHost(target.id, client: first);
+    final second = await backend.connectHost(target).timeout(_guard);
+    expect(network.policies, hasLength(1));
+    expect(backend.pathOf(second), RelayPath.relay);
+  });
+
   test('network kicks probe a healthy data plane instead of replacing it on route changes', () async {
     final server = await FakeRemoteServer.start();
     addTearDown(() => server.close().timeout(_guard));
@@ -274,6 +312,15 @@ void main() {
       expect(network.clients.single.closed, isFalse);
       expect(await client.listSessions().timeout(_guard), isEmpty);
     }
+    // The mux publishes ready before the carrier's asynchronous state reaches
+    // the UI. A network kick in this gap must not tear the new tunnel down.
+    final ready = client.mux.generations.first;
+    carrier.reconnect();
+    final generation = await ready.timeout(_guard);
+    expect(link.status.phase, HostLinkPhase.reconnecting);
+    link.kick();
+    expect(client.mux.generation, same(generation));
+    expect(await client.listSessions().timeout(_guard), isEmpty);
     expect(server.protocolErrors, isEmpty);
   });
 

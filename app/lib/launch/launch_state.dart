@@ -368,6 +368,7 @@ class LaunchController extends ChangeNotifier {
     _firstFrame = true;
     if (native) unawaited(channel.mark('firstFrame'));
     if (snapshot.motionAfterReady) {
+      if (_ready) return _play();
       _handOverTimer = Timer(readyCap, _play);
       return;
     }
@@ -381,7 +382,8 @@ class LaunchController extends ChangeNotifier {
   Future<void> handOver(Rect? icon, {bool removed = false}) async {
     if (_handingOver || _phase == LaunchPhase.gone) return;
     _handingOver = true;
-    _handOverTimer?.cancel();
+    // A cancelled native fade can lose its end callback. Keep the original
+    // deadline until _play takes over, including while awaiting reveal().
     if (removed) return _play();
     if (_phase == LaunchPhase.cover) {
       _measured = icon;

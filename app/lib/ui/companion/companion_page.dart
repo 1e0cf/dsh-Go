@@ -2816,7 +2816,14 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
 
   /// [raw] said in her room: typed, or a view of hers answered in her log.
   Future<bool> _submitLine(String raw) async {
-    if (raw.trim().isEmpty || _attachment.preparing || !_attachment.isAttached) return false;
+    if (!mounted || raw.trim().isEmpty) return false;
+    // Popping a newer room can reveal the old editor with its draft intact.
+    // Never send that draft through the replacement room's session.
+    if (!_attachment.isAttached) {
+      _notice(context.l10n.companionRoomReplaced);
+      return false;
+    }
+    if (_attachment.preparing) return false;
     final page = _assistantPage;
     final returnToApp = _assistantReturnToApp;
     _acted();

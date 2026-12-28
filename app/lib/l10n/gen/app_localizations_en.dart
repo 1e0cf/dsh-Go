@@ -7543,6 +7543,12 @@ class L10nEn extends L10n {
   String get chatRegenerateHint => 'Keep the original reply and switch versions in this chat.';
 
   @override
+  String get chatBranchBeforePrompt => 'Branch before this message';
+
+  @override
+  String get chatBranchBeforePromptHint => 'The new chat includes only earlier messages. The original stays intact.';
+
+  @override
   String get chatBranchHint => 'Continue in a new chat. The original stays as is.';
 
   @override
@@ -8499,6 +8505,9 @@ class L10nEn extends L10n {
   @override
   String get companionPhoneConnectionReplaced =>
       'Another phone connection took over. Return to the current companion chat and retry.';
+
+  @override
+  String get companionRoomReplaced => 'Message not sent. Copy your draft and reopen the companion room.';
 
   @override
   String get companionPhoneSessionUnavailable =>
@@ -27118,7 +27127,8 @@ class L10nEn extends L10n {
   String get remoteRelaySignInTitle => 'Sign in to DSH Remote';
 
   @override
-  String get remoteRelaySignInHelp => 'Sync multiple computers across networks with a DSH Remote account (optional)';
+  String get remoteRelaySignInHelp =>
+      'We recommend DSH Remote to continue a conversation from your computer. Connect multiple computers across networks.';
 
   @override
   String get remoteBrowserSignIn => 'Sign in in browser';
@@ -27496,7 +27506,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get remoteDirectoryInvalidName => 'Name can’t contain “/”';
+  String get remoteDirectoryInvalidName => 'Enter a folder name without / or \\';
 
   @override
   String get remoteWorkspaceErrNameConflict => 'A workspace with this name already exists';
@@ -27676,6 +27686,27 @@ class L10nEn extends L10n {
 
   @override
   String get remoteNetworkDetails => 'Network details';
+
+  @override
+  String get remoteTransportTitle => 'DSH Remote transport';
+
+  @override
+  String get remoteTransportAuto => 'Auto';
+
+  @override
+  String get remoteTransportTurn => 'TURN first';
+
+  @override
+  String get remoteTransportRelay => 'Relay only';
+
+  @override
+  String get remoteTransportAutoHint => 'The next connection will try direct, TURN, then Relay.';
+
+  @override
+  String get remoteTransportTurnHint => 'The next connection skips direct links and tries TURN → Relay.';
+
+  @override
+  String get remoteTransportRelayHint => 'The next connection will use Relay only.';
 
   @override
   String get remoteNetworkAutomatic =>
@@ -41251,6 +41282,13 @@ class L10nEn extends L10n {
 
   @override
   String get workshopErrorRateLimited => 'Too many requests. Try again in a while.';
+
+  @override
+  String get workshopErrorBadCatalog => 'The workshop catalog has an invalid format and could not be updated.';
+
+  @override
+  String get workshopErrorCatalogRollback =>
+      'The new catalog is older or missing withdrawal records. The cached catalog was kept.';
 
   @override
   String get workshopErrorBadData => 'Unexpected data from the Workshop (ignored). Try again later.';

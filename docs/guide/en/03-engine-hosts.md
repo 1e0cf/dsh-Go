@@ -168,7 +168,12 @@ To tell similar computers apart, go to Manage remote hosts and tap the icon besi
 
 When the server supports it, you can also choose **Pair a computer by scanning**: sign in to DeepSeek in the app, scan the code shown by the computer’s Remote plugin, check the computer fingerprint, then enter the verification code as prompted. Camera permission is only for capturing the QR code; reading an image from photos or pasting the pairing link still works without it. Opening the scanner initializes the shared ML Kit SDK on demand, without requiring or enabling phone control’s text recognition. See the [FAQ](11-faq.md#local-text-recognition-and-google-ml-kit) for SDK statistics disclosures.
 
-Connections automatically try LAN / P2P, then TURN, and finally Relay without a direct-connection switch. Each path requires compatible server and Host support. Tap the route label on the connection card or beside a Host to see the actual route, connection time, available round-trip latency and fallback reason. WebRTC routes also show the selected ICE candidates' phone/Host IPv4 or IPv6 and UDP or TCP, never raw IP addresses. Unmeasured or unconfirmed values are not presented as known results.
+<!-- nav: commonSettings,commonRemoteHost,remoteTransportTitle -->
+`Settings › Remote host › DSH Remote transport`
+
+**Auto** tries LAN / P2P, then TURN, and finally Relay. If direct attempts regularly time out, **TURN first** skips them and falls back to Relay if TURN is unavailable. **Relay only** uses the server relay for every connection. The change applies on the next connection or automatic reconnect without interrupting the current conversation. Each path requires compatible server and Host support.
+
+Tap the route label on the connection card or beside a Host to see the actual route, connection time, available round-trip latency and fallback reason. WebRTC routes also show the selected ICE candidates' phone/Host IPv4 or IPv6 and UDP or TCP, never raw IP addresses. Unmeasured or unconfirmed values are not presented as known results.
 
 <!-- nav: commonSettings,commonRemoteHost,remoteCompactHistory -->
 `Settings › Remote host › Compact history`

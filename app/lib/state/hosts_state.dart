@@ -21,6 +21,7 @@ import 'draft_store.dart' show draftStoreProvider, sshDraftTarget;
 import 'new_chat_modes.dart' show owedSetupsProvider;
 import 'sessions_state.dart';
 import 'read_list_epoch.dart';
+import 'remote_transport.dart';
 
 export '../remote/link_status.dart' show HostLinkStatus, HostLinkPhase, HostLinkStep, HostLinkError, HostLinkErrorKind;
 export '../remote/ssh/ssh_transport.dart' show PresentedHostKey;
@@ -581,6 +582,7 @@ final relayBackendProvider = Provider<RelayBackend>((ref) {
     // flutter_webrtc has no HarmonyOS implementation: straight to the relay,
     // not two handshakes that fail on the way there.
     peerConnector: ref.watch(webRtcAvailableProvider) ? flutterPeerConnector : null,
+    loadTransportPreference: () => ref.read(remoteTransportProvider.future),
     loadCompactHistory: () async {
       await history.ready;
       return ref.read(remoteCompactHistoryProvider);

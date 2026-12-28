@@ -44,6 +44,7 @@ class UserBubble extends StatelessWidget {
     this.pendingIcon = AppIcons.queued,
     this.pendingActions = const [],
     this.onEdit,
+    this.onBranchBefore,
     this.onQuote,
     this.onTap,
     this.stamp,
@@ -68,6 +69,7 @@ class UserBubble extends StatelessWidget {
   /// "编辑后重发" in the selection toolbar and the full menu. Optimistic
   /// bubbles leave it out; they have "撤回" instead.
   final VoidCallback? onEdit;
+  final VoidCallback? onBranchBefore;
 
   /// "引用" in the long-press menu (and in 选择文字); null leaves it out.
   final ValueChanged<String>? onQuote;
@@ -95,6 +97,7 @@ class UserBubble extends StatelessWidget {
         MessageAction.selectText,
         if (onQuote != null) MessageAction.quote,
         if (onEdit != null) MessageAction.edit,
+        if (onBranchBefore != null) MessageAction.branchBefore,
       ],
     );
     if (!context.mounted || action == null) return;
@@ -105,6 +108,8 @@ class UserBubble extends StatelessWidget {
         await showSelectTextSheet(context, _shown, onQuote: onQuote);
       case MessageAction.edit:
         onEdit?.call();
+      case MessageAction.branchBefore:
+        onBranchBefore?.call();
       case MessageAction.quote:
         // The message's own words: an earlier quote it opened with stays out.
         onQuote?.call(splitQuote(_shown).body);

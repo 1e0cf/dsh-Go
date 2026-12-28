@@ -57,7 +57,7 @@ abstract final class AppInfo {
   static const authorWebsiteHost = 'chimneys.ai';
   static const authorWebsiteUrl = 'https://chimneys.ai';
   static const authorBilibiliName = 'ccchimneyyy';
-  static const authorBilibiliUrl = 'https://b23.tv/9WBns6Y';
+  static const authorBilibiliUrl = 'https://space.bilibili.com/39041753';
   static const authorXHandle = '@cccch1mneyyyy';
   static const authorXUrl = 'https://x.com/cccch1mneyyyy';
   static const authorGithubUrl = 'https://github.com/ccch1mneyyy';

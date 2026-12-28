@@ -27,7 +27,8 @@ enum MessageAction {
   secondLook(AppIcons.hive),
   regenerate(AppIcons.regenerate),
   branch(AppIcons.fork),
-  edit(AppIcons.edit);
+  edit(AppIcons.edit),
+  branchBefore(AppIcons.fork);
 
   const MessageAction(this.icon);
   final IconData icon;
@@ -41,6 +42,7 @@ enum MessageAction {
     MessageAction.secondLook => appL10n.hiveLook,
     MessageAction.regenerate => appL10n.chatRegenerate,
     MessageAction.branch => appL10n.chatBranchFromHere,
+    MessageAction.branchBefore => appL10n.chatBranchBeforePrompt,
     MessageAction.edit => appL10n.chatEditAndResend,
   };
 
@@ -48,13 +50,14 @@ enum MessageAction {
     MessageAction.secondLook => appL10n.hiveLookHint,
     MessageAction.regenerate => appL10n.chatRegenerateHint,
     MessageAction.branch => appL10n.chatBranchHint,
+    MessageAction.branchBefore => appL10n.chatBranchBeforePromptHint,
     MessageAction.edit => appL10n.chatEditResendHint,
     _ => null,
   };
 
   /// Opens a new conversation (a fork); the second group.
   bool get forks => switch (this) {
-    MessageAction.regenerate || MessageAction.branch || MessageAction.edit => true,
+    MessageAction.regenerate || MessageAction.branch || MessageAction.edit || MessageAction.branchBefore => true,
     _ => false,
   };
 }

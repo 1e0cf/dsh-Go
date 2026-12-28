@@ -451,7 +451,7 @@ class _AssistantMessageState extends State<AssistantMessage> {
         onRegenerate?.call();
       case MessageAction.branch:
         onBranch?.call();
-      case MessageAction.edit:
+      case MessageAction.edit || MessageAction.branchBefore:
         break;
     }
   }

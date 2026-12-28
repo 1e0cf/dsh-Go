@@ -1,5 +1,6 @@
 {
   "companionPhoneConnectionReplaced": "別のスマートフォン接続がこのセッションを引き継ぎました。現在のコンパニオンセッションに戻ってから再試行してください。",
+  "companionRoomReplaced": "送信できませんでした。下書きをコピーしてから、パートナーの部屋を開き直してください。",
   "companionPhoneSessionUnavailable": "ホスト上で現在のコンパニオンセッションが見つかりません（またはプリセットが変更されました）。コンパニオンルームを開き直してください。",
   "companionPhoneToolsConflict": "このターンではスマホツールに接続できませんでした。現在のコンパニオンセッションに入り直して再試行してください。",
   "companionHostSelectionChanged": "ホスト上のモデル選択が変更されました。現在のセッションを確認してから送信してください。",

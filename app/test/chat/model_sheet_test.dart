@@ -541,10 +541,29 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('opening a crowded picker reveals the active channel without picking', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      const model = ModelSelection(provider: 'aliyun', model: 'aliyun-ds');
+      final harness = await _openSheet(tester, _harness(crowdedCatalog, model: model));
+      expect(find.text('阿里云百炼').hitTestable(), findsOneWidget);
+      expect(_picked(tester, harness), isNull);
+      final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+      await container.read(providerOrderProvider(null).notifier).save(['aliyun', 'openrouter']);
+      await pumpFrames(tester, 4);
+      expect(find.text('阿里云百炼').hitTestable(), findsOneWidget);
+      expect(_picked(tester, harness), isNull);
+    });
+
     testWidgets('crowded channels scroll sideways instead of squeezing', (tester) async {
       await _openSheet(tester, _harness(crowdedCatalog));
       expect(find.byType(SegmentedPill<String?>), findsOneWidget);
-      expect(find.byType(ListView), findsOneWidget);
+      expect(find.text('阿里云百炼').hitTestable(), findsNothing);
+      await tester.drag(find.text('DeepSeek'), const Offset(-500, 0));
+      await pumpFrames(tester, 8);
+      expect(find.text('阿里云百炼').hitTestable(), findsOneWidget);
+      await tester.drag(find.text('阿里云百炼'), const Offset(500, 0));
+      await pumpFrames(tester, 8);
       await tester.tap(find.text('OpenRouter'));
       await pumpFrames(tester, 4);
       expect(find.text('Kimi K2'), findsOneWidget);

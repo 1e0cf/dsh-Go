@@ -737,6 +737,23 @@ class _WebViewPageState extends State<WebViewPage> {
               unawaited(_injectStateBridge());
             }
           },
+          onHttpError: (error) {
+            if (!current() || !widget.dshWeb || !_loading) return;
+            // Android reports subresource failures too. WKWebView instead
+            // reports navigation responses without a URL.
+            final uri = error.request?.uri ?? error.response?.uri;
+            final status = error.response?.statusCode;
+            if (status == null) return;
+            if (uri != null &&
+                (uri.path != widget.url.path ||
+                    dshWebNavigation(widget.url, uri.toString(), true) != DshWebNavigation.stay)) {
+              return;
+            }
+            _set(() {
+              _loading = false;
+              _error = 'HTTP $status';
+            });
+          },
           onWebResourceError: (error) {
             if (!current()) return;
             if (kDebugMode) {
@@ -749,7 +766,7 @@ class _WebViewPageState extends State<WebViewPage> {
             if (error.isForMainFrame ?? true) {
               _set(() {
                 _loading = false;
-                _error = error.description;
+                _error = widget.dshWeb ? '${error.errorType?.name ?? 'WebView'} (${error.errorCode})' : error.description;
               });
             }
           },

@@ -5,6 +5,7 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/foundation.dart';
@@ -39,12 +40,39 @@ const maxMarkdownImageHeight = 480.0;
 /// [source] decoded no larger than it is drawn inline (the reading width and
 /// [maxMarkdownImageHeight], or a smaller size hint), in physical pixels; small images are not scaled up.
 /// The full-screen viewer gets the original.
-ImageProvider inlineImageProvider(ImageProvider source, double dpr, Size? hint) => ResizeImage(
+ImageProvider inlineImageProvider(ImageProvider source, double dpr, Size? hint) => _InlinePreview(
   source,
   width: (math.min(hint?.width ?? AppSpace.readingWidth, AppSpace.readingWidth) * dpr).round(),
   height: (math.min(hint?.height ?? maxMarkdownImageHeight, maxMarkdownImageHeight) * dpr).round(),
   policy: ResizeImagePolicy.fit,
 );
+
+/// Markdown previews may remain mounted in the scroll cache. End an infinite
+/// animation after one cycle so Flutter releases its decoder. Opening the
+/// original in the viewer uses a separate cache key and the original loop count.
+class _InlinePreview extends ResizeImage {
+  const _InlinePreview(super.imageProvider, {required super.width, required super.height, required super.policy});
+
+  @override
+  ImageStreamCompleter loadImage(ResizeImageKey key, ImageDecoderCallback decode) =>
+      super.loadImage(key, (buffer, {getTargetSize}) async {
+        final codec = await decode(buffer, getTargetSize: getTargetSize);
+        return codec.repetitionCount == -1 ? _SingleCycle(codec) : codec;
+      });
+}
+
+class _SingleCycle implements ui.Codec {
+  _SingleCycle(this.codec);
+  final ui.Codec codec;
+  @override
+  int get frameCount => codec.frameCount;
+  @override
+  int get repetitionCount => 0;
+  @override
+  Future<ui.FrameInfo> getNextFrame() => codec.getNextFrame();
+  @override
+  void dispose() => codec.dispose();
+}
 
 // -----------------------------------------------------------------------------
 // Where an image comes from
@@ -880,7 +908,9 @@ class _SizeProbeState extends State<_SizeProbe> {
     super.didChangeDependencies();
     if (_knownSizes.containsKey(widget.sizeKey)) return;
     _stop();
-    _stream = widget.provider.resolve(createLocalImageConfiguration(context))..addListener(_listener);
+    // A cache hit can call _stop synchronously inside addListener.
+    _stream = widget.provider.resolve(createLocalImageConfiguration(context));
+    _stream!.addListener(_listener);
   }
 
   void _stop() {

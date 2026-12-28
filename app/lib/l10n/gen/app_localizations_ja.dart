@@ -7206,6 +7206,12 @@ class L10nJa extends L10n {
   String get chatRegenerateHint => '元の回答を残したまま、同じチャット内でバージョンを切り替えられます。';
 
   @override
+  String get chatBranchBeforePrompt => 'このメッセージの前から分岐';
+
+  @override
+  String get chatBranchBeforePromptHint => 'それより前の履歴だけを引き継ぎます。元の会話は変わりません。';
+
+  @override
   String get chatBranchHint => '新しいチャットで続きを行います（元のチャットはそのまま残ります）。';
 
   @override
@@ -8104,6 +8110,9 @@ class L10nJa extends L10n {
 
   @override
   String get companionPhoneConnectionReplaced => '別のスマートフォン接続がこのセッションを引き継ぎました。現在のコンパニオンセッションに戻ってから再試行してください。';
+
+  @override
+  String get companionRoomReplaced => '送信できませんでした。下書きをコピーしてから、パートナーの部屋を開き直してください。';
 
   @override
   String get companionPhoneSessionUnavailable => 'ホスト上で現在のコンパニオンセッションが見つかりません（またはプリセットが変更されました）。コンパニオンルームを開き直してください。';
@@ -26002,7 +26011,7 @@ class L10nJa extends L10n {
   String get remoteRelaySignInTitle => 'DSH Remote にログイン';
 
   @override
-  String get remoteRelaySignInHelp => 'DSH Remote アカウントで複数パソコンをネットワーク越しに同期（任意）';
+  String get remoteRelaySignInHelp => 'パソコンの会話を続けるには DSH Remote がおすすめです。別のネットワークの複数のパソコンにも接続できます。';
 
   @override
   String get remoteBrowserSignIn => 'ブラウザでログイン';
@@ -26368,7 +26377,7 @@ class L10nJa extends L10n {
   }
 
   @override
-  String get remoteDirectoryInvalidName => '名前に「/」は使えません';
+  String get remoteDirectoryInvalidName => 'フォルダー名に / や \\ は使えません';
 
   @override
   String get remoteWorkspaceErrNameConflict => '同名のワークスペースがすでに存在します';
@@ -26502,6 +26511,27 @@ class L10nJa extends L10n {
 
   @override
   String get remoteNetworkDetails => 'ネットワーク詳細';
+
+  @override
+  String get remoteTransportTitle => 'DSH Remote の接続方式';
+
+  @override
+  String get remoteTransportAuto => '自動';
+
+  @override
+  String get remoteTransportTurn => 'TURN 優先';
+
+  @override
+  String get remoteTransportRelay => 'Relay のみ';
+
+  @override
+  String get remoteTransportAutoHint => '次回は直接接続、TURN、Relay の順に試します。';
+
+  @override
+  String get remoteTransportTurnHint => '次回は直接接続をスキップし、TURN → Relay の順に試します。';
+
+  @override
+  String get remoteTransportRelayHint => '次回は Relay のみを使用します。';
 
   @override
   String get remoteNetworkAutomatic => 'LAN → P2P → TURN → Relay の順で自動試行し、通信はすべてエンドツーエンドで暗号化されます。';
@@ -39450,6 +39480,12 @@ class L10nJa extends L10n {
 
   @override
   String get workshopErrorRateLimited => '操作が集中しています。少し待ってからもう一度お試しください。';
+
+  @override
+  String get workshopErrorBadCatalog => '工房のカタログ形式に問題があるため、更新できません。';
+
+  @override
+  String get workshopErrorCatalogRollback => '新しいカタログが古いか、公開停止の記録が不足しています。保存済みのカタログを維持しました。';
 
   @override
   String get workshopErrorBadData => 'ワークショップからのデータに異常があったため無視しました。しばらくしてからお試しください。';

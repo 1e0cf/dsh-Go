@@ -26,7 +26,7 @@ import 'parallel_setup_support.dart';
 const _expectedLinks = [
   ('official-channel-github', 'https://github.com/ccch1mneyyy/dsh-go'),
   ('official-channel-website', 'https://go.chimneys.ai'),
-  ('official-channel-bilibili', 'https://b23.tv/9WBns6Y'),
+  ('official-channel-bilibili', 'https://space.bilibili.com/39041753'),
   ('official-channel-x', 'https://x.com/cccch1mneyyyy'),
   ('official-channel-author-github', 'https://github.com/ccch1mneyyy'),
 ];

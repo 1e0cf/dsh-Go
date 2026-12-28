@@ -295,7 +295,7 @@ class FakeChatController extends ChatController {
   final reported = <String>[];
 
   /// What a fork returns; null = it failed.
-  ForkOutcome? forkOutcome = const ForkOutcome('fork-session');
+  FutureOr<ForkOutcome?> forkOutcome = const ForkOutcome('fork-session');
 
   @override
   int? branchPointAfter(AssistantChatItem item) => branchPoints[item.seq];
@@ -313,7 +313,7 @@ class FakeChatController extends ChatController {
   final forkActions = <String>[];
 
   @override
-  Future<ForkOutcome?> forkBeforePrompt(UserChatItem item, {String? action}) async {
+  Future<ForkOutcome?> forkBeforePrompt(UserChatItem item, {String? action, bool bumpTitle = false}) async {
     edited.add(item.seq);
     forkActions.add(action ?? '分叉失败');
     return forkOutcome;

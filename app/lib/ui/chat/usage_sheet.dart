@@ -113,11 +113,7 @@ class UsageSheet extends ConsumerWidget {
     final commands = onCompact != null && usage.contextNearlyFull
         ? ref.watch(slashCommandsProvider(sessionId))
         : const <SlashCommand>[];
-    // The palette may synthesize /compact when the context is full. Prefer
-    // the Host's explicit alternative, never a skill or plugin of that name.
-    final compact = const ['acompact', 'compact'].where((name) {
-      return commands.any((c) => c.name == name && c.kind == SlashCommandKind.host && !c.takesInput);
-    }).firstOrNull;
+    final compact = compactCommandName(commands);
     final pricing = model == null ? null : knownPricing['${model!.provider}/${model!.model}'];
     final subscription = Subscription.fromWire(model?.provider);
     return SafeArea(

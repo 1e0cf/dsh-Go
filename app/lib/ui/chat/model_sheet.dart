@@ -867,16 +867,20 @@ class _ChannelBar extends StatelessWidget {
         return SizedBox(
           height: rowHeight,
           child: HorizontalEdgeFade(
-            child: ListView.separated(
+            child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: inset),
-              itemCount: groups.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, i) => _ChannelChip(
-                label: groups[i].name,
-                selected: groups[i].id == shown,
-                style: style,
-                onTap: () => onChanged(groups[i].id),
+              child: Row(
+                spacing: 8,
+                children: [
+                  for (final group in groups)
+                    _ChannelChip(
+                      label: group.name,
+                      selected: group.id == shown,
+                      style: style,
+                      onTap: () => onChanged(group.id),
+                    ),
+                ],
               ),
             ),
           ),
@@ -888,7 +892,7 @@ class _ChannelBar extends StatelessWidget {
 
 /// 一颗渠道胶囊:选中的和 [SegmentedPill] 的滑块同一种料(浅色白、深色亮灰,
 /// 带一点投影),没选中的是底槽色。
-class _ChannelChip extends StatelessWidget {
+class _ChannelChip extends StatefulWidget {
   const _ChannelChip({required this.label, required this.selected, required this.style, required this.onTap});
 
   final String label;
@@ -897,7 +901,33 @@ class _ChannelChip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_ChannelChip> createState() => _ChannelChipState();
+}
+
+class _ChannelChipState extends State<_ChannelChip> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selected) _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_ChannelChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected && !oldWidget.selected) _reveal();
+  }
+
+  void _reveal() {
+    // Only move the channel strip. The sheet itself scrolls vertically.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.selected) return;
+      Scrollable.of(context).position.ensureVisible(context.findRenderObject()!, alignment: 0.5);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _ChannelChip(:label, :selected, :style, :onTap) = widget;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;

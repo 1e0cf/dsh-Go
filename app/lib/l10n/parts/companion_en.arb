@@ -3,6 +3,7 @@
   "@companionPhoneConnectionReplaced": {
     "description": "A newer callback owner replaced this pending phone connection."
   },
+  "companionRoomReplaced": "Message not sent. Copy your draft and reopen the companion room.",
   "companionPhoneSessionUnavailable": "The host can’t find this companion session (or its preset changed). Reopen her room.",
   "@companionPhoneSessionUnavailable": {
     "description": "The current session no longer resolves to the selected companion."

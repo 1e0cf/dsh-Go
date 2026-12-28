@@ -42,7 +42,7 @@ class _StarStore implements StarPromptStore {
 
 const _profiles = [
   ('about-author-website', 'https://chimneys.ai'),
-  ('about-author-bilibili', 'https://b23.tv/9WBns6Y'),
+  ('about-author-bilibili', 'https://space.bilibili.com/39041753'),
   ('about-author-x', 'https://x.com/cccch1mneyyyy'),
   ('about-author-github', 'https://github.com/ccch1mneyyy'),
 ];
@@ -187,7 +187,7 @@ void main() {
     expect(store.writes.last.finished, isTrue);
   });
 
-  testWidgets('no browser copies the original B23 URL and reports it', (tester) async {
+  testWidgets('no browser copies the author profile URL and reports it', (tester) async {
     String? clipboard;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') clipboard = (call.arguments as Map)['text'] as String?;
@@ -197,7 +197,7 @@ void main() {
     opener = (_) async => false;
     await pump(tester);
     await tap(tester, 'about-author-bilibili');
-    expect(clipboard, 'https://b23.tv/9WBns6Y');
+    expect(clipboard, 'https://space.bilibili.com/39041753');
     expect(find.text('没能打开浏览器，网址已复制'), findsOneWidget);
     expect(store.writes, isEmpty);
   });

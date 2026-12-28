@@ -22,6 +22,8 @@ Tap a workspace to open its actions:
 
 Tap **Add workspace** to pick a folder on the host and make it the active workspace.
 
+On a remote host, Desktop, Documents and Downloads appear first when those folders exist in your home directory. When you enter a path with only the last folder missing, a **Create** button appears if the host allows creation in the parent folder. Check the new folder, then tap **Add** to register the workspace.
+
 ## Browsing and previewing files
 
 <!-- nav: catalogAllFeatures,catalogFiles -->

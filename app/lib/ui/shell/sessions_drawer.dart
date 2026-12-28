@@ -1196,6 +1196,9 @@ class IdentityBar extends ConsumerWidget {
     final name = ref.watch(hostNameProvider(host)) ?? (host.isLocal ? l10n.commonThisPhone : l10n.commonRemoteHost);
     final view = watchHostStatus(ref, host, showRelayPath: true);
     final statusLabel = view.label;
+    final retry = watchHostRetry(ref, host);
+    final title = Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall);
+    final chevron = Icon(AppIcons.dropdown, size: 18, color: colors.textTertiary);
     final tint = hostKindTint(host.kind);
     return Padding(
       // Same 10 / 20 grid as the rows above: the highlight's edge at 10, the
@@ -1246,12 +1249,17 @@ class IdentityBar extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(
-                                      name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleSmall,
-                                    ),
+                                    // Leave the full second line for the status when the retry key appears.
+                                    if (retry)
+                                      Row(
+                                        children: [
+                                          Flexible(child: title),
+                                          const SizedBox(width: 4),
+                                          chevron,
+                                        ],
+                                      )
+                                    else
+                                      title,
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
@@ -1280,8 +1288,7 @@ class IdentityBar extends ConsumerWidget {
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 4),
-                              Icon(AppIcons.dropdown, size: 18, color: colors.textTertiary),
+                              if (!retry) ...[const SizedBox(width: 4), chevron],
                             ],
                           ),
                         ),
@@ -1292,7 +1299,7 @@ class IdentityBar extends ConsumerWidget {
               ],
             ),
           ),
-          if (watchHostRetry(ref, host)) ...[
+          if (retry) ...[
             const SizedBox(width: 8),
             _RoundButton(
               icon: AppIcons.reconnecting,

@@ -271,6 +271,8 @@
   "chatBranchFromHere": "ここからフォーク",
   "chatEditAndResend": "編集して再送",
   "chatRegenerateHint": "元の回答を残したまま、同じチャット内でバージョンを切り替えられます。",
+  "chatBranchBeforePrompt": "このメッセージの前から分岐",
+  "chatBranchBeforePromptHint": "それより前の履歴だけを引き継ぎます。元の会話は変わりません。",
   "chatBranchHint": "新しいチャットで続きを行います（元のチャットはそのまま残ります）。",
   "chatEditResendHint": "入力欄で編集して再送すると新バージョンを追加できます。添付ファイルは付け直してください。",
   "chatSaveToPhotos": "アルバムに保存",

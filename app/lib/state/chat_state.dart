@@ -2974,7 +2974,7 @@ class ChatController extends Notifier<ChatState> {
   /// prompt can be rewritten and sent again there (「重新回答」 sends it
   /// again as it was). Null on failure; [action] names what failed in the
   /// error banner.
-  Future<ForkOutcome?> forkBeforePrompt(UserChatItem item, {String? action}) async {
+  Future<ForkOutcome?> forkBeforePrompt(UserChatItem item, {String? action, bool bumpTitle = false}) async {
     final client = _client;
     if (client == null) return null;
     final operation = _ChatOperation(ref, client, _syncScope);
@@ -2996,7 +2996,7 @@ class ChatController extends Notifier<ChatState> {
       state = state.copyWith(error: appL10n.stateChatNoEarlierHistory);
       return null;
     }
-    return _forkAt(cut, action: action, operation: operation, bumpTitle: false);
+    return _forkAt(cut, action: action, operation: operation, bumpTitle: bumpTitle);
   }
 
   Future<ForkOutcome?> _forkAt(int cut, {String? action, _ChatOperation? operation, bool bumpTitle = true}) async {

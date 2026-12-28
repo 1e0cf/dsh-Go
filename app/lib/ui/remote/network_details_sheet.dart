@@ -6,9 +6,16 @@ import '../../remote/link_status.dart';
 import '../../state/android_features.dart';
 import '../../state/connection_state.dart';
 import '../../state/hosts_state.dart';
+import '../../state/remote_transport.dart';
 import '../common/app_sheet.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+
+String transportHint(L10n l10n, RemoteTransportPreference? preference, {bool details = false}) => switch (preference) {
+  RemoteTransportPreference.turnFirst => l10n.remoteTransportTurnHint,
+  RemoteTransportPreference.relayOnly => l10n.remoteTransportRelayHint,
+  _ => details ? l10n.remoteNetworkAutomatic : l10n.remoteTransportAutoHint,
+};
 
 Future<void> showRemoteNetworkDetails(BuildContext context, HostRef host) => showAppSheet<void>(
   context,
@@ -65,6 +72,11 @@ class _RemoteNetworkDetailsSheetState extends ConsumerState<RemoteNetworkDetails
     final relay = widget.host.kind == HostKind.relay;
     // No WebRTC there (hostsProvider's peer connector): the relay isn't a fallback.
     final ohos = ref.watch(operatingSystemProvider) == 'ohos';
+    final routeHint = !relay
+        ? l10n.hostDetailsSshNetworkHint
+        : ohos
+        ? l10n.harmonyNetworkRelayOnly
+        : transportHint(l10n, ref.watch(remoteTransportProvider).value, details: true);
     final connected = status.isConnected;
     final network = connected && relay ? status.network : null;
     final path = connected && relay ? network?.path ?? status.path : null;
@@ -101,9 +113,7 @@ class _RemoteNetworkDetailsSheetState extends ConsumerState<RemoteNetworkDetails
             Padding(
               padding: const EdgeInsets.fromLTRB(kSheetGutter, 0, kSheetGutter, 12),
               child: Text(
-                relay
-                    ? '${ohos ? l10n.harmonyNetworkRelayOnly : l10n.remoteNetworkAutomatic}\n${l10n.remoteNetworkSnapshotHint}'
-                    : l10n.hostDetailsSshNetworkHint,
+                relay ? '$routeHint\n${l10n.remoteNetworkSnapshotHint}' : routeHint,
                 style: TextStyle(color: colors.textTertiary),
               ),
             ),

@@ -7919,6 +7919,12 @@ class L10nRu extends L10n {
   String get chatRegenerateHint => 'Сохраняет прежний ответ и позволяет переключать версии в этом чате.';
 
   @override
+  String get chatBranchBeforePrompt => 'Создать ветку до этого сообщения';
+
+  @override
+  String get chatBranchBeforePromptHint => 'В новый чат войдут только предыдущие сообщения. Исходный чат сохранится.';
+
+  @override
   String get chatBranchHint => 'Продолжает в новом чате, не меняя исходный.';
 
   @override
@@ -8957,6 +8963,10 @@ class L10nRu extends L10n {
   @override
   String get companionPhoneConnectionReplaced =>
       'Другое подключение телефона перехватило эту сессию. Вернись в текущий чат с компаньоном и попробуй снова.';
+
+  @override
+  String get companionRoomReplaced =>
+      'Сообщение не отправлено. Скопируйте черновик и заново откройте комнату компаньона.';
 
   @override
   String get companionPhoneSessionUnavailable =>
@@ -28229,7 +28239,7 @@ class L10nRu extends L10n {
 
   @override
   String get remoteRelaySignInHelp =>
-      'Синхронизация нескольких компьютеров между сетями через аккаунт DSH Remote (необязательно)';
+      'Чтобы продолжить разговор с компьютера, рекомендуем DSH Remote. Можно подключить несколько компьютеров из разных сетей.';
 
   @override
   String get remoteBrowserSignIn => 'Войти в браузере';
@@ -28617,7 +28627,7 @@ class L10nRu extends L10n {
   }
 
   @override
-  String get remoteDirectoryInvalidName => 'Имя не может содержать «/»';
+  String get remoteDirectoryInvalidName => 'Имя папки не должно содержать / или \\';
 
   @override
   String get remoteWorkspaceErrNameConflict => 'Рабочая область с таким названием уже существует';
@@ -28818,6 +28828,29 @@ class L10nRu extends L10n {
 
   @override
   String get remoteNetworkDetails => 'Сетевые сведения';
+
+  @override
+  String get remoteTransportTitle => 'Подключение DSH Remote';
+
+  @override
+  String get remoteTransportAuto => 'Авто';
+
+  @override
+  String get remoteTransportTurn => 'Сначала TURN';
+
+  @override
+  String get remoteTransportRelay => 'Только Relay';
+
+  @override
+  String get remoteTransportAutoHint =>
+      'При следующем подключении сначала используется прямое соединение, затем TURN и Relay.';
+
+  @override
+  String get remoteTransportTurnHint =>
+      'При следующем подключении пропустим прямое соединение и попробуем TURN → Relay.';
+
+  @override
+  String get remoteTransportRelayHint => 'При следующем подключении будет использоваться только Relay.';
 
   @override
   String get remoteNetworkAutomatic =>
@@ -43250,6 +43283,13 @@ class L10nRu extends L10n {
 
   @override
   String get workshopErrorRateLimited => 'Слишком много запросов. Попробуйте чуть позже.';
+
+  @override
+  String get workshopErrorBadCatalog => 'Неверный формат каталога мастерской. Обновить его не удалось.';
+
+  @override
+  String get workshopErrorCatalogRollback =>
+      'Полученный каталог устарел или не содержит всех записей об отзыве. Сохранён прежний каталог.';
 
   @override
   String get workshopErrorBadData => 'Мастерская вернула некорректные данные (проигнорированы). Попробуйте позже.';

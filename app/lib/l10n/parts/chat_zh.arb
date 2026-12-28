@@ -597,6 +597,8 @@
   "chatBranchFromHere": "从这里分叉",
   "chatEditAndResend": "编辑后重发",
   "chatRegenerateHint": "保留原回答，在同一对话里切换版本",
+  "chatBranchBeforePrompt": "从这条消息之前分叉",
+  "chatBranchBeforePromptHint": "新对话只保留此前的记录，原对话不变",
   "chatBranchHint": "在新对话中继续，原对话不变",
   "chatEditResendHint": "在输入框修改，重发后可切换版本；附件需重新添加",
   "chatSaveToPhotos": "保存到相册",

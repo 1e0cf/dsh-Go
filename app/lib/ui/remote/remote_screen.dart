@@ -10,11 +10,13 @@ import '../../remote/relay/relay_backend.dart';
 import '../../runtime/local_footprint.dart';
 import '../../runtime/runtime_state.dart';
 import '../../state/account_api.dart' show AccountProfile;
+import '../../state/android_features.dart';
 import '../../state/app_info.dart';
 import '../../state/connection_state.dart';
 import '../../state/device_hub_state.dart';
 import '../../state/computers_state.dart';
 import '../../state/hosts_state.dart';
+import '../../state/remote_transport.dart';
 import '../../state/unified_hosts.dart';
 import '../account/account_widgets.dart' show AccountAvatar;
 import '../common/app_dialog.dart';
@@ -218,6 +220,9 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final ssh = ref.watch(hostsProvider.select((s) => s.ssh));
+    final transport = ref.watch(webRtcAvailableProvider)
+        ? ref.watch(remoteTransportProvider).value ?? RemoteTransportPreference.automatic
+        : null;
     final readFailed = ref.watch(hostsProvider.select((s) => s.readError != null));
     watchRelayPresence(context, ref);
     final active = ref.watch(activeHostProvider);
@@ -298,6 +303,19 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
                 subtitle: l10n.remoteAutoConnectOnStartupHint,
                 value: ref.watch(remoteAutoConnectProvider),
                 onChanged: (value) => unawaited(ref.read(remoteAutoConnectProvider.notifier).set(value)),
+              ),
+            if (transport != null)
+              SettingsSegmentTile<RemoteTransportPreference>(
+                key: const ValueKey('remote-transport'),
+                spot: Spots.remoteTransport,
+                selected: transport,
+                segments: [
+                  PillSegment(RemoteTransportPreference.automatic, l10n.remoteTransportAuto),
+                  PillSegment(RemoteTransportPreference.turnFirst, l10n.remoteTransportTurn),
+                  PillSegment(RemoteTransportPreference.relayOnly, l10n.remoteTransportRelay),
+                ],
+                subtitle: transportHint(l10n, transport),
+                onChanged: (value) => unawaited(ref.read(remoteTransportProvider.notifier).set(value)),
               ),
             // Always here: settings search lands on it, signed in or not.
             SettingsSwitchTile(

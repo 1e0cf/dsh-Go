@@ -269,6 +269,46 @@ void main() {
       expect(find.byType(ToolRow), findsNWidgets(6));
     });
 
+    testWidgets('the plus panel inserts a host shortcut without submitting or overwriting text', (tester) async {
+      final harness = _changesHarness();
+      await pumpChat(tester, harness);
+      await tester.tap(find.byType(AttachButton));
+      await pumpFrames(tester, 8);
+      final shortcut = find.byKey(const ValueKey('plus-slash-goal'));
+      expect(shortcut, findsOneWidget);
+      await tester.tap(shortcut);
+      await pumpFrames(tester, 8);
+      final field = tester.widget<TextField>(find.byType(TextField)).controller!;
+      expect(field.text, '/goal ');
+      expect(field.selection.extentOffset, field.text.length);
+      expect(harness.controllers['s1']!.commandLines, isEmpty);
+      expect(harness.controllers['s1']!.sent, isEmpty);
+      await tester.tap(find.byType(AttachButton));
+      await pumpFrames(tester, 8);
+      expect(shortcut, findsNothing);
+      expect(field.text, '/goal ');
+    });
+
+    testWidgets('the plus panel prefers acompact and only offers available host commands', (tester) async {
+      final harness = ChatHarness(
+        session: 's1',
+        states: {'s1': const ChatState(loading: false)},
+        hostCommands: const [
+          SlashCommand(name: 'acompact', label: 'acompact', description: ''),
+          SlashCommand(name: 'compact', label: 'compact', description: ''),
+        ],
+      );
+      await pumpChat(tester, harness);
+      await tester.tap(find.byType(AttachButton));
+      await pumpFrames(tester, 8);
+      expect(find.byKey(const ValueKey('plus-slash-goal')), findsNothing);
+      expect(find.byKey(const ValueKey('plus-slash-compact')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('plus-slash-acompact')));
+      await pumpFrames(tester, 8);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text.trim(), '/acompact');
+      expect(harness.controllers['s1']!.commandLines, isEmpty);
+    });
+
     testWidgets('slash palette filters, runs, inserts and hints', (tester) async {
       final harness = _changesHarness();
       await pumpChat(tester, harness);

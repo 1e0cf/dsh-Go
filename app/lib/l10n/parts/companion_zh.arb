@@ -1,5 +1,6 @@
 {
   "companionPhoneConnectionReplaced": "另一个手机连接接手了这个会话，请回到当前伙伴会话再试。",
+  "companionRoomReplaced": "消息未发送。请复制草稿后重新打开伙伴小屋。",
   "companionPhoneSessionUnavailable": "主机找不到当前伙伴会话（或预设已变），请重新打开伙伴小屋。",
   "companionPhoneToolsConflict": "这一轮没接上手机工具，请重进当前伙伴会话再试。",
   "companionHostSelectionChanged": "主机上的模型选变了，确认一下当前会话再发吧。",

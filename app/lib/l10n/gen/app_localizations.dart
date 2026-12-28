@@ -13219,6 +13219,18 @@ abstract class L10n {
   /// **'保留原回答，在同一对话里切换版本'**
   String get chatRegenerateHint;
 
+  /// No description provided for @chatBranchBeforePrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'从这条消息之前分叉'**
+  String get chatBranchBeforePrompt;
+
+  /// No description provided for @chatBranchBeforePromptHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'新对话只保留此前的记录，原对话不变'**
+  String get chatBranchBeforePromptHint;
+
   /// No description provided for @chatBranchHint.
   ///
   /// In zh, this message translates to:
@@ -14844,6 +14856,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'另一个手机连接接手了这个会话，请回到当前伙伴会话再试。'**
   String get companionPhoneConnectionReplaced;
+
+  /// No description provided for @companionRoomReplaced.
+  ///
+  /// In zh, this message translates to:
+  /// **'消息未发送。请复制草稿后重新打开伙伴小屋。'**
+  String get companionRoomReplaced;
 
   /// No description provided for @companionPhoneSessionUnavailable.
   ///
@@ -47432,7 +47450,7 @@ abstract class L10n {
   /// No description provided for @remoteRelaySignInHelp.
   ///
   /// In zh, this message translates to:
-  /// **'用 DSH Remote 账号跨网同步多台电脑（可选）'**
+  /// **'想接着电脑上的对话聊，推荐用 DSH Remote。可跨网连接多台电脑。'**
   String get remoteRelaySignInHelp;
 
   /// No description provided for @remoteBrowserSignIn.
@@ -48116,7 +48134,7 @@ abstract class L10n {
   /// No description provided for @remoteDirectoryInvalidName.
   ///
   /// In zh, this message translates to:
-  /// **'名字里不能有「/」'**
+  /// **'请使用单个文件夹名称，不含 / 或 \\'**
   String get remoteDirectoryInvalidName;
 
   /// No description provided for @remoteWorkspaceErrNameConflict.
@@ -48316,6 +48334,48 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'网络详情'**
   String get remoteNetworkDetails;
+
+  /// No description provided for @remoteTransportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'DSH Remote 连接方式'**
+  String get remoteTransportTitle;
+
+  /// No description provided for @remoteTransportAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动'**
+  String get remoteTransportAuto;
+
+  /// No description provided for @remoteTransportTurn.
+  ///
+  /// In zh, this message translates to:
+  /// **'TURN 优先'**
+  String get remoteTransportTurn;
+
+  /// No description provided for @remoteTransportRelay.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅 Relay'**
+  String get remoteTransportRelay;
+
+  /// No description provided for @remoteTransportAutoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次连接时自动尝试直连、TURN 和 Relay。'**
+  String get remoteTransportAutoHint;
+
+  /// No description provided for @remoteTransportTurnHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次连接跳过直连，按 TURN → Relay 的顺序尝试。'**
+  String get remoteTransportTurnHint;
+
+  /// No description provided for @remoteTransportRelayHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次连接只使用 Relay 中继。'**
+  String get remoteTransportRelayHint;
 
   /// No description provided for @remoteNetworkAutomatic.
   ///
@@ -71586,6 +71646,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'操作太频繁了，过一会儿再试。'**
   String get workshopErrorRateLimited;
+
+  /// No description provided for @workshopErrorBadCatalog.
+  ///
+  /// In zh, this message translates to:
+  /// **'工坊目录格式有误，暂时无法更新。'**
+  String get workshopErrorBadCatalog;
+
+  /// No description provided for @workshopErrorCatalogRollback.
+  ///
+  /// In zh, this message translates to:
+  /// **'新目录比本机缓存更旧，或缺少下架记录，已保留原目录。'**
+  String get workshopErrorCatalogRollback;
 
   /// No description provided for @workshopErrorBadData.
   ///

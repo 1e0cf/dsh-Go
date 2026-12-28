@@ -243,6 +243,15 @@ void main() {
       expect(carrier.last('session/fork'), {'sessionId': 's1', 'atSeq': 2});
     });
 
+    test('a standalone prompt branch keeps only the prefix and gets a separate title', () async {
+      await play(_log);
+      final result = await chat().forkBeforePrompt(prompt(17), bumpTitle: true);
+      expect(result?.sessionId, 'fork');
+      expect(carrier.last('session/fork'), {'sessionId': 's1', 'atSeq': 12});
+      expect(carrier.last('session/rename'), {'sessionId': 'fork', 'title': '测试标题 (1)'});
+      expect(carrier.endpoints, isNot(contains('session/prompt')));
+    });
+
     test('a prompt at the top of the loaded window reads what came before', () async {
       carrier.handlers['session/page'] = (_) => RpcOk({
         'records': [
@@ -304,6 +313,25 @@ void main() {
       await tester.tap(find.text('返回原对话'));
       await pumpFrames(tester);
       expect(container.read(currentSessionProvider), 's1');
+    });
+
+    testWidgets('a late fork cannot take over the newly selected conversation', (tester) async {
+      _platform(tester);
+      final harness = ChatHarness(session: 's1', states: {'s1': _conversation()});
+      await _pump(tester, harness);
+      final pending = Completer<ForkOutcome?>();
+      final chat = harness.controllers['s1']!;
+      chat.forkOutcome = pending.future;
+      chat.branchPoints[2] = 7;
+      chat.emit(_conversation());
+      await pumpFrames(tester);
+      final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+      await tester.tap(find.byTooltip('从这里分叉'));
+      container.read(currentSessionProvider.notifier).select('s2');
+      pending.complete(const ForkOutcome('fork-session'));
+      await pumpFrames(tester);
+      expect(chat.branched, [2]);
+      expect(container.read(currentSessionProvider), 's2');
     });
 
     testWidgets('copy carries a visual reply as its plain summary', (tester) async {
@@ -370,6 +398,25 @@ void main() {
   });
 
   group('prompt actions', () {
+    testWidgets('branch before the prompt starts blank and keeps the source draft', (tester) async {
+      _platform(tester);
+      final harness = ChatHarness(session: 's1', states: {'s1': _conversation()});
+      await _pump(tester, harness);
+      await tester.enterText(find.byType(TextField), '原对话草稿');
+      await tester.longPress(find.text('帮我看看测试为什么失败'));
+      await pumpFrames(tester);
+      await tester.tap(find.widgetWithText(TextSelectionToolbarTextButton, '更多'));
+      await pumpFrames(tester);
+      await tester.tap(find.widgetWithText(SettingsTile, '从这条消息之前分叉'));
+      await pumpFrames(tester);
+      final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+      expect(harness.controllers['s1']!.edited, [1]);
+      expect(container.read(currentSessionProvider), 'fork-session');
+      expect(container.read(draftStoreProvider).drafts['s1']!.text, '原对话草稿');
+      expect(_composerTexts(tester), isNot(contains('帮我看看测试为什么失败')));
+      expect(harness.controllers['fork-session']!.sent, isEmpty);
+    });
+
     testWidgets('long press offers edit and resend directly, with the original draft preserved', (tester) async {
       _platform(tester);
       final harness = ChatHarness(session: 's1', states: {'s1': _conversation()});
@@ -432,6 +479,7 @@ void main() {
       await tester.tap(find.widgetWithText(TextSelectionToolbarTextButton, '更多'));
       await pumpFrames(tester);
       expect(find.widgetWithText(SettingsTile, '编辑后重发'), findsNothing);
+      expect(find.widgetWithText(SettingsTile, '从这条消息之前分叉'), findsNothing);
       await tester.tap(find.widgetWithText(SettingsTile, '复制'));
       await pumpFrames(tester);
       expect(platform.copied, ['再看看依赖']);

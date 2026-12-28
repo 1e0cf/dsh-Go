@@ -324,6 +324,12 @@ void main() {
       expect(parentFolder('/root/code/app'), '/root/code');
       expect(parentFolder('/root'), '/');
       expect(parentFolder('/'), isNull);
+      expect(parentFolder('D:/project'), 'D:/');
+      expect(parentFolder('D:/'), isNull);
+      expect(parentFolder(r'C:\Users\me\app'), r'C:\Users\me');
+      expect(folderName(r'D:\work'), 'work');
+      expect(folderName(r'D:\'), r'D:\');
+      expect(folderNameProblem(r'parent\child'), isNotNull);
       expect(folderNameProblem(''), isNotNull);
       expect(folderNameProblem('a/b'), isNotNull);
       expect(folderNameProblem('..'), isNotNull);

@@ -6,12 +6,33 @@ import 'package:dsh_app/remote/relay/relay_backend.dart';
 import 'package:dsh_app/remote/relay/webrtc_peer.dart';
 import 'package:dsh_app/remote/link_status.dart';
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/remote_transport.dart';
+import 'package:dsh_remote/dsh_remote.dart' show RemoteTransportMode;
 
 import 'support/fake_relay.dart';
 
 import 'package:dsh_app/remote/secret_store.dart';
 
 void main() {
+  test('the chosen policy persists and affects the next tunnel on the same backend', () async {
+    SharedPreferences.setMockInitialValues({});
+    final c = ProviderContainer(overrides: [secretStoreProvider.overrideWithValue(MemorySecretStore())]);
+    addTearDown(c.dispose);
+    final backend = c.read(relayBackendProvider) as DshRemoteRelayBackend;
+    final routes = backend.account.preferredTransports!;
+    expect(await c.read(remoteTransportProvider.future), RemoteTransportPreference.automatic);
+    final settings = c.read(remoteTransportProvider.notifier);
+    await settings.set(RemoteTransportPreference.turnFirst);
+    expect(await routes(), [RemoteTransportMode.turn, RemoteTransportMode.relay]);
+    await settings.set(RemoteTransportPreference.relayOnly);
+    expect(await routes(), [RemoteTransportMode.relay]);
+    expect(c.read(relayBackendProvider), same(backend));
+    final restored = ProviderContainer(overrides: [secretStoreProvider.overrideWithValue(MemorySecretStore())]);
+    addTearDown(restored.dispose);
+    final fresh = restored.read(relayBackendProvider) as DshRemoteRelayBackend;
+    expect(await fresh.account.preferredTransports!(), [RemoteTransportMode.relay]);
+  });
+
   for (final legacy in <bool?>[null, false, true]) {
     test('automatic transport is enabled immediately, including legacy preference $legacy', () async {
       SharedPreferences.setMockInitialValues({'remote_direct_p2p': ?legacy});

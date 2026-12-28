@@ -1365,7 +1365,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       item: item,
       expandThinking: _expandDetails,
       showActions: showActions,
-      onBranch: branchable ? () => _branch(item) : null,
+      onBranch: branchable ? () => _branch(item.id, (chat) => chat.branchAfter(item)) : null,
       branching: _forkingId == item.id,
       onRegenerate: prompt == null ? null : () => _regenerate(item, prompt),
       regenerating: _regeneratingId == item.id,
@@ -1431,13 +1431,16 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     },
   );
 
-  Future<void> _branch(AssistantChatItem item) async {
+  Future<void> _branch(String id, Future<ForkOutcome?> Function(ChatController) fork) async {
     if (_forkingId != null || _regeneratingId != null) return;
-    _clearBuiltRows(() => _forkingId = item.id);
+    final selected = ref.read(currentSessionProvider.notifier).selectionRevision;
+    _clearBuiltRows(() => _forkingId = id);
     try {
       final messenger = ScaffoldMessenger.maybeOf(context);
-      final outcome = await ref.read(chatProvider(widget.sessionId).notifier).branchAfter(item);
-      if (outcome == null || !mounted) return;
+      final outcome = await fork(ref.read(chatProvider(widget.sessionId).notifier));
+      if (outcome == null || !mounted || ref.read(currentSessionProvider.notifier).selectionRevision != selected) {
+        return;
+      }
       _openFork(outcome, messenger, appL10n.chatContinuedInNewChat);
     } finally {
       if (mounted) _clearBuiltRows(() => _forkingId = null);
@@ -1704,6 +1707,9 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
           ? null
           : SentAttachments.echoed(sessionId: widget.sessionId, images: item.images, files: item.files),
       onEdit: widget.onEditPrompt == null ? null : () => _editPrompt(item),
+      onBranchBefore: widget.onEditPrompt == null
+          ? null
+          : () => _branch(item.key, (chat) => chat.forkBeforePrompt(item, bumpTitle: true)),
       onQuote: widget.onQuote == null ? null : _quote,
       onTap: () => _toggleStamp(key),
       stamp: MessageStampLine(id: key, open: _stamp, label: () => formatWhen(item.time), end: true),
