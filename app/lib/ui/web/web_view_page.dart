@@ -741,7 +741,13 @@ class _WebViewPageState extends State<WebViewPage> {
           controller.addJavaScriptChannel('DshAppState', onMessageReceived: _onState),
         // Whether DSH Web's own sidebar drawer covers the page (the seat
         // marker steps aside while it does).
-        if (widget.dshWeb) controller.addJavaScriptChannel('DshAppSidebar', onMessageReceived: _onSidebar),
+        if (widget.dshWeb)
+          controller.addJavaScriptChannel(
+            'DshAppSidebar',
+            onMessageReceived: (message) {
+              if (mounted && !_gone && controller == _controller) _onSidebar(message);
+            },
+          ),
       ].map((f) => f.catchError((_) {})),
     );
     if (!mounted || controller != _controller) return;
@@ -860,8 +866,17 @@ class _WebViewPageState extends State<WebViewPage> {
   /// The page's sidebar drawer went up or down: the marker in its header row
   /// steps aside for it, so it never covers the sidebar's own brand and rows.
   void _onSidebar(JavaScriptMessage message) {
+    // Plugin boot can fail before the official sidebar ever mounts. Keep the
+    // page and its controls available; no external browser handoff.
+    if (message.message == 'missingStructuredClone') {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(context.l10n.webMissingStructuredClone)));
+      }
+      return;
+    }
     final open = message.message == 'open';
-    if (open != _sidebarOpen && mounted) setState(() => _sidebarOpen = open);
+    if (open != _sidebarOpen) setState(() => _sidebarOpen = open);
   }
 
   /// Session tracking (`assets/web/dsh_web_state.js`).

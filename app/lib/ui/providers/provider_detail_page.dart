@@ -19,6 +19,7 @@ import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'provider_form_page.dart';
 import 'provider_model_page.dart';
+import 'provider_order_list.dart';
 import 'provider_widgets.dart';
 
 /// Short protocol name for the hero's figures.
@@ -243,15 +244,20 @@ class _ProviderDetailPageState extends ConsumerState<ProviderDetailPage> {
             ListPageCard(
               title: l10n.engineProviderModelCount(provider.models.length),
               children: [
-                for (final model in provider.models)
-                  ListPageRow(
-                    icon: AppIcons.modelItem,
-                    title: model.label,
-                    subtitle: switch (modelSummary(context, model, defaults: provider.defaults)) {
-                      '' => null,
-                      final summary => summary,
-                    },
-                    onTap: canEdit ? () => _editModel(provider, model) : null,
+                if (provider.models.isNotEmpty)
+                  ProviderOrderList<ProviderModelSpec>(
+                    route: provider.id,
+                    items: provider.models,
+                    id: (model) => model.id,
+                    row: (_, model) => ListPageRow(
+                      icon: AppIcons.modelItem,
+                      title: model.label,
+                      subtitle: switch (modelSummary(context, model, defaults: provider.defaults)) {
+                        '' => null,
+                        final summary => summary,
+                      },
+                      onTap: canEdit ? () => _editModel(provider, model) : null,
+                    ),
                   ),
                 if (provider.models.isEmpty)
                   ListPageRow(

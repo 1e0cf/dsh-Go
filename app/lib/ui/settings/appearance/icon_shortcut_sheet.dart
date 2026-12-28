@@ -24,6 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../launch/launch_import.dart' show edgeColour;
+import '../../../links/launcher_entries.dart' show RecentShortcut;
 import '../../../plugins/native/native_effects.dart';
 import '../../../plugins/native/native_file_platform.dart';
 import '../../../state/app_icon_state.dart';
@@ -50,12 +51,13 @@ class IconShortcutTile extends StatelessWidget {
   );
 }
 
-Future<void> showIconShortcutSheet(BuildContext context) => showAppSheet<void>(
-  context,
-  dismissal: SheetDismissal.button,
-  isScrollControlled: true,
-  builder: (_) => const IconShortcutSheet(),
-);
+Future<void> showIconShortcutSheet(BuildContext context, {RecentShortcut? chat, bool Function()? isCurrent}) =>
+    showAppSheet<void>(
+      context,
+      dismissal: SheetDismissal.button,
+      isScrollControlled: true,
+      builder: (_) => IconShortcutSheet(chat: chat, isCurrent: isCurrent),
+    );
 
 /// Reads one picture with the system photo picker: its bytes, or null when cancelled.
 typedef PicturePicker = Future<Uint8List?> Function();
@@ -83,7 +85,10 @@ Future<Uint8List?> _pickPicture() async {
 }
 
 class IconShortcutSheet extends ConsumerStatefulWidget {
-  const IconShortcutSheet({super.key});
+  const IconShortcutSheet({super.key, this.chat, this.isCurrent});
+
+  final RecentShortcut? chat;
+  final bool Function()? isCurrent;
 
   /// The crop well's side at most.
   static const well = 216.0;
@@ -100,7 +105,7 @@ class IconShortcutSheet extends ConsumerStatefulWidget {
 
 class _IconShortcutSheetState extends ConsumerState<IconShortcutSheet> {
   final _transform = TransformationController();
-  final _name = TextEditingController(text: AppInfo.name);
+  late final TextEditingController _name;
   ui.Image? _picture;
   Color _fill = const Color(0xFFFFFFFF);
   double _side = IconShortcutSheet.well;
@@ -111,13 +116,16 @@ class _IconShortcutSheetState extends ConsumerState<IconShortcutSheet> {
   @override
   void initState() {
     super.initState();
-    _pinned = ref.read(iconShortcutChannelProvider).pinned.listen((_) {
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      final text = context.l10n.iconShortcutAdded;
-      Navigator.of(context).pop();
-      messenger?.showBriefNotice(text);
-    });
+    final chat = widget.chat;
+    _name = TextEditingController(text: chat?.title.characters.take(24).toString() ?? AppInfo.name);
+  }
+
+  void _finish({bool updated = false}) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final text = updated ? context.l10n.iconShortcutChatUpdated : context.l10n.iconShortcutAdded;
+    Navigator.of(context).pop();
+    messenger?.showBriefNotice(text);
   }
 
   @override
@@ -221,12 +229,22 @@ class _IconShortcutSheetState extends ConsumerState<IconShortcutSheet> {
     setState(() => _busy = true);
     try {
       final png = await shortcutBitmap(picture, _crop, _fill);
-      if (!mounted) return;
-      final answer = await ref.read(iconShortcutChannelProvider).pin(_name.text, png);
+      if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+      if (widget.isCurrent?.call() == false) {
+        showBriefNotice(context, l10n.iconShortcutChatUnavailable);
+        return;
+      }
+      // A late confirmation from an earlier sheet must not close a new crop.
+      final chat = widget.chat;
+      final channel = ref.read(iconShortcutChannelProvider);
+      _pinned ??= (chat == null ? channel.pinned : channel.chatPinned(chat)).listen((_) => _finish());
+      final answer = await channel.pin(_name.text, png, chat: chat);
       if (!mounted) return;
       switch (answer) {
         case PinRequest.asked:
           setState(() => _asked = true);
+        case PinRequest.updated:
+          _finish(updated: true);
         case PinRequest.unsupported:
           showBriefNotice(context, l10n.iconShortcutUnsupported);
         case PinRequest.failed:
@@ -290,7 +308,7 @@ class _IconShortcutSheetState extends ConsumerState<IconShortcutSheet> {
                     decoration: InputDecoration(labelText: l10n.iconShortcutName, counterText: ''),
                   ),
                   const SizedBox(height: 12),
-                  Text(l10n.iconShortcutNote, style: note),
+                  Text(widget.chat == null ? l10n.iconShortcutNote : l10n.iconShortcutChatNote, style: note),
                   if (_asked) ...[
                     const SizedBox(height: 16),
                     Text(

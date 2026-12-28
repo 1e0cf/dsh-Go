@@ -131,7 +131,7 @@ void main() {
     expect(withOutput[1].files.last.path, '$phoneOutputDir/new.pdf');
   });
 
-  test('invalid bash arguments do not affect a write create artifact', () {
+  void expectWriteArtifact(String path) {
     final transcript = ChatTranscript();
     var seq = 0;
     void event(String type, Map<String, Object?> data) {
@@ -155,13 +155,21 @@ void main() {
       'turn': 1,
       'step': 2,
       'message': {'id': 'r2', 'role': 'tool', 'toolCallId': 'write', 'content': [], 'isError': false},
-      'meta': {'operation': 'create', 'path': '/root/workspace/report.pdf'},
+      'meta': {'operation': 'create', 'path': path},
     });
     event('turn/end', {
       'turn': 1,
       'reason': {'kind': 'completed'},
     });
-    expect(_derive(transcript).single.files.single.path, '/root/workspace/report.pdf');
+    expect(_derive(transcript).single.files.single.path, path);
+  }
+
+  test('invalid bash arguments do not affect a write create artifact', () {
+    expectWriteArtifact('/root/workspace/report.pdf');
+  });
+
+  test('Windows drive paths in write metadata do not need tool arguments', () {
+    expectWriteArtifact(r'D:\输出\report.pdf');
   });
 
   group('file types', () {

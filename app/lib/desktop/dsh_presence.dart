@@ -2,8 +2,17 @@
 // whether it is installed, which version, whether it runs. It is optional: everything
 // else works without it.
 
+import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../l10n/l10n.dart';
+
+/// The desktop host can run on its bundled Node even when npm is missing.
+String computerDshFailure(L10n l10n, Object error) =>
+    error is DshHttpException && error.message.contains('npm was not found on this host')
+    ? l10n.desktopDshNpmMissing
+    : l10n.computerDshFailed('$error');
 
 @immutable
 class DshPresence {

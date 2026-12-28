@@ -55,6 +55,9 @@ class TavernPresetSelection {
   final List<String> missingPresetIds;
 }
 
+/// A storage row needs only an id, a display name and the size on disk.
+typedef TavernCardStorage = ({TavernCharacter character, int bytes});
+
 /// One character in the library: the card's V3 `data` plus what the library
 /// knows about it.
 class TavernCharacter {
@@ -505,6 +508,10 @@ class TavernModelConfig {
   final TavernModelConfig? auxiliary;
 }
 
+/// Compaction runs after the logical removal. If it cannot complete, SQLite
+/// can still reuse the released pages and the user can retry compaction.
+typedef TavernInspectionCleanup = ({int removed, int freedBytes, bool compacted});
+
 /// The tavern. One per app; [open] it on the app's support directory.
 abstract interface class Tavern {
   /// Persisted script data and awaited App lifecycle bridge. Capabilities
@@ -730,6 +737,10 @@ abstract interface class Tavern {
   /// description, greetings, creatorNotes and regexDiagnostics are empty.
   /// Use [character] for full card details.
   Stream<List<TavernCharacter>> watchCharacters();
+
+  /// Largest card directories first. Does not decode card bodies or assets,
+  /// even when the bookshelf cannot recover a missing or damaged index.
+  Future<List<TavernCardStorage>> characterStorage();
 
   /// Loads one character's full details, including greetings and creatorNotes.
   Future<TavernCharacter?> character(String id);
@@ -1296,6 +1307,10 @@ abstract interface class Tavern {
   /// A malformed/unsupported row retains its id with available=false and null
   /// payload, so it neither invents a proposal nor hides valid neighboring rows.
   Future<List<TavernDirectorEvent>> readDirectorEvents(String chatId, {int limit = 50, String? beforeEventId});
+
+  /// Keeps each chat's two latest completed prompts, its latest inspection
+  /// pointer and all non-prompt evidence. Busy during a turn or backup.
+  Future<TavernInspectionCleanup> cleanupInspectionPrompts();
 
   /// Creates a complete ZIP at [destinationPath], outside this data root.
   /// Active turns or another backup return busy. New operations are rejected

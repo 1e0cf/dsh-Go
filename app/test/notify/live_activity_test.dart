@@ -329,6 +329,26 @@ void main() {
     }
   });
 
+  test('a private live activity retains its target without details or a blind approval (#4194)', () {
+    final live = liveActivityOf(
+      pet: _pet(PetStateName.notification, target: a),
+      runs: [_run('a', title: 'hidden title')],
+      pending: [const PetPending(host: _local, sessionId: 'a', key: 'req-42', detail: 'hidden command')],
+      hideDetails: true,
+    )!;
+    final push = LivePush(enabled: true, hideDetails: true, activity: live);
+    expect(live.kind, LiveKind.waiting);
+    expect(live.eventId, 'req-42');
+    expect(live.target, a);
+    expect(live.text, live.publicText);
+    expect(live.requestId, isNull);
+    expect(live.approveLabel, isNull);
+    expect(live.declineLabel, isNull);
+    expect(push.toMap().toString(), isNot(contains('hidden')));
+    expect(push.toMap()['hideDetails'], isTrue);
+    expect(push, isNot(LivePush(enabled: true, hideDetails: false, activity: live)));
+  });
+
   test('waiting approval carries requestId & button labels; plan review and synthetic keys omit requestId', () {
     final approval = liveActivityOf(
       pet: _pet(PetStateName.notification, target: a),

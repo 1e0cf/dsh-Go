@@ -60,6 +60,7 @@ class AndroidShellController internal constructor(
             config.second == "shizuku" && shizukuStatus["installed"] != true -> "shizukuMissing"
             config.second == "shizuku" && shizukuStatus["running"] != true -> "shizukuStopped"
             config.second == "shizuku" && shizukuStatus["granted"] != true -> "permissionRequired"
+            config.second == "shizuku" && shizuku?.cleanupFailed == true -> "cleanupFailed"
             config.second == "adb" && adbStatus["paired"] != true -> "adbNotPaired"
             else -> "notConnected"
         }

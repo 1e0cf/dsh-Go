@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dsh_app/remote/link_status.dart';
 import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
@@ -22,9 +23,17 @@ final _routing = activeConnectionProvider.overrideWith((ref) {
   );
 });
 
+class _Link extends Fake implements HostLink {
+  int kicks = 0;
+
+  @override
+  void kick() => kicks++;
+}
+
 class _Peer {
   _Peer(this.label, this.host, this.client, this.hold);
   final String label;
+  final link = _Link();
   final FakeDsh host;
   final DshClient client;
   final ReplyHold hold;
@@ -86,6 +95,7 @@ class _Harness {
     final b = await _Peer.start('B');
     final c = ProviderContainer(overrides: [
       _peers.overrideWithValue({HostRef.local: a, _remote: b}),
+      hostLinkProvider(_remote).overrideWithValue(b.link),
       _routing,
     ]);
     final h = _Harness(a, b, c);
@@ -229,6 +239,34 @@ void main() {
     expect(h.b.answers, isEmpty);
   }));
 
+  test('a reused session ID exposes no previous Host history or inbox while the new snapshot is pending',
+      () => scenario((h) async {
+    expect(h.chat.header?.cwd, '/peer-A');
+    expect(h.state.pending.single.inboxId, 'queue-run-1');
+    h.b.host.onOpen = (socket, id, endpoint, _) {
+      if (endpoint == 'session/follow') h.b.follows++;
+    };
+    h.container.read(activeHostProvider.notifier).select(_remote);
+    h.container.read(currentSessionProvider.notifier).select('S');
+    await h.container.pump();
+    await waitSync(() => h.b.follows == 1, 'B waiting for snapshot');
+    expect(h.state.controlReady, isFalse);
+    expect(h.chat.header, isNull);
+    expect(h.chat.events, isEmpty);
+    expect(h.state.turns, isEmpty);
+    expect(h.state.pending, isEmpty);
+  }));
+
+  test('manual sync probes the selected remote link once without dropping a live generation', () => scenario((h) async {
+    await h.select(_remote, h.b);
+    final generation = h.b.client.mux.generation;
+    final sync = h.chat.resync();
+    expect(h.chat.resync(), same(sync));
+    expect(await sync, isTrue);
+    expect(h.b.link.kicks, 1);
+    expect(h.b.client.mux.generation, same(generation));
+  }));
+
   test('same host follow replacement keeps unanswered requests', () => scenario((h) async {
     h.a.ask('pending-same-host');
     await waitSync(() => h.state.openApproval?.eventId == 'pending-same-host', 'pending same Host approval');
@@ -244,6 +282,7 @@ void main() {
     h.extras.add(replacement);
     h.container.updateOverrides([
       _peers.overrideWithValue({HostRef.local: replacement, _remote: h.b}),
+      hostLinkProvider(_remote).overrideWithValue(h.b.link),
       _routing,
     ]);
     await h.container.pump();
@@ -363,6 +402,7 @@ void main() {
           h.extras.add(replacement);
           h.container.updateOverrides([
             _peers.overrideWithValue({HostRef.local: replacement, _remote: h.b}),
+            hostLinkProvider(_remote).overrideWithValue(h.b.link),
             _routing,
           ]);
           await h.container.pump();

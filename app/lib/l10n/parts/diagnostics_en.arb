@@ -1,4 +1,10 @@
 {
+  "diagnosticsMemoryTitle": "App process memory",
+  "diagnosticsMemoryHint": "Excludes separate engine and child processes. PSS counts a share of shared pages, RSS counts them in full. Don’t add the two.",
+  "diagnosticsMemoryJava": "Java heap",
+  "diagnosticsMemoryNative": "Native heap",
+  "diagnosticsMemoryGraphics": "Graphics",
+  "diagnosticsMemoryCode": "Code and resources",
   "automaticDiagnosticsRecover": "Recover local records",
   "automaticDiagnosticsRecoverHint": "Restores local analysis records only—skips past failures and won’t resend old requests.",
   "automaticDiagnosticsTitle": "Automatic failure analysis",

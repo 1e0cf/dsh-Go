@@ -229,6 +229,7 @@ List<ChatRow> deriveRows({
   bool foldTurns = false,
   List<TurnArtifacts> artifacts = const [],
   bool compactTools = false,
+  bool expandTools = false,
 }) {
   debugDeriveRowsCount++;
   // Her conversation (伙伴小屋): what she used is folded away, one call or many,
@@ -255,7 +256,9 @@ List<ChatRow> deriveRows({
     // 带原生卡片的调用单独成行,把前后切成几段,每段照旧(≥ 3 次成组)。
     var run = <ToolChatItem>[];
     void flushRun({bool live = false}) {
-      if (run.length >= groupAt) {
+      // Ordinary tools stay separate in detail mode so the sliver only builds
+      // visible output. Keep image batches on their existing thumbnail budget.
+      if (run.length >= groupAt && (!expandTools || run.any((tool) => ToolView.of(tool).hasImages))) {
         rows.add(ToolGroupRow(run, live: live));
       } else {
         for (final tool in run) {

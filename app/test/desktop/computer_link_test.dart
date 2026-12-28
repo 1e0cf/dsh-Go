@@ -22,6 +22,7 @@ class _Host {
   int dshMuxStatus = 404;
   Completer<void>? blockDshStart;
   bool dropDshStartSocket = false;
+  String? dshFailure;
   final seen = <String>[];
   final dshStartEntered = Completer<void>();
 
@@ -45,9 +46,14 @@ class _Host {
             return;
           }
           if (host.blockDshStart case final gate?) await gate.future;
-          host.dsh = host.started;
+          if (host.dshFailure case final message?) {
+            status = 500;
+            body = {'error': {'message': message}};
+          } else {
+            host.dsh = host.started;
+          }
         }
-        body = host.dsh;
+        body ??= host.dsh;
       } else {
         status = host.dshMuxStatus;
         if (status == 401) host.dshMuxStatus = 404;
@@ -456,6 +462,21 @@ void main() {
     await l.useDsh();
     expect(l.dshInstalled, isTrue);
     expect(l.hasDsh, isTrue);
+  });
+
+  test('missing npm leaves DSH uninstalled so installation can be retried', () async {
+    final l = link();
+    await l.open();
+    host.dshFailure = 'installing DSH failed: npm was not found on this host.';
+    await expectLater(l.useDsh(install: true), throwsA(isA<DshHttpException>()));
+    expect(l.dshInstalled, isFalse);
+    expect(l.hasDsh, isFalse);
+
+    host.dshFailure = null;
+    await l.useDsh(install: true);
+    expect(l.dshInstalled, isTrue);
+    expect(l.hasDsh, isTrue);
+    expect(host.seen.where((s) => s.startsWith('POST')), hasLength(2));
   });
 
   test('failed useDsh clears in-flight lock so a subsequent retry succeeds', () async {

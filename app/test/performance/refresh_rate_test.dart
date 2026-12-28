@@ -221,6 +221,50 @@ void main() {
       expect(calls, ['setRefreshRateMode auto', 'setRefreshRateMode max', 'setRefreshRateMode system']);
     });
 
+    for (final mode in [RefreshRateMode.max, RefreshRateMode.system]) {
+      testWidgets('leaving auto for ${mode.name} releases the Android motion vote before returning', (tester) async {
+        final calls = record();
+        final service = RefreshRateService.instance;
+        service.start();
+        frames(10, cadence, from: blink);
+        await service.setMode(mode);
+        await service.setMode(RefreshRateMode.auto);
+        await tester.pump(RefreshRateService.idleAfter);
+        expect(calls, [
+          'setRefreshRateMode auto',
+          'setFrameActive true',
+          'setRefreshRateMode ${mode.name}',
+          'setFrameActive false',
+          'setRefreshRateMode auto',
+        ]);
+      });
+    }
+
+    testWidgets('a replacement Android activity gets the current mode and motion vote', (tester) async {
+      final calls = record();
+      final service = RefreshRateService.instance;
+      service.start();
+      await play(tester, 10, cadence, from: blink);
+      await tester.pump();
+      calls.clear();
+      service.restoreAndroidVote();
+      await tester.pump();
+      expect(calls, ['setRefreshRateMode auto', 'setFrameActive true']);
+
+      await tester.pump(RefreshRateService.idleAfter);
+      calls.clear();
+      service.restoreAndroidVote();
+      await tester.pump();
+      expect(calls, ['setRefreshRateMode auto', 'setFrameActive false']);
+
+      await service.setMode(RefreshRateMode.max);
+      await tester.pump();
+      calls.clear();
+      service.restoreAndroidVote();
+      await tester.pump();
+      expect(calls, ['setRefreshRateMode max']);
+    });
+
     testWidgets('passive-only tickers and passive wallpaper frames never activate 120 Hz', (tester) async {
       final calls = record();
       final service = RefreshRateService.instance..start();
@@ -406,6 +450,7 @@ void main() {
       frames(10, cadence, from: blink);
       await service.setMode(RefreshRateMode.max);
       await service.setMode(RefreshRateMode.auto);
+      service.restoreAndroidVote();
       await tester.pump();
       expect(calls, [
         'setRefreshRateMode auto',

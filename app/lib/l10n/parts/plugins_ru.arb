@@ -169,6 +169,7 @@
   "pluginsMarketTitle": "Каталог плагинов",
   "pluginsConnectToManage": "Подключитесь к движку, чтобы управлять плагинами",
   "pluginsSafeModeOperationsBlocked": "В безопасном режиме нельзя устанавливать или удалять плагины",
+  "pluginsRemoteNativeHint": "В чате через DSH Remote не видны встроенные кнопки плагинов и состояние субагентов. Откройте приложение на компьютере хоста.",
   "pluginsRelayToggleOnly": "{host} · Через ретранслятор можно только включать и выключать плагины. Устанавливайте на том компьютере.",
   "pluginsInstallThisPhone": "Установка на: Это устройство",
   "pluginsInstallHost": "Установка на: {host}",

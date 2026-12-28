@@ -9,6 +9,7 @@ import '../../runtime/runtime_state.dart';
 import '../../state/android_features.dart';
 import '../../state/engine_control.dart';
 import '../../state/safe_mode_state.dart';
+import '../../state/settings_state.dart';
 import '../common/status_chip.dart';
 import '../engine/diagnostics_export_card.dart';
 import '../engine/engine_status.dart';
@@ -51,6 +52,7 @@ class FailureCardModel {
     bool hasThirdPartyPlugins = false,
     bool held = false,
     bool tawcRecoveryAvailable = false,
+    bool engineRepairAvailable = false,
     bool rootMaintenanceAvailable = false,
   }) {
     if (f.safeMode && f.kind.isFatal) {
@@ -75,6 +77,7 @@ class FailureCardModel {
           primary: tawcRecoveryAvailable ? FailureAction.retryWithTawcroot : FailureAction.retry,
           secondary: [
             if (tawcRecoveryAvailable) FailureAction.retry,
+            if (engineRepairAvailable) FailureAction.reinstallEngine,
             // HarmonyOS: a safe run that couldn't launch can still go back to the person's own configuration.
             if (f.safeMode && f.causeUnknown) FailureAction.startNormal,
             if (rootMaintenanceAvailable) FailureAction.enterRootMaintenance,
@@ -175,6 +178,7 @@ enum FailureAction {
   enterRootMaintenance,
   retry,
   retryWithTawcroot,
+  reinstallEngine,
   startNormal,
   background,
   remote,
@@ -187,12 +191,32 @@ enum FailureAction {
     FailureAction.enterRootMaintenance => appL10n.fileSharingFailureAction,
     FailureAction.retry => appL10n.commonRetry,
     FailureAction.retryWithTawcroot => appL10n.phoneFailureRetryWithTawcroot,
+    FailureAction.reinstallEngine => appL10n.phoneFailureReinstallEngine,
     FailureAction.startNormal => appL10n.phoneFailureStartNormal,
     FailureAction.background => appL10n.phoneEngineKeepAlive,
     FailureAction.remote => appL10n.commonRemoteHost,
     FailureAction.showLog => appL10n.commonViewLogs,
   };
 }
+
+/// An interrupted HarmonyOS boot record can just mean the OS reclaimed the
+/// app. With manual start, leave that first notice on the engine page. A
+/// current process exit carries an error or launch failure and stays visible.
+final homeEngineFailureProvider = Provider<bool>((ref) {
+  final status = ref.watch(localRuntimeProvider.select((s) => s.status));
+  if (!EngineFailureCard.visibleFor(status)) return false;
+  final failure = status.failure!;
+  final uncleanBoot =
+      failure.kind == FailureKind.killed &&
+      failure.causeUnknown &&
+      !failure.safeMode &&
+      failure.exitCode == 0 &&
+      status.error == null &&
+      status.launchFailureReason == null &&
+      status.strikes < 2 &&
+      EngineControl.shouldAutoStart(status);
+  return !uncleanBoot || ref.watch(settingsProvider.select((s) => s.autoStartLocal));
+});
 
 /// Card for an engine that stopped on its own: why, and what to do about it. Renders
 /// nothing unless there is a failure and the engine is idle, so it can be dropped into
@@ -228,6 +252,8 @@ class EngineFailureCard extends ConsumerWidget {
       hasThirdPartyPlugins: thirdParty.isNotEmpty,
       held: held,
       tawcRecoveryAvailable: status.tawcRecoveryAvailable,
+      engineRepairAvailable:
+          ref.watch(operatingSystemProvider) == 'android' && SafeModeActions.canReinstallEngine(status),
       rootMaintenanceAvailable: rootMaintenanceAvailable,
     );
     final hazards = failure.safeMode && failure.kind.isFatal
@@ -250,6 +276,8 @@ class EngineFailureCard extends ConsumerWidget {
           unawaited(SafeModeActions.retry(context));
         case FailureAction.retryWithTawcroot:
           unawaited(SafeModeActions.retryWithTawcroot(context));
+        case FailureAction.reinstallEngine:
+          unawaited(SafeModeActions.reinstallEngine(context));
         case FailureAction.startNormal:
           unawaited(SafeModeActions.startNormal(context));
         case FailureAction.showLog:

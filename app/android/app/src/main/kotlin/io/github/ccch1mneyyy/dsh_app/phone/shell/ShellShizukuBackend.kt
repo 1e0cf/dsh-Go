@@ -44,6 +44,8 @@ internal class ShellShizukuBackend(private val context: Context, private val onC
         }
     }
 
+    val cleanupFailed: Boolean get() = synchronized(guard) { current?.cleanup?.failed == true }
+
     fun status(): Map<String, Any?> = mapOf(
         "installed" to (runCatching { context.packageManager.getApplicationInfo("moe.shizuku.privileged.api", 0); true }.getOrDefault(false) || Sui.isSui()),
         "running" to running(), "granted" to granted(),

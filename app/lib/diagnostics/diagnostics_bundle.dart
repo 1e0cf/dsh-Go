@@ -24,8 +24,10 @@ import '../phone/phone_channel.dart';
 import '../runtime/runtime_bridge.dart';
 import '../performance/performance_state.dart';
 import '../runtime/runtime_state.dart';
+import '../state/android_features.dart';
 import '../state/app_info.dart';
 import '../state/connection_state.dart';
+import '../state/ios_phone_link_state.dart';
 import '../state/settings_state.dart';
 import '../state/phone_state.dart' show phoneChannelProvider;
 import '../state/voice_settings.dart';
@@ -46,7 +48,9 @@ class DiagnosticsSnapshot {
     required this.status,
     required this.settings,
     this.native = const NativeDiagnostics(),
+    this.appProcessMemory = const {},
     this.phone = const PhoneStatus.notReady(),
+    this.iosLink,
     this.connection = const {},
     this.performance = const {},
     this.voiceMode = VoiceMode.auto,
@@ -60,9 +64,13 @@ class DiagnosticsSnapshot {
   final RuntimeStatus status;
   final AppSettings settings;
   final NativeDiagnostics native;
+  final Map<String, int> appProcessMemory;
 
   /// A current local status sample; notReady means no observation, not disabled.
   final PhoneStatus phone;
+
+  /// On iOS, only facts already observed by the developer connection page.
+  final Map<String, Object?>? iosLink;
 
   /// Last observed connection state and remote link stage; may be stale.
   /// `not_observed` means no active observation is currently retained.
@@ -117,8 +125,10 @@ abstract final class DiagnosticsBundle {
         if (s.phone.ready) ...{
           'enabled': s.phone.enabled,
           'bridgeListening': s.phone.bridgeListening,
-          'a11y': {'enabled': s.phone.a11y.enabled, 'serviceConnected': s.phone.a11y.serviceConnected},
+          if (s.iosLink == null)
+            'a11y': {'enabled': s.phone.a11y.enabled, 'serviceConnected': s.phone.a11y.serviceConnected},
         },
+        'iosLink': ?s.iosLink,
       },
       'connection': s.connection,
       'performance': s.performance,
@@ -181,7 +191,11 @@ abstract final class DiagnosticsBundle {
 
     final crash = DiagnosticsBundle.crash(s.status);
     return [
-      jsonFile('summary.json', summary(s)),
+      // Manual ZIP only. The shared summary also goes to the diagnostics tool.
+      jsonFile('summary.json', {
+        ...summary(s),
+        if (s.appProcessMemory.isNotEmpty) 'appProcessMemory': s.appProcessMemory,
+      }),
       jsonFile('settings.json', settingsSummary(s.settings)),
       if (s.systemIme case final evidence?) jsonFile('system-ime.json', evidence.toJson()),
       if (crash != null) jsonFile('crash.json', crash),
@@ -195,9 +209,45 @@ abstract final class DiagnosticsBundle {
   static Uint8List build(DiagnosticsSnapshot s) => buildZip(entries(s), modified: s.at);
 }
 
+// Reading the setup controller for the first time would open its event channel
+// and query native pairing status. A diagnostics export must not start either.
+Map<String, Object?>? _observedIosLink(Ref ref) {
+  if (ref.read(phoneLinkApiProvider) == null) return null;
+  final link = ref.exists(phoneLinkProvider) ? ref.read(phoneLinkProvider).status : null;
+  if (link == null) return const {'observed': false};
+  // Keep fixed names and flags only. No application routes, clipboard or raw diagnostics.
+  Map<String, bool> checks(Map<String, bool> values) => {
+    for (final name in const ['vpnReachable', 'pairingVerified', 'lockdownReady', 'ddiMounted']) name: ?values[name],
+  };
+  return {
+    'observed': true,
+    'enabled': link.enabled,
+    'buildAvailable': link.buildAvailable,
+    'phase': link.phase.name,
+    'checks': checks(link.checks),
+    'pairingPresent': link.pairingPresent,
+    'xctestEnabled': link.xctestEnabled,
+    'ddiCached': link.ddiCached,
+    if (link.lastCheckPassed case final passed?)
+      'lastCheck': {
+        'phase': ?link.lastCheckPhase?.name,
+        'passed': passed,
+        'checks': checks(link.lastCheckChecks),
+        'capabilities': {
+          for (final name in const ['screenshot', 'apps', 'launch', 'touch']) name: ?link.lastCheckCapabilities[name],
+        },
+      },
+  };
+}
+
 /// Reads a [DiagnosticsSnapshot] from the app's state and Android. Every
 /// source is optional: a part that can't be read is left out.
-Future<DiagnosticsSnapshot> collectDiagnostics(Ref ref, DateTime at, {bool includeSystemIme = false}) async {
+Future<DiagnosticsSnapshot> collectDiagnostics(
+  Ref ref,
+  DateTime at, {
+  bool includeSystemIme = false,
+  bool includeAppProcessMemory = false,
+}) async {
   final runtime = ref.read(localRuntimeProvider);
   final logs = ref.read(localRuntimeLogsProvider);
   final settings = ref.read(settingsProvider);
@@ -214,6 +264,9 @@ Future<DiagnosticsSnapshot> collectDiagnostics(Ref ref, DateTime at, {bool inclu
     }
   }
 
+  final memory = includeAppProcessMemory && ref.read(operatingSystemProvider) == 'android'
+      ? await attempt(channel.appProcessMemory, const <String, int>{})
+      : const <String, int>{};
   final native = await attempt(channel.info, const NativeDiagnostics());
   final phone = await attempt(() => ref.read(phoneChannelProvider).status(), const PhoneStatus.notReady());
   // The log file outlives the app process; the in-memory log is the
@@ -232,7 +285,9 @@ Future<DiagnosticsSnapshot> collectDiagnostics(Ref ref, DateTime at, {bool inclu
     at: at,
     status: status,
     settings: settings,
+    iosLink: _observedIosLink(ref),
     native: native,
+    appProcessMemory: memory,
     phone: phone,
     connection: ref.read(connectionDiagnosticsProvider).snapshot,
     performance: performanceDiagnostics(ref),

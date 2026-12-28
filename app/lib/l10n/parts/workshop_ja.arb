@@ -76,6 +76,7 @@
   "workshopErrorNetwork": "ネットワークに接続できません。しばらくしてからお試しください。",
   "workshopErrorTimeout": "リクエストがタイムアウトしました。しばらくしてからお試しください。",
   "workshopErrorServer": "ワークショップサービスで一時的なエラーが発生しました。しばらくしてからお試しください。",
+  "workshopErrorCapacity": "ワークショップのサーバーの容量が不足しています。管理者が空き容量を確保してから、もう一度お試しください。",
   "workshopErrorRateLimited": "操作が集中しています。少し待ってからもう一度お試しください。",
   "workshopErrorBadData": "ワークショップからのデータに異常があったため無視しました。しばらくしてからお試しください。",
   "workshopErrorCatalogChanged": "この作品は今変更されました。更新してから確認してください。",

@@ -195,6 +195,7 @@ class RuntimeStatus {
     this.healthyAt,
     this.networkBlocked = false,
     this.networkBlockedAt,
+    this.startupTimeoutMinutes,
     this.directEngineEnabled = false,
     this.directEngineAvailable = false,
     this.directEngineActive = false,
@@ -275,6 +276,9 @@ class RuntimeStatus {
   /// When the latest such block started; kept after it lifts.
   final DateTime? networkBlockedAt;
 
+  /// Android startup-token wait for the next launch. Absent on older hosts.
+  final int? startupTimeoutMinutes;
+
   /// App-local launch option. Unknown/older runtimes remain on the default path.
   final bool directEngineEnabled;
   final bool directEngineAvailable;
@@ -321,6 +325,7 @@ class RuntimeStatus {
   final String? documentsAuthority;
 
   Map<String, Object?> get launchDiagnostics => {
+    if (startupTimeoutMinutes != null) 'startupTimeoutMinutes': startupTimeoutMinutes,
     'directEngineEnabled': directEngineEnabled,
     'directEngineAvailable': directEngineAvailable,
     'directEngineActive': directEngineActive,
@@ -379,6 +384,7 @@ class RuntimeStatus {
       final num ms => DateTime.fromMillisecondsSinceEpoch(ms.toInt()),
       _ => null,
     },
+    startupTimeoutMinutes: (map['startupTimeoutMinutes'] as num?)?.toInt(),
     directEngineEnabled: map['directEngineEnabled'] == true,
     directEngineAvailable: map['directEngineAvailable'] == true,
     directEngineActive: map['directEngineActive'] == true,
@@ -754,6 +760,10 @@ class RuntimeBridge {
       return false;
     }
   }
+
+  /// The Android engine snapshots the timeout at launch, including automatic restarts.
+  Future<void> setStartupTimeoutMinutes(int minutes) =>
+      _methods.invokeMethod<void>('setStartupTimeoutMinutes', {'minutes': minutes});
 
   /// Takes effect on the next start; native code rejects changes while active.
   Future<void> setDirectEngine(bool enabled) => _methods.invokeMethod<void>('setDirectEngine', {'enabled': enabled});

@@ -416,6 +416,8 @@ class ModelChannelUseResult {
     required this.state,
     this.hotSwitched = false,
     this.restartRequired = false,
+    this.catalogRestartRequired = false,
+    this.restartInstances,
     this.closedLive = 0,
   });
 
@@ -426,6 +428,8 @@ class ModelChannelUseResult {
       state: ModelChannels.fromJson(stateSource),
       hotSwitched: asBool(map['hotSwitched']) ?? false,
       restartRequired: asBool(map['restartRequired']) ?? false,
+      catalogRestartRequired: asBool(map['catalogRestartRequired']) ?? false,
+      restartInstances: map['restartInstances'] == null ? null : _asStringMap(map['restartInstances']),
       closedLive: asInt(map['closedLive']) ?? 0,
     );
   }
@@ -433,6 +437,14 @@ class ModelChannelUseResult {
   final ModelChannels state;
   final bool hotSwitched;
   final bool restartRequired;
+
+  /// The gateway already switched. Running Codex processes still use the
+  /// model catalog from launch until the user restarts them.
+  final bool catalogRestartRequired;
+
+  /// Only these session keys and process instances need the new launch settings.
+  /// Absent for Hosts that expect a backend-wide restart.
+  final Map<String, String>? restartInstances;
   final int closedLive;
 }
 
@@ -495,18 +507,30 @@ class AgentApiKeys {
 }
 
 class AgentCustomAgent {
-  const AgentCustomAgent({required this.id, required this.label, required this.command, required this.args});
+  const AgentCustomAgent({
+    required this.id,
+    required this.label,
+    required this.command,
+    required this.args,
+    this.hostMcp = true,
+  });
 
   factory AgentCustomAgent.fromJson(Object? json) {
     final map = asMapOrEmpty(json);
-    return AgentCustomAgent(id: asString(map['id']) ?? '', label: asString(map['label']) ?? '',
-      command: asString(map['command']) ?? '', args: asStringList(map['args']));
+    return AgentCustomAgent(
+      id: asString(map['id']) ?? '',
+      label: asString(map['label']) ?? '',
+      command: asString(map['command']) ?? '',
+      args: asStringList(map['args']),
+      hostMcp: map['hostMcp'] != false,
+    );
   }
 
   final String id;
   final String label;
   final String command;
   final List<String> args;
+  final bool hostMcp;
 }
 
 class AgentInstallResult {

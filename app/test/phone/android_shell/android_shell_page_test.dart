@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dsh_app/l10n/l10n.dart';
+import 'package:dsh_app/phone/android_shell_channel.dart';
 import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/phone_state.dart';
 import 'package:dsh_app/state/plugins_state.dart' show localSafeModeProvider;
@@ -51,7 +52,10 @@ Future<ShellNative> _pump(
     goldenApp(
       home: const AndroidShellPage(),
       brightness: Brightness.light,
-      overrides: [phoneProvider.overrideWith(() => _Phone(enabled: phoneEnabled)), ...overrides],
+      overrides: [
+        phoneProvider.overrideWith(() => _Phone(enabled: phoneEnabled)),
+        ...overrides,
+      ],
     ),
   );
   await settlePhone(tester);
@@ -220,6 +224,22 @@ void main() {
     expect(_switch(tester).value, isFalse);
   });
 
+  testWidgets('a later Shizuku grant clears the old permission warning without connecting', (tester) async {
+    final stopped = shellStatus(enabled: true, reasonCode: 'shizukuStopped')
+      ..['shizuku'] = {'installed': true, 'running': false, 'granted': false};
+    final native = await _pump(tester, native: ShellNative(status: stopped));
+    native.replies['androidShellRequestPermission'] = false;
+    await _tap(tester, 'android-shell-authorize');
+    expect(find.byKey(const ValueKey('android-shell-operation-error')), findsOneWidget);
+
+    native.status = shellStatus(enabled: true, shizukuGranted: true, reasonCode: 'notConnected');
+    await leaveAndResume(tester);
+    expect(find.byKey(const ValueKey('android-shell-operation-error')), findsNothing);
+    expect(find.byKey(const ValueKey('android-shell-connect-shizuku')), findsOneWidget);
+    expect(native.callsOf('androidShellRequestPermission'), hasLength(1));
+    expect(native.callsOf('androidShellConnect'), isEmpty);
+  });
+
   testWidgets('Shizuku connect is explicit and does not use display methods', (tester) async {
     final native = await _pump(
       tester,
@@ -231,6 +251,72 @@ void main() {
     expect(native.callsOf('androidShellConnect').single.arguments, isEmpty);
     expect(native.callsOf('setBackgroundMode'), isEmpty);
     expect(native.callsOf('requestShizukuPermission'), isEmpty);
+  });
+
+  testWidgets('a failed Shizuku connection does not ask for a wireless debugging port', (tester) async {
+    final native = await _pump(
+      tester,
+      native: ShellNative(status: shellStatus(enabled: true, shizukuGranted: true, reasonCode: 'notConnected')),
+    );
+    native.replies['androidShellConnect'] = {'ok': false, 'errorCode': 'connectFailed'};
+    await _tap(tester, 'android-shell-connect-shizuku');
+    expect(find.text(appL10n.androidShellErrorServiceConnectFailed), findsOneWidget);
+    expect(find.text(appL10n.androidShellErrorConnectFailed), findsNothing);
+
+    native.status = shellStatus(enabled: true, ready: true, shizukuGranted: true, uid: 2000, reasonCode: null);
+    await leaveAndResume(tester);
+    expect(find.text(appL10n.androidShellErrorServiceConnectFailed), findsNothing);
+    expect(native.callsOf('androidShellConnect'), hasLength(1));
+  });
+
+  testWidgets('pending Shizuku cleanup is reported once, including after reopening settings', (tester) async {
+    final native = await _pump(
+      tester,
+      native: ShellNative(status: shellStatus(enabled: true, shizukuGranted: true, reasonCode: 'cleanupFailed')),
+    );
+    expect(find.text(appL10n.androidShellErrorShizukuCleanup), findsOneWidget);
+    native.replies['androidShellConnect'] = {'ok': false, 'errorCode': 'cleanupFailed'};
+    await _tap(tester, 'android-shell-connect-shizuku');
+    expect(find.text(appL10n.androidShellErrorShizukuCleanup), findsOneWidget);
+    expect(find.text(appL10n.androidShellErrorCleanupFailed), findsNothing);
+    await openPhoneFold(tester, 'android-shell-details');
+    expect(find.text(appL10n.androidShellErrorCode('cleanupFailed')), findsOneWidget);
+
+    native.status = shellStatus(enabled: true, shizukuGranted: true, reasonCode: 'notConnected');
+    await tester.tap(find.text(appL10n.androidShellRefresh));
+    await settlePhone(tester);
+    expect(find.text(appL10n.androidShellErrorShizukuCleanup), findsNothing);
+    expect(native.callsOf('androidShellConnect'), hasLength(1));
+    expect(native.callsOf('androidShellRequestPermission'), isEmpty);
+    expect(native.callsOf('androidShellStop'), isEmpty);
+  });
+
+  testWidgets('a cleanup error returned only by connect is cleared on a confirmed ready link', (tester) async {
+    final native = await _pump(
+      tester,
+      native: ShellNative(status: shellStatus(enabled: true, shizukuGranted: true, reasonCode: 'notConnected')),
+    );
+    native.replies['androidShellConnect'] = {'ok': false, 'errorCode': 'cleanupFailed'};
+    await _tap(tester, 'android-shell-connect-shizuku');
+    expect(find.text(appL10n.androidShellErrorShizukuCleanup), findsOneWidget);
+    native.status = shellStatus(enabled: true, ready: true, shizukuGranted: true, uid: 2000, reasonCode: null);
+    await leaveAndResume(tester);
+    expect(find.text(appL10n.androidShellErrorShizukuCleanup), findsNothing);
+    expect(find.text(appL10n.androidShellReady), findsOneWidget);
+    expect(
+      androidShellErrorText(appL10n, 'cleanupFailed', backend: AndroidShellBackend.adb),
+      appL10n.androidShellErrorCleanupFailed,
+    );
+  });
+
+  testWidgets('ADB connection failures still explain the wireless debugging port', (tester) async {
+    await _pump(
+      tester,
+      native: ShellNative(
+        status: shellStatus(enabled: true, backend: 'adb', adbPaired: true, reasonCode: 'connectFailed'),
+      ),
+    );
+    expect(find.text(appL10n.androidShellErrorConnectFailed), findsOneWidget);
   });
 
   testWidgets('pairing and connection forms separate ports and discard the code', (tester) async {
@@ -426,7 +512,11 @@ void main() {
     });
 
     testWidgets('unlocked: a third choice, switching to it is a high-risk confirmation', (tester) async {
-      final native = await _pump(tester, native: ShellNative(status: _rootStatus()), overrides: _root(unlocked: true));
+      final native = await _pump(
+        tester,
+        native: ShellNative(status: _rootStatus()),
+        overrides: _root(unlocked: true),
+      );
       await _tap(tester, 'android-shell-backend-root');
       expect(find.text(appL10n.androidShellRootRiskTitle), findsOneWidget);
       expect(find.byKey(const ValueKey('risk-silence')), findsNothing);
@@ -439,7 +529,11 @@ void main() {
     });
 
     testWidgets('declining the notice keeps the backend', (tester) async {
-      final native = await _pump(tester, native: ShellNative(status: _rootStatus()), overrides: _root(unlocked: true));
+      final native = await _pump(
+        tester,
+        native: ShellNative(status: _rootStatus()),
+        overrides: _root(unlocked: true),
+      );
       await _tap(tester, 'android-shell-backend-root');
       await tester.tap(find.descendant(of: find.byType(SheetHeader), matching: find.byType(SheetIconButton)));
       await tester.pumpAndSettle();
@@ -449,7 +543,9 @@ void main() {
     testWidgets('a Root selection left by a removed plugin says why and switches back', (tester) async {
       final native = await _pump(
         tester,
-        native: ShellNative(status: _rootStatus(backend: 'root', available: false, reasonCode: 'rootPluginRequired')),
+        native: ShellNative(
+          status: _rootStatus(backend: 'root', available: false, reasonCode: 'rootPluginRequired'),
+        ),
       );
       expect(find.byKey(const ValueKey('android-shell-root-locked')), findsOneWidget);
       expect(find.byKey(const ValueKey('android-shell-backend-root')), findsNothing);

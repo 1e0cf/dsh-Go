@@ -9,7 +9,7 @@ import 'support/fake_relay.dart';
 
 class _Backend extends FakeRelayBackend implements RelayNetworkBackend {
   _Backend() : super(user: sampleRelayUser);
-  final pending = Completer<RemoteNetworkStatus?>();
+  var pending = Completer<RemoteNetworkStatus?>();
   int inspections = 0;
   RelayStateCallback? stateChanged;
   @override
@@ -69,6 +69,26 @@ void main() {
     expect(await result, isNull);
     expect(link.currentClient, same(client));
     expect(link.status.network?.roundTripTime, isNull);
+  });
+
+  test('an immediate inspection on a new path does not join the old pending measurement (#4200)', () async {
+    final backend = _Backend();
+    final link = await open(backend);
+    final retired = backend.pending;
+    final old = link.inspectNetwork();
+    backend.stateChanged!(RelayConnectionState.reconnecting, null);
+    backend.stateChanged!(RelayConnectionState.connected, null);
+    backend.pending = Completer<RemoteNetworkStatus?>();
+    final current = link.inspectNetwork();
+    expect(backend.inspections, 2);
+    retired.complete(const RemoteNetworkStatus(path: RelayPath.relay));
+    expect(await old, isNull);
+    expect(link.inspectNetwork(), same(current));
+    const value = RemoteNetworkStatus(path: RelayPath.lan, roundTripTime: Duration(milliseconds: 8));
+    backend.pending.complete(value);
+    expect(await current, same(value));
+    expect(link.status.network, same(value));
+    expect(link.status.path, RelayPath.lan);
   });
 
   test('an inspection finishing after close cannot revive a connection', () async {

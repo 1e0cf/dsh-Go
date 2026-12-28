@@ -94,7 +94,7 @@ whenToUse: The user wants to add something of their own to the dsh-go phone app 
 |---|---|---|---|---|
 | `composer.actions` | 2 | `label` 10 字 | `id` `label` `icon?` `effect?` | 有 `effect`：App 直接执行，不写代码；否则调 `on(id)` |
 | `message.actions` | 2 | `label` 12 字 | 同上 | 同上 |
-| `composer.strip` | 1 | `text` 24 字 | `id` `icon?` `text?` `panel?` | `panel` → 打开该面板；否则 `on(id)` |
+| `composer.strip` | 1 | `text` 60 字 | `id` `icon?` `text?` `panel?` | `panel` → 打开该面板；否则 `on(id)` |
 | `panels` | 4 | `title` 16 字 | `id` `title` `icon?` `placement?` `presentation?` `view?` | 视图里的按钮 / 行 / 选项 → `actions` |
 | `composer.tools` | 2 | `label` 8 字 | `id` `label` `icon?` `effect?` `panel?` `requires?` | `panel` / `effect` App 直接执行（两者只写一个）；否则 `on(id)` |
 | `session.actions` | 2 | `label` 12 字 | `id` `label` `icon?` `effect?` `requires?` | 同胶囊 |
@@ -125,7 +125,7 @@ export function apply(ctx) {
     // 胶囊 / 菜单项 / 状态条的点按：(scope, event) → 效果
     ctx.dshGo.on('paste-quote', (scope, event) => scope.clipboard ? { insert: `> ${scope.clipboard}` } : { toast: '剪贴板里没有文字' })
 
-    // 状态条：推 { text ≤ 24, icon?, tone? }；返回取消函数
+    // 状态条：推 { text ≤ 60, icon?, tone? }；返回取消函数
     ctx.dshGo.strip('today', (scope, emit, caps) => {
       const tick = () => emit({ text: caps.locale.startsWith('en') ? `Today ${count()}` : `今日 ${count()}` })
       tick()

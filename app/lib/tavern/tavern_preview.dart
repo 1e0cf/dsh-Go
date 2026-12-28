@@ -75,6 +75,9 @@ class PreviewTavern implements Tavern, TavernPreview {
   }
 
   @override
+  Future<List<TavernCardStorage>> characterStorage() async => [for (final card in _characterList()) (character: card, bytes: 0)];
+
+  @override
   Stream<List<TavernCharacter>> watchCharacters() => _watch(_characterList);
 
   @override
@@ -1339,6 +1342,9 @@ class PreviewTavern implements Tavern, TavernPreview {
   /// none to rejoin.
   @override
   Stream<TavernEvent> resumeTurn(String chatId) => const Stream.empty();
+
+  @override
+  Future<TavernInspectionCleanup> cleanupInspectionPrompts() async => (removed: 0, freedBytes: 0, compacted: true);
 
   @override
   Future<TavernBackupInfo> backup(String destinationPath) async =>

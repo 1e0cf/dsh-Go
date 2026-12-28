@@ -10,7 +10,9 @@ import 'package:dsh_app/remote/relay/relay_backend.dart';
 import 'package:dsh_app/remote/secret_store.dart';
 import 'package:dsh_app/remote/ssh/ssh_link.dart';
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/draft_store.dart';
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/new_chat_modes.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,7 +46,7 @@ void main() {
           (ref, config) => SshHostLink(
             config: config,
             loadSecrets: () => ref.read(hostsProvider.notifier).loadSecrets(config.id),
-            pinHostKey: (key) => ref.read(hostsProvider.notifier).pinHostKey(config.id, key),
+            pinHostKey: (key) => ref.read(hostsProvider.notifier).pinHostKey(config, key),
             transportFactory: server.connect,
             connectClient: connector.call,
             backoff: Backoff(initial: const Duration(milliseconds: 5), maxAttempts: 2),
@@ -199,14 +201,94 @@ void main() {
       expect(c.read(hostsProvider).ssh.map((h) => h.id), [sampleSsh.id, 'ssh-other']);
     });
 
+    test('removing a host while its account edit is binding drafts wins on disk and in memory', () async {
+      final c = container();
+      final hosts = c.read(hostsProvider.notifier);
+      await hosts.saveSsh(sampleSsh);
+      final edit = hosts.saveSsh(sampleSsh.copyWith(user: 'bob'));
+      final remove = hosts.removeSsh(sampleSsh.id);
+      await Future.wait([edit, remove]);
+      expect(c.read(hostsProvider).ssh, isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(HostsController.decodeSaved(prefs.getString(HostsController.prefsKey)), isEmpty);
+    });
+
+    test('a later Hive toggle uses the edited SSH account', () async {
+      final c = container();
+      final hosts = c.read(hostsProvider.notifier);
+      await hosts.saveSsh(sampleSsh.copyWith(joinHive: false));
+      await Future.wait([
+        hosts.saveSsh(sampleSsh.copyWith(user: 'bob', joinHive: false)),
+        hosts.setSshJoinHive(sampleSsh.id, true),
+      ]);
+      final host = c.read(hostsProvider).ssh.single;
+      expect(host.user, 'bob');
+      expect(host.joinHive, isTrue);
+    });
+
+    test('replacing an SSH account cannot inherit a permission awaiting confirmation before restart', () async {
+      final oldKey = jsonEncode(['ssh', sampleSsh.id, 'same']);
+      SharedPreferences.setMockInitialValues({
+        HostsController.prefsKey: jsonEncode([sampleSsh.toJson()]),
+        OwedSetups.preferenceKey: jsonEncode({
+          oldKey: {'permission': 'danger-full-access', 'preset': 'minimal'},
+        }),
+      });
+      final hosts = container().read(hostsProvider.notifier);
+      await hosts.saveSsh(sampleSsh.copyWith(user: 'bob'));
+      final prefs = await SharedPreferences.getInstance();
+      final saved = jsonDecode(prefs.getString(OwedSetups.preferenceKey)!) as Map;
+      expect(saved, isNot(contains(oldKey)));
+      final original = jsonEncode(['ssh', sampleSsh.id, 'same', sshDraftTarget(sampleSsh)]);
+      expect(saved[original], {'permission': 'danger-full-access', 'preset': 'minimal'});
+    });
+
+    test('removing an unopened SSH host keeps legacy drafts away from a reused id', () async {
+      final host = HostRef.ssh(sampleSsh.id);
+      final oldKey = chatDraftKey(host, 'same');
+      SharedPreferences.setMockInitialValues({
+        HostsController.prefsKey: jsonEncode([sampleSsh.toJson()]),
+        DraftStore.preferenceKey: jsonEncode({
+          oldKey: {'t': 'original draft', 'at': 2, 'scoped': true},
+        }),
+      });
+      final hosts = container().read(hostsProvider.notifier);
+      await hosts.removeSsh(sampleSsh.id);
+      final other = sampleSsh.copyWith(user: 'bob');
+      await hosts.saveSsh(other);
+      final cold = container();
+      await cold.read(draftStoreProvider.notifier).flush();
+      final restored = cold.read(draftStoreProvider).drafts;
+      expect(restored[chatDraftKey(host, 'same', sshTarget: sshDraftTarget(other))], isNull);
+      expect(restored[chatDraftKey(host, 'same', sshTarget: sshDraftTarget(sampleSsh))]?.text, 'original draft');
+    });
+
+    test('a pending key prompt cannot pin or reset a replacement host', () async {
+      final c = container();
+      final hosts = c.read(hostsProvider.notifier);
+      final unpinned = sampleSsh.copyWith(hostKeyFingerprint: () => null, hostKeyType: () => null);
+      await hosts.saveSsh(unpinned);
+      final moved = unpinned.copyWith(host: 'another.example.test');
+      const key = PresentedHostKey('ssh-ed25519', 'SHA256:old');
+      final save = hosts.saveSsh(moved);
+      expect(await hosts.pinHostKey(unpinned, key), isFalse);
+      await save;
+      expect(c.read(hostsProvider).ssh.single, moved);
+      await hosts.saveSsh(sampleSsh.copyWith(name: 'renamed'));
+      expect(await hosts.resetHostKey(moved), isFalse);
+      expect(c.read(hostsProvider).ssh.single.hostKeyFingerprint, sampleSsh.hostKeyFingerprint);
+      expect(await hosts.resetHostKey(sampleSsh), isTrue);
+      expect(c.read(hostsProvider).ssh.single.name, 'renamed');
+    });
+
     test('pin / reset host key', () async {
       final c = container();
       await loaded(c);
       final hosts = c.read(hostsProvider.notifier);
       await hosts.saveSsh(sampleSsh.copyWith(hostKeyFingerprint: () => null, hostKeyType: () => null));
-      await hosts.pinHostKey(sampleSsh.id, const PresentedHostKey('ssh-ed25519', 'SHA256:abc'));
+      await hosts.pinHostKey(c.read(hostsProvider).ssh.single, const PresentedHostKey('ssh-ed25519', 'SHA256:abc'));
       expect(c.read(hostsProvider).sshById(sampleSsh.id)!.hostKeyFingerprint, 'SHA256:abc');
-      await hosts.resetHostKey(sampleSsh.id);
+      await hosts.resetHostKey(c.read(hostsProvider).ssh.single);
       expect(c.read(hostsProvider).sshById(sampleSsh.id)!.hostKeyFingerprint, isNull);
     });
 
@@ -300,8 +382,8 @@ void main() {
       addTearDown(sub.close);
       await until(c, activeConnectionProvider, (s) => s.hasError, what: '指纹不一致');
       final link = c.read(hostLinkProvider(host));
-      await c.read(hostsProvider.notifier).resetHostKey(sampleSsh.id);
-      await c.read(hostsProvider.notifier).pinHostKey(sampleSsh.id, server.hostKey);
+      await c.read(hostsProvider.notifier).resetHostKey(c.read(hostsProvider).ssh.single);
+      await c.read(hostsProvider.notifier).pinHostKey(c.read(hostsProvider).ssh.single, server.hostKey);
       await until(c, activeConnectionProvider, (s) => s.value != null, what: '新指纹连接成功');
       expect(c.read(hostLinkProvider(host)), same(link));
       expect(c.read(activeConnectionProvider).value?.client, same(link!.currentClient));

@@ -29,6 +29,15 @@
     return !!f && f.hasAttribute('data-sidebar-drawer') && !f.hasAttribute('data-sidebar-collapsed');
   }
 
+  function send(message) {
+    try {
+      var channel = window[CHANNEL];
+      if (channel && channel.postMessage) channel.postMessage(message);
+    } catch (e) {
+      // No channel (an old shell): nothing to tell.
+    }
+  }
+
   // Closed to start with: the app's marker is up before the page says
   // otherwise, and a load that finishes on an error page never says.
   var last = false;
@@ -36,20 +45,27 @@
     var now = open();
     if (now === last) return;
     last = now;
-    try {
-      var channel = window[CHANNEL];
-      if (channel && channel.postMessage) channel.postMessage(now ? 'open' : 'closed');
-    } catch (e) {
-      // No channel (an old shell): nothing to tell.
-    }
+    send(now ? 'open' : 'closed');
   }
 
   // The frame can be replaced when the page rebuilds its layout; keep the
   // attribute watch on whichever frame is there, and report the new state.
   var watched = null;
+  var checkBoot = typeof window.structuredClone !== 'function';
   var frameObserver = new MutationObserver(report);
   function bind() {
     var f = frame();
+    // A failed plugin boot leaves the official loader in place instead of
+    // mounting a frame. Only send a fixed signal, never the page's text.
+    if (checkBoot && f) checkBoot = false;
+    if (checkBoot) {
+      var boot = document.querySelector('[data-dsh-boot]');
+      if (boot && boot.textContent.includes('Failed to load plugins') &&
+          boot.textContent.includes('structuredClone is not defined')) {
+        checkBoot = false;
+        send('missingStructuredClone');
+      }
+    }
     if (f === watched) return;
     frameObserver.disconnect();
     watched = f;

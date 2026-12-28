@@ -16,6 +16,7 @@ import 'package:dsh_app/ui/chat/widgets/attachments.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/composer_fakes.dart';
@@ -55,6 +56,7 @@ class _Rig {
     bool running = false,
     bool busy = false,
     bool withFooter = false,
+    bool holdEmptyFieldToTalk = true,
   }) async {
     usePhoneView(tester);
     addTearDown(voice.dispose);
@@ -76,6 +78,7 @@ class _Rig {
                   onStop: () {},
                   leading: AttachButton(onPressed: () {}),
                   voice: voice,
+                  holdEmptyFieldToTalk: holdEmptyFieldToTalk,
                 ),
               ),
             ],
@@ -135,6 +138,29 @@ void main() {
     await tester.pump();
     expect(rig.bridge.calls, ['permission', 'recognizer', 'stop']);
     expect(rig.voice.phase, VoicePhase.transcribing);
+    rig.bridge.emit(const VoiceEnd());
+    await _settle(tester);
+  });
+
+  testWidgets('disabling field dictation restores paste and leaves the mic shortcut available', (tester) async {
+    final rig = _Rig();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.hasStrings') return {'value': true};
+      if (call.method == 'Clipboard.getData') return {'text': '粘贴内容'};
+      return null;
+    });
+    await rig.pump(tester, holdEmptyFieldToTalk: false);
+    await tester.longPress(find.byType(TextField));
+    await _settle(tester);
+    expect(rig.bridge.calls, isEmpty);
+    await tester.tap(find.text('粘贴'));
+    await _settle(tester);
+    expect(rig.input.text, '粘贴内容');
+    rig.input.clear();
+    await _settle(tester);
+    await tester.longPress(_mic);
+    await _settle(tester);
+    expect(rig.bridge.calls, ['permission', 'recognizer', 'stop']);
     rig.bridge.emit(const VoiceEnd());
     await _settle(tester);
   });

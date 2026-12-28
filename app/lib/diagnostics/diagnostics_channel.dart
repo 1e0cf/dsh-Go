@@ -202,6 +202,22 @@ class DiagnosticsChannel {
   final MethodChannel channel;
   final String _imeSource;
 
+  /// Current Android app process, in KiB. Requested separately from automatic evidence.
+  Future<Map<String, int>> appProcessMemory() async {
+    try {
+      final raw = await channel.invokeMethod<Object?>('appProcessMemory');
+      if (raw is! Map) return const {};
+      return {
+        for (final key in const ['pssKb', 'rssKb', 'javaHeapKb', 'nativeHeapKb', 'graphicsKb', 'codeKb'])
+          if (raw[key] case final int kb when kb >= 0) key: kb,
+      };
+    } on MissingPluginException {
+      return const {};
+    } on PlatformException {
+      return const {};
+    }
+  }
+
   Future<void> recordVoiceStage(String stage, {String backend = 'unknown', int? code}) async {
     if (!diagnosticVoiceStages.contains(stage) || !diagnosticVoiceBackends.contains(backend)) return;
     await _record('recordVoiceStage', {'stage': stage, 'backend': backend, 'code': ?code});

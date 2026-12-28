@@ -21,6 +21,9 @@ final _occupancy = <String, List<SlotOccupant>>{
   Slots.sidebarFooter: [occupant(Slots.sidebarFooter, probe, 'footer')],
   Slots.settingsPluginsTab: [occupant(Slots.settingsPluginsTab, probe, 'settings')],
   Slots.pluginDetailSection: [occupant(Slots.pluginDetailSection, probe, 'detail')],
+  Slots.main: [occupant(Slots.main, probe, 'board'), occupant(Slots.main, pet, 'other')],
+  Slots.panelList: [occupant(Slots.panelList, probe, 'board', label: 'Superagent')],
+  Slots.rightPaneTab: [occupant(Slots.rightPaneTab, pet, 'chat-tab')],
 };
 
 Future<ProviderContainer> _pump(
@@ -121,6 +124,17 @@ void main() {
       expect((spec.slot, spec.package, spec.cell, spec.form), (slot, probe, cell, IslandForm.page));
     });
   }
+
+  testWidgets('#4008 the plugin detail opens its reported global panel even alongside other chat tabs', (tester) async {
+    await _pump(tester);
+    expect(find.byType(FakeIsland), findsNothing);
+    expect(find.text('Superagent'), findsOneWidget);
+    expect(find.byKey(const ValueKey('seam-page-main-$pet-other')), findsNothing);
+    await tester.tap(_page(Slots.main, 'board'));
+    await tester.pumpAndSettle();
+    final spec = tester.widget<FakeIsland>(find.byType(FakeIsland)).spec;
+    expect((spec.slot, spec.package, spec.cell, spec.sessionId), (Slots.main, probe, 'board', null));
+  });
 
   testWidgets('page entry keeps a Web fallback when no island budget is available', (tester) async {
     await _pump(tester, budget: const NoIslandBudget());

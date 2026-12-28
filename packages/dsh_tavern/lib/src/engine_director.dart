@@ -54,7 +54,7 @@ Map<String, Object?> _directorPersona(PersonaSelection selection, Map<String, Ob
 };
 
 Map<String, Object?> _directorSource(TavernEngine engine, String chatId, String? nodeId) {
-  final history = engine._store.historyTo(chatId, nodeId);
+  final history = engine._store.inputHistoryTo(chatId, nodeId);
   final visible = history.where((node) => !node.message.hidden && !_systemMessage(node)).toList();
   final group = engine._store.groupChat(chatId);
   final saved = nodeId == null && group == null
@@ -484,7 +484,7 @@ class _DirectorCoordinator {
   void afterTurn(_Turn turn) {
     if (_closed ||
         engine._closing ||
-        engine._capturingBackup ||
+        engine._storePaused ||
         turn.kind == _TurnKind.impersonate ||
         (turn.finishReason != 'stop' && turn.finishReason != 'tool_calls') ||
         turn.reply == null) {
@@ -1277,6 +1277,7 @@ class _DirectorCoordinator {
     return TavernDirectorSnapshot(
       chatId: chatId,
       automaticEnabled: saved != null && settings != null && _enabled(settings),
+      injectBeat: _map(settings?['director'])['injectBeat'] != false,
       pendingJobs: owned.length,
       running: queue.any((job) => job.running),
       latestSuccess: success,
@@ -1700,9 +1701,17 @@ List<WorldInfoBook> _directorBooks(
   return (books: books, inspection: inspection);
 }
 
+bool _offerDirectorBeat(_Turn turn, _DirectorPrepared prepared) {
+  if (!prepared.eligible || prepared.output!.beat.isEmpty) return false;
+  final options = _map(turn.settings['director']);
+  // Turning off automatic runs retires the last automatic beat. A manual
+  // request still works on its own unless this chat opts out of all beats.
+  return options['injectBeat'] != false && (options['enabled'] == true || prepared.stored.result['automatic'] != true);
+}
+
 List<PromptInjection> _directorInjections(_Turn turn) {
   final prepared = turn.directorPrepared;
-  if (prepared == null || !prepared.eligible || prepared.output!.beat.isEmpty) {
+  if (prepared == null || !_offerDirectorBeat(turn, prepared)) {
     return [];
   }
   return [
@@ -1784,7 +1793,7 @@ TavernTurnInspection? _directorAssemblyInspection(_Turn turn, PromptAssembly ass
       'runId': prepared.stored.id,
       'eligible': prepared.eligible,
       'issues': prepared.issues,
-      'beat': {'offered': prepared.eligible && prepared.output!.beat.isNotEmpty, 'finalSourceObserved': beatObserved},
+      'beat': {'offered': _offerDirectorBeat(turn, prepared), 'finalSourceObserved': beatObserved},
       'prefetch': references,
     },
   );

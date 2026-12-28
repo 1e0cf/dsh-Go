@@ -16,6 +16,7 @@ import 'agent/agent_cards.dart';
 import 'agent/agent_images.dart';
 import 'chat_list.dart' show ChatRowList, StatusBarTop, replyStampOf;
 import 'chat_rows.dart';
+import 'dsh_ui/dsh_ui.dart' show DshUiReplyChip, DshUiScope, DshUiState, dshUiReplyChip, dshUiStateFor;
 import 'widgets/approval_card.dart';
 import 'widgets/assistant_message.dart';
 import 'widgets/attachments.dart' show HeldPicture, SentAttachments;
@@ -322,7 +323,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
 
   Widget _reply(AssistantChatItem item, {required bool showActions, TurnTrace? footnote}) {
     final stamp = replyStampOf(item);
-    return _AgentReplyScope(
+    final message = _AgentReplyScope(
       sessionId: widget.sessionId,
       messageId: item.id,
       backend: widget.backend,
@@ -336,13 +337,61 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
         showActions: showActions,
         onQuote: widget.readOnly ? null : widget.onQuote,
         onSecondLook:
-            widget.readOnly || widget.running || !identical(widget.items.whereType<AssistantChatItem>().lastOrNull, item)
+            widget.readOnly ||
+                widget.running ||
+                !identical(widget.items.whereType<AssistantChatItem>().lastOrNull, item)
             ? null
             : widget.onSecondLook,
         footnote: footnote == null ? null : TurnFootnote(trace: footnote, onTap: widget.onOpenTurn),
         onTap: stamp == null ? null : () => _toggleStamp(item.key),
         stamp: stamp == null ? null : MessageStampLine(id: item.key, open: _stamp, label: stamp),
       ),
+    );
+    final sessionId = widget.sessionId;
+    if (widget.readOnly || sessionId == null || (!item.text.contains('dsh-ui') && !item.text.contains('{'))) {
+      return message;
+    }
+    final shown = ref.read(agentChatProvider);
+    if (!identical(widget.transcript, shown.transcript)) return message;
+
+    DshUiState stateFor(AgentChatView view) => dshUiStateFor(
+      items: view.items,
+      messageId: item.id,
+      running: view.running,
+      pending: [if (view.pending case final p? when !p.failed) p.text],
+    );
+
+    // Reattaching may replace the session object, or reuse an earlier
+    // message ID for a changed card. Check the refreshed log before sending.
+    bool canAnswer(AgentChatView current) =>
+        mounted &&
+        !widget.readOnly &&
+        current.conversation == shown.conversation &&
+        current.session?.key == shown.session?.key &&
+        stateFor(current).canAnswer &&
+        current.items.whereType<AssistantChatItem>().any((m) => m.id == item.id && m.text == item.text);
+
+    // A tap may outlive the card (e.g. a form editor closing during a switch).
+    // Recheck the active session and reply order before submitting to the agent.
+    Future<bool> reply(String text) async {
+      if (!mounted || widget.readOnly) return false;
+      final current = ref.read(agentChatProvider);
+      if (current.conversation != shown.conversation ||
+          !identical(current.session, shown.session) ||
+          !stateFor(current).canAnswer) {
+        return false;
+      }
+      return ref.read(agentChatProvider.notifier).answerCard(text, canAnswer);
+    }
+
+    return DshUiScope(
+      key: ValueKey((shown.conversation, sessionId, item.id)),
+      sessionId: sessionId,
+      messageId: item.id,
+      state: stateFor(shown),
+      cardsOnly: true,
+      onReply: shown.session == null ? null : reply,
+      child: message,
     );
   }
 
@@ -353,6 +402,8 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
       return PeerMessages(delivery: peer, items: widget.items, attachments: _sentAttachments('u${item.seq}', const []));
     }
     final (:text, :files) = splitUploadedFiles(item.text);
+    final attachments = _sentAttachments('u${item.seq}', files);
+    if (dshUiReplyChip(text) case final label? when attachments == null) return DshUiReplyChip(label: label);
     return NativeMessageScope(
       sessionId: widget.sessionId,
       messageId: item.requestId ?? 'u${item.seq}',
@@ -360,7 +411,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
       child: UserBubble(
         item: item,
         text: text,
-        attachments: _sentAttachments('u${item.seq}', files),
+        attachments: attachments,
         onQuote: widget.readOnly ? null : widget.onQuote,
         onTap: () => _toggleStamp(key),
         stamp: MessageStampLine(id: key, open: _stamp, label: () => formatWhen(item.time), end: true),
@@ -370,6 +421,9 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
 
   Widget _row(ChatRow row) {
     final respond = widget.readOnly ? _noRespond : (widget.onRespond ?? _noRespond);
+    if (row case PendingRow(:final prompt) when !prompt.failed && prompt.attachments.isEmpty) {
+      if (dshUiReplyChip(prompt.text) case final label?) return DshUiReplyChip(label: label, pending: true);
+    }
     return switch (row) {
       UserRow(:final item, :final key) => _sent(item, key),
       // The same bubble the agent echoes, its pictures from this phone until then.
@@ -456,13 +510,9 @@ class _AgentReplyScope extends ConsumerWidget {
     final fenceKey = ref.watch(nativeBridgeProvider) == null
         ? ''
         : ref.watch(
-            nativeMessageFencesProvider(backend).select((fences) => fences.map((f) => '${f.package}/${f.id}').join(',')),
+            nativeMessageFencesProvider(backend)
+                .select((fences) => fences.map((f) => '${f.package}/${f.id}').join(',')),
           );
-    return NativeMessageScope(
-      sessionId: sessionId,
-      messageId: messageId,
-      backend: backend,
-      child: builder(fenceKey),
-    );
+    return NativeMessageScope(sessionId: sessionId, messageId: messageId, backend: backend, child: builder(fenceKey));
   }
 }

@@ -1,11 +1,13 @@
 package io.github.ccch1mneyyy.dsh_app.phone.background
 
+import java.io.ByteArrayOutputStream
+
 /** In-memory preview ownership. No Android objects or agent observation identifiers live here. */
 internal class BackgroundPreviewState {
     data class RawFrame(val width: Int, val height: Int, val pixels: ByteArray)
     data class Frame(val width: Int, val height: Int, val pixels: IntArray, val jpeg: ByteArray)
     data class Snapshot(val generation: Long, val sequence: Long, val state: String,
-        val reason: String? = null, val frame: Frame? = null)
+        val reason: String? = null, val frame: Frame? = null, val pollIntervalMs: Long = INTERVAL_MS)
     class Ticket internal constructor(val readerEpoch: Long, val candidate: RawFrame?)
 
     private var enabled = false
@@ -89,8 +91,12 @@ internal class BackgroundPreviewState {
 
     @Synchronized fun publish(ticket: Ticket, frame: Frame, now: Long) {
         if (current(ticket)) {
+            // The next capture must start at least INTERVAL_MS after publication.
+            // A fixed poll from the previous start misses that boundary by the
+            // encode time and wastes every other poll even for a fast encoder.
+            val elapsed = (now - checkNotNull(lastStarted)).coerceIn(0, INTERVAL_MS)
             lastPublished = now
-            update("frame", frame = frame)
+            update("frame", frame = frame, pollIntervalMs = INTERVAL_MS + elapsed)
         }
     }
 
@@ -102,15 +108,27 @@ internal class BackgroundPreviewState {
         if (pending === ticket) pending = null
     }
 
-    private fun update(state: String, reason: String? = null, frame: Frame? = null) {
+    private fun update(state: String, reason: String? = null, frame: Frame? = null,
+        pollIntervalMs: Long = INTERVAL_MS) {
         if (snapshot.generation == generation && snapshot.state == state &&
             snapshot.reason == reason && snapshot.frame === frame) return
         sequence++
-        snapshot = Snapshot(generation, sequence, state, reason, frame)
+        snapshot = Snapshot(generation, sequence, state, reason, frame, pollIntervalMs)
     }
 
     companion object {
         const val INTERVAL_MS = 200L
         const val MAX_BYTES = 128 * 1024
     }
+}
+
+/** Keep text sharp at the ordinary screenshot quality when it fits the existing IPC budget. */
+internal inline fun previewJpeg(encode: (Int, ByteArrayOutputStream) -> Unit): ByteArray? {
+    val output = ByteArrayOutputStream()
+    for (quality in intArrayOf(80, 65, 45)) {
+        output.reset()
+        encode(quality, output)
+        if (output.size() <= BackgroundPreviewState.MAX_BYTES) return output.toByteArray()
+    }
+    return null
 }

@@ -336,6 +336,27 @@ void main() {
       expect(http.urls.where((u) => u.endsWith('.apk')), isEmpty);
     });
 
+    for (final (inspection, problem) in [
+      (const ApkInspection(valid: false), UpdateProblem.invalid),
+      (const ApkInspection(valid: true, samePackage: false, signatureMatches: false), UpdateProblem.notDsh),
+    ]) {
+      test('$problem stays distinct from a signing mismatch and discards the file before install', () async {
+        http.routes[_manifest] = (_, _) => textResponse(jsonEncode(_release()));
+        http.routes[_apkUrl] = fileRoute(_apk);
+        installer.inspection = inspection;
+        final c = container();
+        final controller = await ready(c);
+        await controller.check();
+        await controller.startDownload();
+        await controller.install();
+        expect(c.read(appUpdateProvider).problem, problem);
+        expect(c.read(appUpdateProvider).apkHere, isFalse);
+        expect(await controller.installWithSystem(), isFalse);
+        expect(installer.calls, isNot(contains('install')));
+        expect(installer.calls, isNot(contains('openWithSystemInstaller')));
+      });
+    }
+
     test('a different signing key is caught before the system installer', () async {
       http.routes[_manifest] = (_, _) => textResponse(jsonEncode(_release()));
       http.routes[_apkUrl] = fileRoute(_apk);

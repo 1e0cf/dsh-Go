@@ -11,6 +11,16 @@ class PetWheelTest {
     private fun fit(count: Int = 7, side: Side = Side.LEFT, y: Float = 460f, a: SafeArea = area, density: Float = 1f, fontScale: Float = 1f) =
         PetWheelGeometry.fit(count, side, if (side == Side.LEFT) 30f else a.screenW - 30f, y, a, density, fontScale)
 
+    @Test fun companionOffersTheScreenshotDraftWithoutLosingHerOtherActions() {
+        val busy = PetPush.fromMap(mapOf("packId" to "deepy-whale"), 100).copy(canStop = true)
+        val items = PetMenuItem.companion(busy, watching = true, tuck = true, screenshots = true)
+        val legacy = PetMenuItem.companion(busy, watching = true, tuck = true, screenshots = false)
+        assertEquals(items - PetMenuItem.SCREENSHOT, legacy)
+        assertEquals(listOf(PetMenuItem.ASK, PetMenuItem.ROOM, PetMenuItem.SCREENSHOT, PetMenuItem.UNWATCH,
+            PetMenuItem.STOP, PetMenuItem.TUCK, PetMenuItem.HIDE_HOUR), items)
+        assertFalse(fit(items.size).list)
+    }
+
     @Test fun everyActionIsReachableAndSidesAreExactMirrors() {
         for (count in 5..7) {
             val left = fit(count)

@@ -17,6 +17,7 @@ import '../theme/theme.dart';
 import 'hive_bits.dart';
 import 'hive_doing.dart';
 import 'hive_map.dart' show HiveTint;
+import 'room_made.dart';
 
 class RoomBoard extends StatefulWidget {
   const RoomBoard({
@@ -151,6 +152,7 @@ class _RoomTaskListState extends State<RoomTaskList> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: widget.most),
       child: SingleChildScrollView(
+        key: ValueKey((room.source.host, room.source.view.id, room.id)),
         padding: const EdgeInsets.only(bottom: 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -209,6 +211,27 @@ class _RoomTaskListState extends State<RoomTaskList> {
   }
 }
 
+/// The member reports its checks. Only the file chips below come from the Host's file lookup.
+extension on RoomTask {
+  Iterable<String> _reported(String key) => switch (report?[key]) {
+    final List entries => entries.whereType<String>(),
+    _ => const [],
+  };
+
+  Iterable<({String name, String state})> get _checks sync* {
+    if (report?['checks'] case final List checks) {
+      for (final check in checks) {
+        if (check case {'name': final String name, 'state': final String state}) {
+          yield (name: name, state: state);
+        }
+      }
+    }
+  }
+
+  bool get _needsReview =>
+      report != null && (_reported('remaining').isNotEmpty || _checks.any((check) => check.state != 'passed'));
+}
+
 class _TaskRow extends StatelessWidget {
   const _TaskRow({
     super.key,
@@ -235,8 +258,9 @@ class _TaskRow extends StatelessWidget {
         .nonNulls
         .where((each) => each.state != RoomTaskState.done);
     final done = task.state == RoomTaskState.done, mine = task.state == RoomTaskState.need;
+    final review = done && task._needsReview;
     final state = switch (task.state) {
-      RoomTaskState.done => hiveAgo(l10n, task.time, now),
+      RoomTaskState.done => review ? l10n.roomReportReview : hiveAgo(l10n, task.time, now),
       RoomTaskState.need => l10n.roomYourCall,
       RoomTaskState.doing when task.step > 0 && at?.still == null => '${task.step}/${task.steps.length}',
       RoomTaskState.doing => hiveNowText(l10n, at, now) ?? l10n.hiveBusy,
@@ -267,7 +291,7 @@ class _TaskRow extends StatelessWidget {
                 textAlign: TextAlign.end,
                 style: AppType.tabular(
                   theme.textTheme.bodySmall!.copyWith(
-                    color: mine ? scheme.primary : scheme.onSurfaceVariant,
+                    color: mine || review ? scheme.primary : scheme.onSurfaceVariant,
                     fontWeight: mine ? FontWeight.w600 : null,
                   ),
                 ),
@@ -354,6 +378,39 @@ class _CheckPainter extends CustomPainter {
   bool shouldRepaint(_CheckPainter old) => old.state != state || old.part != part || old.tint != tint;
 }
 
+class _Report extends StatelessWidget {
+  const _Report(this.task);
+
+  final RoomTask task;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n, theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall;
+    String label(String state) => switch (state) {
+      'passed' => l10n.roomReportPassed,
+      'failed' => l10n.roomReportFailed,
+      'skipped' => l10n.roomReportSkipped,
+      _ => l10n.roomReportReview,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Text(l10n.roomReportMember, style: theme.textTheme.labelMedium),
+        if (task.report?['summary'] case final String summary when summary != task.result) Text(summary, style: style),
+        for (final check in task._checks)
+          Text(
+            '${label(check.state)} · ${check.name}',
+            style: check.state == 'failed' ? style?.copyWith(color: theme.colorScheme.error) : style,
+          ),
+        for (final item in task._reported('remaining')) Text('${l10n.roomReportRemaining} · $item', style: style),
+        for (final path in task._reported('changed')) Text('${l10n.roomReportChanged} · $path', style: style),
+      ],
+    );
+  }
+}
+
 class _More extends StatelessWidget {
   const _More({required this.task, required this.room});
 
@@ -376,11 +433,22 @@ class _More extends StatelessWidget {
             Text(details, maxLines: 6, overflow: TextOverflow.ellipsis, style: quiet),
           if (task.result case final result? when headlineOf(result).isNotEmpty)
             Text(headlineOf(result), maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+          if (task.report?.isNotEmpty == true) _Report(task),
+          if (task.made.isNotEmpty) RoomMadeChips(room: room, task: task, most: 3),
           if (task.state == RoomTaskState.done && since != null)
             Text(l10n.roomTook(name, max(1, (task.time - since) ~/ 60000)), style: quiet),
+          if (watch != null && task.state == RoomTaskState.done && (task.report != null || task.made.isNotEmpty))
+            HiveInput(
+              height: 36,
+              hint: l10n.roomReportNewReview,
+              onSend: (text) =>
+                  hiveTry(context, () => watch.addTask(room.id, l10n.roomReportReviewTask(task.id, text))),
+            ),
           if (watch != null && task.state == RoomTaskState.open)
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 10,
+              runSpacing: 8,
               children: [
                 Text(l10n.roomGiveTo, style: quiet),
                 for (final each in room.view.seats.values)

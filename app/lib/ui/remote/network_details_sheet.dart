@@ -87,7 +87,17 @@ class _RemoteNetworkDetailsSheetState extends ConsumerState<RemoteNetworkDetails
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SheetHeader(l10n.remoteNetworkDetails),
+            SheetHeader(
+              l10n.remoteNetworkDetails,
+              actions: [
+                if (status.canRetry)
+                  SheetIconButton(
+                    icon: AppIcons.reconnecting,
+                    tooltip: l10n.shellRetryNow,
+                    onPressed: () => ref.read(remoteConnectionProvider(widget.host).notifier).retry(),
+                  ),
+              ],
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(kSheetGutter, 0, kSheetGutter, 12),
               child: Text(
@@ -146,6 +156,10 @@ class _RemoteNetworkDetailsSheetState extends ConsumerState<RemoteNetworkDetails
                           : const Icon(AppIcons.refresh, size: 18),
                       label: Text(_measuring ? l10n.remoteNetworkMeasuring : l10n.remoteNetworkMeasure),
                     ),
+                    if (connected) ...[
+                      const SizedBox(height: 12),
+                      Text(l10n.pluginsRemoteNativeHint, style: TextStyle(color: colors.textTertiary)),
+                    ],
                   ],
                 ),
               ),

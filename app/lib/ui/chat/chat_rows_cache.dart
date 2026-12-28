@@ -16,6 +16,7 @@ class ChatRowsCache {
   ChatState? _state;
   bool _foldTurns = false;
   bool _compactTools = false;
+  bool _expandTools = false;
   List<TurnArtifacts> _artifacts = const [];
   List<ChatRow> _rows = const [];
   Map<String, int> _index = const {};
@@ -35,12 +36,14 @@ class ChatRowsCache {
     required bool foldTurns,
     List<TurnArtifacts> artifacts = const [],
     bool compactTools = false,
+    bool expandTools = false,
   }) {
     final previous = _state;
     List<ChatRow>? reused;
     if (previous != null &&
         foldTurns == _foldTurns &&
         compactTools == _compactTools &&
+        expandTools == _expandTools &&
         listEquals(artifacts, _artifacts) &&
         state.running == previous.running &&
         listEquals(state.approvals, previous.approvals) &&
@@ -54,6 +57,7 @@ class ChatRowsCache {
     _state = state;
     _foldTurns = foldTurns;
     _compactTools = compactTools;
+    _expandTools = expandTools;
     _artifacts = artifacts;
     if (reused != null) {
       _rows = reused;
@@ -71,6 +75,7 @@ class ChatRowsCache {
         foldTurns: foldTurns,
         artifacts: artifacts,
         compactTools: compactTools,
+        expandTools: expandTools,
       );
       _index = {for (var i = 0; i < _rows.length; i++) _rows[i].key: i};
     }

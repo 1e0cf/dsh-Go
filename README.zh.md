@@ -124,6 +124,12 @@
 - **Windows（x64）**：在 Releases 下 `dsh-go-windows-x64-*.zip`，解压就能跑（自带 Node 22 和 VC++ 运行库，手机扫码即可局域网配对）。
 - **macOS（13 及以上）**：下载 `dsh-go-macos-arm64-*.dmg`（Apple 芯片）或 `dsh-go-macos-x64-*.dmg`（Intel），把 DSH Go 拖进「应用程序」。安装包没有经过 Apple 公证：第一次打开被拦后，到「系统设置 › 隐私与安全性」点**仍要打开**。自带 Node 22 与 npm，支持应用内更新。
 - **Linux（x64）**：下载单文件一键运行包 `dsh-go-linux-x64-*.AppImage`（赋予可执行权限后双击或直接运行，自带 Node 22 与托盘/密钥运行库，无需 `libfuse2`）；或解压 `dsh-go-linux-x64-*.tar.gz` 运行 `./dsh_go`（可选 `./install-linux.sh` 安装应用菜单启动器与图标）。
+- **NixOS（x86_64）** 可用 `tooling/build-desktop-linux.sh --format appimage --out dist` 构建的 AppImage（见下方**从源码构建**），也可从[含 Linux 包的发行版](https://github.com/ccch1mneyyy/dsh-Go/releases)下载。按 [NixOS 官方 Wiki](https://wiki.nixos.org/wiki/AppImage) 的方法在临时 Shell 内运行，把示例路径换成实际文件路径。这会启动应用，不会将它安装为 Nix 软件包。
+
+  ```sh
+  nix-shell -p appimage-run
+  appimage-run ./dist/dsh-go-linux-x64-VERSION.AppImage
+  ```
 
 首次打开可以选**本机运行**、**连远程主机**或**只用酒馆**，后两种不用装本机环境。
 

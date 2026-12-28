@@ -16,6 +16,7 @@ import 'package:dsh_app/state/risk_notice_store.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/hive/hive_page.dart' show HivePage, hiveClockProvider;
+import 'package:dsh_app/ui/hive/hive_member_config_sheet.dart';
 import 'package:dsh_app/ui/hive/hive_menu.dart';
 import 'package:dsh_app/ui/hive/hive_recipient.dart' show HiveDial;
 import 'package:dsh_app/ui/hive/room_page.dart';
@@ -57,6 +58,23 @@ class _CurrentDsh extends CurrentSessionController {
 class _RecordingMultiWatch extends HiveWatch {
   _RecordingMultiWatch(HiveHostView initial) : super(AgentChannel(() => throw const DshClosedException('test'))) {
     view = initial;
+  }
+
+  final inspected = <String>[];
+
+  @override
+  Future<AgentSessionCapabilities> sessionCapabilities(String session) async {
+    inspected.add(session);
+    return const AgentSessionCapabilities(
+      models: [
+        AgentOption(id: 'remote-fast', label: 'Remote Fast'),
+        AgentOption(id: 'remote-large', label: 'Remote Large'),
+      ],
+      efforts: [
+        AgentOption(id: 'lite', label: 'Lite'),
+        AgentOption(id: 'deep', label: 'Deep'),
+      ],
+    );
   }
 
   final opened = <({String text, List<RoomMemberSpec>? members, String? cwd, bool each})>[];
@@ -591,6 +609,86 @@ void main() {
   });
 
   group('In-room Human UI parity (RoomSide, RoomPage._members, HiveMemberConfigSheet)', () {
+    testWidgets('a long model is ellipsized separately from the seat name and activity', (tester) async {
+      final s = _buildMultiRoom();
+      final cell = s.model.who(s.room.cells['codex'])!;
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: SizedBox(
+              width: 240,
+              child: RoomMemberRow(
+                cell: cell,
+                now: hiveNow,
+                place: '书房电脑',
+                spread: true,
+                model: 'very-long-third-party-model-name-for-a-small-sidebar',
+                onSayTo: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpFrames(tester);
+      expect(seatText('雪松'), findsOneWidget);
+      expect(seatText('书房电脑'), findsOneWidget);
+      final caption = tester.widget<Text>(find.textContaining(' · 高'));
+      expect(caption.maxLines, 1);
+      expect(caption.overflow, TextOverflow.ellipsis);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a live ACP seat loads its own options even when its host is not the active chat', (tester) async {
+      usePhoneView(tester);
+      final s = _buildMultiRoom(
+        emptySeats: true,
+        sessions: [hiveSession('acp:agy/session-2', room: 'r1', seat: 'agy')],
+      );
+      s.room.log.know(
+        RoomRecord.fromJson({
+          'id': '2.pc.2',
+          'at': [2, 'pc'],
+          'time': hiveNow,
+          'by': 'you',
+          'seat': {'id': 'agy', 'agent': 'acp:agy', 'node': 'pc', 'label': 'Antigravity', 'name': 'Remote'},
+        }, host: () => 'pc')!,
+      );
+      final model = HiveModel.of([s.source]);
+      final room = model.room('r1')!;
+      await tester.pumpWidget(
+        testApp(
+          overrides: [
+            activeHostProvider.overrideWith(() => _FixedHost(HostRef.local)),
+            settingsProvider.overrideWith(_FixedSettings.new),
+          ],
+          const Scaffold(),
+        ),
+      );
+      final result = showConfigureHiveMemberSheet(
+        tester.element(find.byType(Scaffold)),
+        room: room,
+        model: model,
+        seat: room.view.seats['agy']!,
+        cell: model.who(room.cells['agy'])!,
+      );
+      await pumpFrames(tester);
+      expect(s.watch.inspected, ['acp:agy/session-2']);
+      expect(find.byKey(const ValueKey('member-config-model-remote-fast')), findsOneWidget);
+      final large = find.byKey(const ValueKey('member-config-model-remote-large'));
+      await tester.ensureVisible(large);
+      await tester.tap(large);
+      await pumpFrames(tester);
+      final pill = find.byKey(const ValueKey('member-config-effort-pill'));
+      await tester.ensureVisible(pill);
+      await tester.tap(find.descendant(of: pill, matching: find.text('Deep')));
+      await tester.tap(find.byKey(const ValueKey('member-config-submit')));
+      await pumpFrames(tester);
+      expect(await result, HiveMemberEditOutcome.updated);
+      expect(s.watch.inspected, hasLength(1));
+      final saved = s.watch.configured.single;
+      expect((saved.seat, saved.model, saved.effort), ('agy', 'remote-large', 'deep'));
+    });
+
     testWidgets('RoomSide renders multi-instance config badges, adds duplicate backend, configures active seat, resets, and kicks', (
       tester,
     ) async {
@@ -629,7 +727,8 @@ void main() {
       // Both Codex instances are visually distinct with their names & config badges.
       expect(seatText('雪松'), findsOneWidget);
       expect(seatText('云杉'), findsOneWidget);
-      expect(find.text('gpt-5.4 · 高'), findsNothing, reason: 'said when asked');
+      expect(seatText('gpt-5.4 · 高'), findsOneWidget);
+      expect(seatText('gpt-5.4-mini · 低'), findsOneWidget);
       await unfoldSeats(tester);
       expect(find.text('gpt-5.4 · 高'), findsOneWidget);
       expect(find.text('gpt-5.4-mini · 低'), findsOneWidget);
@@ -720,7 +819,9 @@ void main() {
 
     testWidgets('RoomPage mobile members sheet exposes + 添加成员 and adds a member', (tester) async {
       usePhoneView(tester);
-      final s = _buildMultiRoom();
+      final s = _buildMultiRoom(
+        sessions: [hiveSession('codex/s1', room: 'r1', seat: 'codex', model: 'gpt-5.4-pro', effort: 'medium')],
+      );
 
       await tester.pumpWidget(
         testApp(
@@ -736,12 +837,18 @@ void main() {
       );
       await pumpFrames(tester);
 
+      final options = tester.widget<HiveDial>(find.byType(HiveDial)).options;
+      expect(options.singleWhere((o) => o.id == 'codex').name, '雪松 · gpt-5.4-pro · 中');
+      expect(options.singleWhere((o) => o.id == 'codex-2').name, '云杉 · gpt-5.4-mini · 低');
+      expect(find.textContaining('gpt-5.4-pro'), findsNothing, reason: 'not attributed to historical messages');
       await tester.tap(find.byType(HiveDial));
       await pumpFrames(tester);
       expect(seatText('雪松'), findsOneWidget);
       expect(seatText('云杉'), findsOneWidget);
+      expect(seatText('gpt-5.4-pro · 中'), findsOneWidget);
+      expect(seatText('gpt-5.4-mini · 低'), findsOneWidget);
       await unfoldSeats(tester);
-      expect(find.text('gpt-5.4 · 高'), findsOneWidget);
+      expect(find.text('gpt-5.4-pro · 中'), findsOneWidget);
 
       final addBtn = find.byKey(const ValueKey('room-members-add-member'));
       expect(addBtn, findsOneWidget);

@@ -348,6 +348,39 @@ void main() {
     expect(events.last['step'], 'connect');
   });
 
+  test('direct attempt timings survive Relay fallback and export without invented stages', () async {
+    final link = _ManualLink();
+    final f = _Fixture(link, host: _relay);
+    await f.container.pump();
+    const timing = remote.RemoteDirectTiming(
+      requestAtEpochMs: 1800000000000,
+      acceptedAtEpochMs: 1800000000030,
+      iceLookupMs: 910,
+      budgetMs: 8000,
+      offerAtEpochMs: 1800000000960,
+    );
+    link.emit(
+      const HostLinkStatus(
+        HostLinkPhase.connected,
+        path: RelayPath.relay,
+        network: RemoteNetworkStatus(path: RelayPath.relay, fallbackReason: 'directTimeout', directTiming: timing),
+      ),
+    );
+    final snapshot = f.snapshot;
+    final stages = (snapshot['link'] as Map)['directTiming'] as Map;
+    expect(stages, timing.toJson());
+    expect(() => stages['iceLookupMs'] = 0, throwsUnsupportedError);
+    link.emit(const HostLinkStatus(HostLinkPhase.reconnecting, attempt: 1));
+    final report = _report(f.snapshot);
+    final history = _events(_zipConnection(report));
+    expect(history.last, isNot(contains('directTiming')));
+    expect(history[history.length - 2]['directTiming'], timing.toJson());
+    final markdown = diagnosticsMarkdown(report);
+    expect(markdown, contains('direct.offerAtEpochMs=1800000000960'));
+    expect(markdown, contains('direct.iceLookupMs=910'));
+    expect(markdown, isNot(contains('direct.answerAtEpochMs')));
+  });
+
   test('identical notifications and RTT-only updates do not evict stages', () async {
     final link = _ManualLink();
     final f = _Fixture(link);

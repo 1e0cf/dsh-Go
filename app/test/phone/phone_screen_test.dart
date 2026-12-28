@@ -296,14 +296,21 @@ void main() {
       expect(find.text('无障碍开关点不动？'), findsNothing);
     });
 
-    testWidgets('a connected-but-dead service asks to toggle it again', (tester) async {
-      await pumpPhone(
+    testWidgets('an enabled but disconnected service stays unready until it reconnects', (tester) async {
+      final h = await pumpPhone(
         tester,
         const PhoneControlScreen(),
         native: FakePhoneNative(status: phoneStatus(a11y: true, serviceConnected: false)),
       );
+      expect(find.text('可以操作手机'), findsNothing);
+      expect(find.text('未就绪'), findsOneWidget);
       expect(find.text('服务没连上，关掉再打开一次'), findsOneWidget);
       expect(inTile('无障碍服务', find.text('去设置')), findsOneWidget);
+
+      h.native!.push(phoneStatus(a11y: true, serviceConnected: true));
+      await tester.pumpAndSettle();
+      expect(find.text('可以操作手机'), findsOneWidget);
+      expect(find.text('服务没连上，关掉再打开一次'), findsNothing);
     });
 
     testWidgets('notifications open App info; background opens the keep-alive guide', (tester) async {

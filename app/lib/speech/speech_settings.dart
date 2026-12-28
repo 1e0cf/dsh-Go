@@ -47,7 +47,7 @@ final companionEffectiveVoiceProvider = Provider<CompanionVoiceSettings?>((ref) 
   if (own == null || !own.follow) return own;
   final shared = ref.watch(speechVoiceSettingsProvider);
   if (shared == null) return null;
-  return shared.copyWith(on: own.on, follow: true, cloneOn: false);
+  return shared.copyWith(on: own.on, follow: true, cloneOn: false, systemFallback: own.systemFallback);
 });
 
 // ── Cloud recognizer ───────────────────────────────────────────────────────
@@ -144,6 +144,7 @@ class CallSettings {
     this.visual = CallVisual.glass,
     this.pause = CallPause.normal,
     this.background = true,
+    this.idleMinutes = 0,
   });
 
   /// Speaking over her stops her (else what is said while she talks is ignored).
@@ -171,6 +172,10 @@ class CallSettings {
   /// Keep the voice call running when the app goes to the background or screen locks.
   final bool background;
 
+  /// Zero leaves hang-up to the caller.
+  static const idleChoices = [0, 5, 10, 30, 60];
+  final int idleMinutes;
+
   CallSettings copyWith({
     bool? bargeIn,
     bool? spoken,
@@ -181,6 +186,7 @@ class CallSettings {
     CallVisual? visual,
     CallPause? pause,
     bool? background,
+    int? idleMinutes,
   }) => CallSettings(
     bargeIn: bargeIn ?? this.bargeIn,
     spoken: spoken ?? this.spoken,
@@ -191,6 +197,7 @@ class CallSettings {
     visual: visual ?? this.visual,
     pause: pause ?? this.pause,
     background: background ?? this.background,
+    idleMinutes: idleMinutes ?? this.idleMinutes,
   );
 }
 
@@ -220,6 +227,10 @@ class CallSettingsController extends Notifier<CallSettings> {
         visual: CallVisual.values.asNameMap()[json['visual']] ?? CallVisual.glass,
         pause: CallPause.values.asNameMap()[json['pause']] ?? CallPause.normal,
         background: json['background'] != false,
+        idleMinutes: switch (json['idleMinutes']) {
+          final int value when CallSettings.idleChoices.contains(value) => value,
+          _ => 0,
+        },
       );
     } on Object {
       // Defaults for this run.
@@ -261,6 +272,7 @@ class CallSettingsController extends Notifier<CallSettings> {
         'visual': next.visual.name,
         'pause': next.pause.name,
         'background': next.background,
+        'idleMinutes': next.idleMinutes,
       }),
     );
   }

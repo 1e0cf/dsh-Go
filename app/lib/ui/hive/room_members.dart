@@ -1,5 +1,5 @@
 // Who is in a room and what each is at: at its side, and in a sheet of its own from the key
-// with everybody on it. What a member is set up with is one tap further, under its row.
+// with everybody on it. The current model stays visible when the controls are folded.
 //
 // ```
 //  ⬡ Codex                        ↩  ⌄
@@ -18,7 +18,6 @@ import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/agent_settings_state.dart' show agentModeIsBypass;
 import '../../state/hive_state.dart';
-import '../chat/model_sheet.dart' show effortLabel;
 import '../common/app_sheet.dart';
 import '../common/expand_reveal.dart';
 import '../theme/app_icons.dart';
@@ -96,6 +95,7 @@ class RoomMembers extends StatelessWidget {
                   : () => unawaited(
                       showHiveSeatModeSheet(
                         context,
+                        phone: model.devices[cell.device].mobile,
                         agentId: seat.agent,
                         name: hiveSeatName(seat),
                         currentMode: hiveSeatEffectiveMode(room, seat, cell),
@@ -196,11 +196,8 @@ class _RoomMemberRowState extends State<RoomMemberRow> {
   Widget build(BuildContext context) {
     final l10n = context.l10n, theme = Theme.of(context), scheme = theme.colorScheme, colors = DshColors.of(context);
     final cell = widget.cell, you = cell.isYou, label = widget.name ?? cell.name, mode = widget.mode ?? cell.mode;
-    final effort = widget.effort ?? cell.effort ?? '', cwd = widget.cwd ?? cell.cwd ?? '';
-    final setUp = [
-      if (hiveShortModelLabel(widget.model ?? cell.model) case final model when model.isNotEmpty) model,
-      if (effort.isNotEmpty) effortLabel(effort),
-    ].join(' · ');
+    final cwd = widget.cwd ?? cell.cwd ?? '';
+    final setUp = hiveModelAndEffortLabel(widget.model ?? cell.model, widget.effort ?? cell.effort);
     final brought = [
       if (widget.done > 0) '${l10n.roomSideTasks} ${widget.done}',
       if (widget.said > 0) '${l10n.roomSideSaid} ${widget.said}',
@@ -239,7 +236,6 @@ class _RoomMemberRowState extends State<RoomMemberRow> {
                                 style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                               ),
                             ),
-                            // The one thing it is set up with that must be seen without asking.
                             if (!you && !_open && agentModeIsBypass(mode))
                               Icon(
                                 AppIcons.permissionRisky,
@@ -249,6 +245,13 @@ class _RoomMemberRowState extends State<RoomMemberRow> {
                               ),
                           ],
                         ),
+                        if (!you && !_open && setUp.isNotEmpty)
+                          Text(
+                            setUp,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
                         if (at.isNotEmpty)
                           Text(
                             at,
@@ -430,7 +433,7 @@ class RoomAddMemberButton extends StatelessWidget {
 }
 
 /// What was picked in the sheet: whose conversation to enter, or whom the next words are for.
-typedef RoomMemberPick = ({HiveCell? enter, String? sayTo, bool deleted});
+typedef RoomMemberPick = ({({HiveModel model, HiveCell cell})? enter, String? sayTo, bool deleted});
 
 /// The members of the room in a sheet; [onSeatRemoved] is told as one leaves while it is up.
 Future<RoomMemberPick?> showRoomMembers(
@@ -460,7 +463,8 @@ Future<RoomMemberPick?> showRoomMembers(
                     room: live,
                     model: model,
                     now: now,
-                    onEnter: (cell) => Navigator.of(context).pop((enter: cell, sayTo: null, deleted: false)),
+                    onEnter: (cell) =>
+                        Navigator.of(context).pop((enter: (model: model, cell: cell), sayTo: null, deleted: false)),
                     onSayTo: (seat) => Navigator.of(context).pop((enter: null, sayTo: seat, deleted: false)),
                     onSeatRemoved: onSeatRemoved,
                   ),

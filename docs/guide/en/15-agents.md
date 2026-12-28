@@ -21,7 +21,9 @@ Tap the capsule to view the lineage tree of tasks and states, and tap a row to o
 
 ## Moving between a parent and its subagents
 
-A subagent conversation is titled with its assigned task; the top-left back button names the parent chat and returns to it. Subagent conversations follow the parent chat's model settings and hide the model picker.
+A subagent chat takes its title from the assigned task. Tap the back button at the top left to return to the parent chat named there.
+
+On a supported host, open a resumable DSH subagent and tap its title to open Chat details. In Info, tap Model. The change applies to this subagent starting with its next request. It leaves the parent chat's model and the default for new chats unchanged. One-shot subagents are read-only. If an older host cannot switch the model, follow the prompt to return to the parent chat.
 
 ## Agent teams
 
@@ -49,6 +51,29 @@ Ask the AI in a chat to form a team and assign work on the task board.
 
 - **Limits**: set maximum delegation depth and concurrent subagent count.
 - **Model selection**: restrict which models subagents may use (**Keep at least one model**; **Add provider** first if none exist).
+
+## Hive rooms and members
+
+Tap a room card in Hive to open its discussion. Return to Hive to pick another room. Work continues while you are away. To pause the room, tap Stop everybody. Send a message to the room to resume work.
+
+Each member has a seat. The same agent can occupy several seats, each with its own chat and settings. Open the member list to check each seat's model and progress. To address one member in the room, tap the reply button on their row and check the recipient before sending. Typing a name in the message leaves the recipient unchanged. If you have a direct connection to the device, tap the member's row to open their own chat.
+
+Expand a member's row and tap the three dots to manage that seat. Available actions depend on the host version.
+
+- Rename changes the member's nickname in the room. Rebind to new session detaches the previous chat and starts a fresh one the next time the member receives a message. Switching to another online agent keeps the seat and room history.
+- Removing a member keeps their past room messages and their own chat.
+
+To delete the entire room, choose Delete room from the room card menu and confirm. This stops work in the room and permanently deletes its discussion, task board and room attachments. Members keep their own chats and workspace files.
+
+If you select Use the current DSH chat when creating a room, the seat keeps the chat's context and settings. Other members can read new messages in that chat after it joins.
+
+## Refreshing external agent history and models
+
+Select the host and agent, then pull down on the chat list to refresh its history. You can filter by an existing project folder. ACP history depends on the agent's support for listing sessions. Reading it may start the agent on the host.
+
+In a connected external agent chat, open the model picker and tap Refresh available models. Codex bypasses the model list cache, Claude Code asks its SDK again, and ACP uses the options most recently reported by the session. If the refresh fails or returns no models, the previous list stays available. Refreshing leaves the selected model and any unsent draft unchanged.
+
+With a custom channel, the Codex menu shows models added to that channel. Refreshing the menu leaves the context limit of a running chat unchanged. To apply a new limit, wait for the current task to finish and restart the chat. See [Model settings](02-models.md).
 
 ## Things to know
 

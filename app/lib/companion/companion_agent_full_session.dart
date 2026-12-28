@@ -658,6 +658,9 @@ class _CompanionFullSession {
       if (!accepted) {
         if (!current()) return;
         if (prepareError != null) throw prepareError!;
+        if (handedOff && controller.promptOutcomeUnknown(requestId!)) {
+          throw const CompanionHostError(CompanionHostFailure.unconfirmed);
+        }
         throw CompanionHostError(CompanionHostFailure.requestFailed, visit.ref.read(provider).error);
       }
       observeTurn(visit.ref.read(provider));

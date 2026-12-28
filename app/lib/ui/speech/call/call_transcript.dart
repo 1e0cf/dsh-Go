@@ -54,7 +54,9 @@ class _CallTranscriptState extends State<CallTranscript> {
     // The audio levels notify too. The list changes only with its last turn:
     // turns are appended, or the last one replaced (each one never changes).
     final turns = widget.call.turns;
-    if (!identical(turns.lastOrNull, _turns.lastOrNull)) setState(() => _turns = turns);
+    if (!identical(turns.lastOrNull, _turns.lastOrNull) || widget.call.ended == CallEnd.idle) {
+      setState(() => _turns = turns);
+    }
     if (!_following) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // The reader may have scrolled away since.
@@ -81,11 +83,12 @@ class _CallTranscriptState extends State<CallTranscript> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final turns = _turns;
+    final idle = widget.call.ended == CallEnd.idle;
     return Column(
       children: [
         SheetHeader(l10n.speechCallTranscript),
         Expanded(
-          child: turns.isEmpty
+          child: turns.isEmpty && !idle
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -102,8 +105,15 @@ class _CallTranscriptState extends State<CallTranscript> {
                     key: const ValueKey('call-transcript-list'),
                     controller: _scroll,
                     padding: const EdgeInsets.fromLTRB(kSheetGutter, 4, kSheetGutter, 28),
-                    itemCount: turns.length,
+                    itemCount: turns.length + (idle ? 1 : 0),
                     itemBuilder: (context, i) {
+                      if (i == turns.length) {
+                        return Text(
+                          l10n.speechCallEndIdle,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall,
+                        );
+                      }
                       final turn = turns[i];
                       final her = _spoken[turn] ??= speakable(turn.her).trim();
                       return _Turn(turn, her);

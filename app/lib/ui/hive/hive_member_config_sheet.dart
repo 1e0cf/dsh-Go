@@ -89,6 +89,11 @@ String hiveShortModelLabel(String? model) {
   return agentShortModel(trimmed) ?? trimmed;
 }
 
+String hiveModelAndEffortLabel(String? model, String? effort) => [
+  if (hiveShortModelLabel(model) case final label when label.isNotEmpty) label,
+  if (effort?.trim() case final id? when id.isNotEmpty) effortLabel(id),
+].join(' · ');
+
 /// Last path segment of [path], accepting both POSIX and Windows separators.
 String hiveFolderTail(String path) => path.split(RegExp(r'[/\\]')).where((part) => part.isNotEmpty).lastOrNull ?? path;
 
@@ -196,6 +201,21 @@ Future<HiveDraftMemberResult?> showDraftHiveMemberSheet(
 enum _SheetMode { liveAdd, liveEdit, draftAdd, draftEdit }
 
 typedef _KnownModel = ({String id, String label, String? description, List<AgentOption> efforts});
+
+// An ACP seat can advertise its own options before anyone has opened that
+// agent's chat. Read from the owning host, never through another mesh node.
+final _seatCapabilities = FutureProvider.autoDispose.family<AgentSessionCapabilities?, (HiveWatch, String)>((
+  ref,
+  target,
+) async {
+  final (watch, session) = target;
+  try {
+    return await watch.sessionCapabilities(session);
+  } on DshException {
+    // Older hosts and sessions that have gone to sleep use the saved choices.
+    return null;
+  }
+});
 
 class _HiveMemberConfigSheet extends ConsumerStatefulWidget {
   const _HiveMemberConfigSheet({
@@ -373,8 +393,13 @@ class _HiveMemberConfigSheetState extends ConsumerState<_HiveMemberConfigSheet> 
     });
   }
 
-  List<_KnownModel> _knownModels(WidgetRef ref) {
+  List<_KnownModel> _knownModels(WidgetRef ref, AgentSessionCapabilities? live) {
     if (!_seatOnline) return const [];
+    if (live != null && live.models.isNotEmpty) {
+      return [
+        for (final o in live.models) (id: o.id, label: o.label, description: o.description, efforts: live.efforts),
+      ];
+    }
     final activeHost = ref.watch(activeHostProvider);
     final isDsh = _agentId == 'dsh' || _agentId == 'acp:dsh';
     if (isDsh && _device.host == activeHost) {
@@ -609,9 +634,19 @@ class _HiveMemberConfigSheetState extends ConsumerState<_HiveMemberConfigSheet> 
         ref.watch(activeAgentBackendProvider) == null;
     final current = canBind ? ref.watch(currentSessionProvider) : null;
     final available = current == null ? null : 'dsh/$current';
-    final knownModels = _knownModels(ref);
-    final effortOptions = _effortOptions(ref, knownModels);
-    final modeOptions = hiveModeOptionsFor(l10n, _agentId);
+    final watch = _device.watch, session = widget.cell?.session;
+    final live =
+        _seatOnline &&
+            _device.direct &&
+            _agentId.startsWith('acp:') &&
+            watch != null &&
+            session != null &&
+            widget.cell?.room == widget.room?.id
+        ? ref.watch(_seatCapabilities((watch, session))).value
+        : null;
+    final knownModels = _knownModels(ref, live);
+    final effortOptions = live != null && live.efforts.isNotEmpty ? live.efforts : _effortOptions(ref, knownModels);
+    final modeOptions = hiveModeOptionsFor(l10n, _agentId, phone: _device.mobile);
     final defaults = _seatOnline ? ref.watch(agentHostDefaultsProvider((host: _device.host, backend: _agentId))) : null;
     final sameAsActiveHost = _seatOnline && _device.host == activeHost;
     final workspaces = sameAsActiveHost
@@ -620,7 +655,7 @@ class _HiveMemberConfigSheetState extends ConsumerState<_HiveMemberConfigSheet> 
 
     final effectiveMode = _mode != null && modeOptions.any((o) => o.id == _mode) ? _mode! : modeOptions.first.id;
     final selectedModeOption = modeOptions.firstWhere((o) => o.id == effectiveMode, orElse: () => modeOptions.first);
-    final modeSubtitle = agentModeSubtitle(l10n, _agentId, selectedModeOption);
+    final modeSubtitle = agentModeSubtitle(l10n, _agentId, selectedModeOption, phone: _device.mobile);
 
     final modelInCatalog = _model != null && knownModels.any((m) => m.id == _model);
     final showCustomModelField = knownModels.isEmpty || _customModelOpen || (_model != null && !modelInCatalog);

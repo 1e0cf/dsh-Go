@@ -1,12 +1,51 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../clipboard/binary_text.dart';
 import 'attachments.dart';
+import 'hosts_state.dart';
+import 'sessions_state.dart' show CurrentSessionController;
+
+/// New conversations can still be moved to another host before sending.
+/// An existing conversation may have been copied with its ID intact.
+String chatDraftKey(HostRef host, String? sessionId, {String? sshTarget}) {
+  if (sessionId == null) return 'new';
+  if (host.isLocal || host.isThisComputer) return sessionId;
+  final suffix = sshTarget == null ? '' : '@$sshTarget';
+  return 'dsh:${host.kind.name}.${Uri.encodeComponent(host.id)}$suffix:$sessionId';
+}
+
+/// Keep credentials, addresses and launch commands out of draft keys. Changing
+/// a label or a transport preference does not move a conversation.
+String sshDraftTarget(SshHostConfig host) {
+  final target = [
+    host.host,
+    host.port,
+    host.user,
+    host.dshMode.name,
+    host.dshMode == SshDshMode.attachOnly ? host.remotePort : host.launchCommand.trim(),
+    host.hostKeyType,
+    host.hostKeyFingerprint,
+  ];
+  return sha256.convert(utf8.encode(jsonEncode(target))).toString();
+}
+
+typedef ChatDraftOwner = ({HostRef host, String? sshTarget});
+
+extension ChatDraftOwnerKey on ChatDraftOwner {
+  String keyFor(String? sessionId) => chatDraftKey(host, sessionId, sshTarget: sshTarget);
+}
+
+final chatDraftOwnerProvider = Provider<ChatDraftOwner>((ref) {
+  final host = ref.watch(activeHostProvider);
+  final config = host.kind == HostKind.ssh ? ref.watch(hostsProvider.select((s) => s.sshById(host.id))) : null;
+  return (host: host, sshTarget: config == null ? null : sshDraftTarget(config));
+});
 
 /// What is in the composer of one conversation and not sent yet.
 class ChatDraft {
@@ -20,7 +59,7 @@ class ChatDraft {
 class DraftState {
   const DraftState({this.drafts = const {}, this.loaded = false});
 
-  /// By session id; `new` is the new-chat screen.
+  /// By conversation draft key; `new` is the new-chat screen.
   final Map<String, ChatDraft> drafts;
 
   /// The saved texts are in (they arrive a moment after launch).
@@ -54,7 +93,8 @@ class DraftStore extends Notifier<DraftState> {
       readable = true;
       final raw = prefs.getString(preferenceKey);
       if (raw != null) {
-        for (final MapEntry(:key, :value) in (jsonDecode(raw) as Map).entries) {
+        final saved = jsonDecode(raw) as Map;
+        for (final MapEntry(:key, :value) in saved.entries) {
           // A picture pasted as its bytes (#1684) is no one's draft, and put
           // back in the composer it costs the launch: keep what was typed.
           var text = value['t'] as String;
@@ -64,6 +104,35 @@ class DraftStore extends Notifier<DraftState> {
             text: text,
             updatedAt: DateTime.fromMillisecondsSinceEpoch(value['at'] as int),
           );
+        }
+        // Older versions used a bare ID on every host. Migrate a remote
+        // draft only when the saved selection identifies that exact pair.
+        final selection = prefs.getString(CurrentSessionController.selectionKey);
+        if (selection != null) {
+          final host = HostRef.decode(prefs.getString(ActiveHostController.prefsKey));
+          final id = CurrentSessionController.savedSession(selection, host);
+          final key = chatDraftKey(host, id);
+          if (id != null &&
+              key != id &&
+              !restored.containsKey(key) &&
+              restored.containsKey(id) &&
+              saved[id]['scoped'] != true) {
+            restored[key] = restored.remove(id)!;
+          }
+        }
+        // Bind drafts from the host-id-only format to the saved account before
+        // an in-place edit can attach the same id to a different machine.
+        for (final config in HostsController.decodeSaved(prefs.getString(HostsController.prefsKey))) {
+          final host = HostRef.ssh(config.id);
+          final prefix = chatDraftKey(host, '');
+          final keys = restored.keys.where((k) => k.startsWith(prefix)).toList();
+          if (keys.isEmpty) continue;
+          final target = sshDraftTarget(config);
+          for (final key in keys) {
+            final scoped = chatDraftKey(host, key.substring(prefix.length), sshTarget: target);
+            final old = restored.remove(key)!;
+            restored.putIfAbsent(scoped, () => old);
+          }
         }
       }
     } catch (_) {
@@ -103,17 +172,27 @@ class DraftStore extends Notifier<DraftState> {
       next[key] = ChatDraft(text: text, attachments: List.unmodifiable(attachments), updatedAt: DateTime.now());
     }
     state = DraftState(drafts: _latest(next), loaded: state.loaded);
-    _write?.cancel();
-    _write = Timer(const Duration(milliseconds: 400), () => unawaited(flush()));
+    _scheduleWrite();
   }
 
-  void clear(String key) => save(key, '', const []);
+  void clear(String key) {
+    // An explicit clear can arrive before the saved text is available.
+    if (!state.drafts.containsKey(key) && _editedBeforeRestore?.add(key) == true) {
+      _scheduleWrite();
+      return;
+    }
+    save(key, '', const []);
+  }
 
   /// A deleted session cannot regain a draft through a late preferences load
   /// or the outgoing chat screen's save-on-selection/dispose callback.
   void forget(String key) {
     _forgotten.add(key);
     state = DraftState(drafts: Map.unmodifiable({...state.drafts}..remove(key)), loaded: state.loaded);
+    _scheduleWrite();
+  }
+
+  void _scheduleWrite() {
     _write?.cancel();
     _write = Timer(const Duration(milliseconds: 400), () => unawaited(flush()));
   }
@@ -133,7 +212,7 @@ class DraftStore extends Notifier<DraftState> {
     if (!ref.mounted || _editedBeforeRestore != null) return;
     final json = jsonEncode({
       for (final MapEntry(:key, :value) in state.drafts.entries)
-        if (value.text.isNotEmpty) key: {'t': value.text, 'at': value.updatedAt.millisecondsSinceEpoch},
+        if (value.text.isNotEmpty) key: {'t': value.text, 'at': value.updatedAt.millisecondsSinceEpoch, 'scoped': true},
     });
     try {
       final prefs = await SharedPreferences.getInstance();

@@ -22,6 +22,7 @@ import '../../state/features_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/phone_state.dart';
 import '../../state/plugins_state.dart';
+import '../../state/quick_panel_state.dart';
 import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
 import '../../state/slim_mode_state.dart';
@@ -41,6 +42,7 @@ import '../engine_settings/engine_settings_hub.dart';
 import '../engine_settings/web_search_page.dart';
 import 'media_settings_page.dart';
 import 'stargazer_plaque.dart' show StargazerHubPill, WhaleIslandSettingsBanner;
+import '../features/all_features_page.dart';
 import '../features/feature_catalog.dart' show communityPage;
 import '../features/feature_format.dart' show permissionName;
 import '../features/permission_page.dart';
@@ -223,6 +225,14 @@ class SettingsScreen extends ConsumerWidget {
         SettingsSection(
           title: l10n.hubGroupCapabilities,
           children: [
+            if (!desktop && !ref.watch(quickPanelProvider.select((p) => p.showFeaturesButton)))
+              SettingsTile(
+                key: const ValueKey('settings-all-features'),
+                icon: AppIcons.allFeatures,
+                tint: SettingsHues.abilities,
+                spot: SettingsIndex.entry(SettingsPageId.allFeatures),
+                onTap: () => _push(context, const AllFeaturesPage()),
+              ),
             if (!desktop)
               if (android || ios)
                 SettingsTile(
@@ -284,6 +294,15 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             const AppearanceEntryTile(tint: SettingsHues.appearance),
             const ChatTextSizeTile(tint: SettingsHues.appearance),
+            if (desktop)
+              SettingsSwitchTile(
+                icon: AppIcons.fullscreen,
+                tint: SettingsHues.appearance,
+                spot: Spots.chatFollowWindow,
+                subtitle: l10n.hubSettingsChatFollowWindowHint,
+                value: settings.chatFollowWindow,
+                onChanged: (v) => unawaited(notifier.setChatFollowWindow(v)),
+              ),
             SettingsSwitchTile(
               icon: AppIcons.foldTurns,
               tint: SettingsHues.appearance,
@@ -291,6 +310,15 @@ class SettingsScreen extends ConsumerWidget {
               value: settings.foldCompletedTurns,
               onChanged: (v) => unawaited(notifier.setFoldCompletedTurns(v)),
             ),
+            if (!settings.foldCompletedTurns)
+              SettingsSwitchTile(
+                icon: AppIcons.expand,
+                tint: SettingsHues.appearance,
+                title: l10n.hubSettingsExpandProcessDetails,
+                subtitle: l10n.hubSettingsExpandProcessDetailsHint,
+                value: settings.expandProcessDetails,
+                onChanged: (v) => unawaited(notifier.setExpandProcessDetails(v)),
+              ),
             if (slim.shows(SlimFeature.pets)) const PetEntryTile(tint: SettingsHues.appearance),
             ...nativeSettingsItems(context, ref, groups: const ['appearance'], tint: SettingsHues.appearance),
           ],

@@ -111,6 +111,30 @@ void main() {
     expect(native.alwaysShow, isTrue);
   });
 
+  testWidgets('floating opacity previews each step and persists the final value', (tester) async {
+    FakeOverlayNative(permission: 'granted', enabled: true).install();
+    await _pump(tester);
+    double preview() => tester.widget<Opacity>(find.byKey(const ValueKey('pet-opacity-preview'))).opacity;
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    expect(preview(), 1);
+    slider.onChanged!(6 / 19);
+    await tester.pump();
+    expect(preview(), .35);
+    expect(find.text('35%'), findsOneWidget);
+    expect(_prefs(tester).overlayOpacity, 100);
+    slider.onChangeEnd!(6 / 19);
+    await settlePhone(tester);
+    expect(_prefs(tester).overlayOpacity, 35);
+    expect(preview(), .35);
+    expect((await SharedPreferences.getInstance()).getInt(PetPrefsController.keys.overlayOpacity), 35);
+  });
+
+  testWidgets('picture in picture has no Android opacity control', (tester) async {
+    FakeOverlayNative(permission: 'granted', enabled: true, platform: 'ios').install();
+    await _pump(tester);
+    expect(find.text('悬浮不透明度'), findsNothing);
+  });
+
   testWidgets('悬浮窗里显示: the pixel pet by default; she can be picked and taken back', (tester) async {
     FakeOverlayNative(permission: 'granted', enabled: true).install();
     await _pump(tester, companionProblem: null);
@@ -133,6 +157,17 @@ void main() {
     expect(_prefs(tester).overlayRenderer, PetOverlayRenderer.pixel);
     expect(find.text('点一下和她互动，连点两下打开对话。比像素宠物更耗电，熄屏和隐藏时会停下来'), findsNothing);
     expect(_framing, findsNothing);
+  });
+
+  testWidgets('appending a pet screenshot to this conversation is opt-in and remembered', (tester) async {
+    FakeOverlayNative(permission: 'granted', enabled: true).install();
+    await _pump(tester, height: 800);
+    expect(_prefs(tester).screenshotHere, isFalse);
+    await tester.tap(find.text('截图追加到当前对话'));
+    await tester.pumpAndSettle();
+    expect(_prefs(tester).screenshotHere, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(PetPrefsController.keys.screenshotHere), isTrue);
   });
 
   testWidgets('iOS PiP does not offer the unimplemented WebView companion renderer', (tester) async {

@@ -215,6 +215,37 @@ void main() {
     expect(native, ['haptic launch', 'play launch', 'haptic launch']);
   });
 
+  test('muting launch haptics leaves launch sound and ordinary taps intact across restarts', () async {
+    SharedPreferences.setMockInitialValues({});
+    Feel.debugReset(native: true);
+    await Feel.set(const FeelPrefs(launchHaptics: false));
+    await Feel.launch();
+    Feel.tap();
+    await pumpEventQueue();
+    expect(native, ['play launch', 'haptic tap']);
+
+    Feel.debugReset();
+    await Feel.load();
+    expect(Feel.prefs.value.launchHaptics, isFalse);
+    expect(Feel.prefs.value.launchSound, isTrue);
+    native.clear();
+    await Feel.launch();
+    Feel.tap();
+    await pumpEventQueue();
+    expect(native, ['haptic tap']);
+  });
+
+  test('a late preference read cannot start the default vibration', () async {
+    SharedPreferences.setMockInitialValues({});
+    Feel.debugReset();
+    final loading = Feel.load();
+    await Feel.launch(wait: Duration.zero);
+    await loading;
+    await pumpEventQueue();
+    expect(flutter, isEmpty);
+    expect(native, isNot(contains('haptic launch')));
+  });
+
   test('a skipped launch: its sound stops, and one not started yet never starts', () async {
     Feel.debugReset(native: true);
     final waiting = Feel.launch();

@@ -19,6 +19,15 @@ class PendingNoticeClient extends DshClient {
   final events = StreamController<DshEvent>.broadcast();
   final calls = <String>[];
   final sent = <({String text, String? requestId})>[];
+  final modelChange = Completer<ModelSelectionResult>();
+
+  @override
+  Future<ModelSelectionResult> setModelResult(
+    String sessionId, {
+    required String provider,
+    required String model,
+    String? reasoningEffort,
+  }) => modelChange.future;
 
   @override
   Stream<DshEvent> watch(String sessionId, {WatchOptions options = const WatchOptions()}) => events.stream;

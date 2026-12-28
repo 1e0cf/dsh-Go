@@ -76,6 +76,21 @@ void main() {
     expect(pace.unanswered, 1, reason: 'the same old user timestamp is not a new reply');
   });
 
+  test('silent uses quiet sampling and never offers a quip or an aside', () {
+    final pace = CompanionScreenPace()
+      ..frequency = 'silent'
+      ..cheapStarted(0);
+    expect(pace.cheapDue(59999), isFalse);
+    expect(pace.cheapDue(60000), isTrue);
+    for (final quip in ['', '这一幕挺有趣。']) {
+      final item = reading(quip: quip, salience: 1);
+      expect(pace.quipDue(60000, item, userBusy: false), isFalse);
+      expect(pace.seriousDue(60000, item, userBusy: false), isFalse);
+    }
+    pace.frequency = 'normal';
+    expect(pace.quipDue(60000, reading(salience: 1), userBusy: false), isTrue);
+  });
+
   test('asides need an empty high-salience quip or a recent reply, with the existing timing and busy limits', () {
     final pace = CompanionScreenPace();
     expect(pace.seriousDue(100000, reading(), userBusy: false), isFalse,

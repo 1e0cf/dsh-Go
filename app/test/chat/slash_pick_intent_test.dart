@@ -1,3 +1,4 @@
+import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/features_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
@@ -6,10 +7,12 @@ import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/harness.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   setUpAll(loadTestFonts);
 
   final field = find.descendant(of: find.byType(Composer), matching: find.byType(TextField));
@@ -80,6 +83,45 @@ void main() {
     await pumpFrames(tester, 3);
     expect(harness.controllers['s1']!.commandLines, ['/permission read-only']);
     expect(harness.controllers['s1']!.sent, isEmpty);
+  });
+
+  testWidgets('a new chat explains the missing skill list and accepts /skill plus task as the first message', (
+    tester,
+  ) async {
+    final harness = ChatHarness(hostCommands: const []);
+    usePhoneView(tester);
+    mockClipboard(tester);
+    await tester.pumpWidget(testApp(const ChatScreen(), overrides: harness.overrides));
+    await pumpFrames(tester, 8);
+    await enter(tester, '/');
+    expect(find.text(appL10n.activitySlashSkillsAfterCreate), findsOneWidget);
+    expect(harness.sessions.creates, 0);
+    await enter(tester, '/code-review Review this change');
+    await tester.tap(find.byIcon(AppIcons.send));
+    await pumpFrames(tester, 8);
+    expect(harness.sessions.creates, 1);
+    expect(harness.controllers['new-session']!.sent, ['/code-review Review this change']);
+    expect(harness.controllers['new-session']!.commandLines, isEmpty);
+  });
+
+  testWidgets('a recent skill only fills the new chat composer', (tester) async {
+    final harness = ChatHarness(
+      extra: [
+        recentSkillsForNewChatProvider.overrideWithValue(const [
+          SkillInfo(name: 'code-review', description: 'Review a change'),
+        ]),
+      ],
+    );
+    usePhoneView(tester);
+    mockClipboard(tester);
+    await tester.pumpWidget(testApp(const ChatScreen(), overrides: harness.overrides));
+    await pumpFrames(tester, 8);
+    await enter(tester, '/code');
+    expectIntent('code-review', appL10n.chatRecent);
+    await tester.tap(row('code-review'));
+    await pumpFrames(tester, 3);
+    expect(input(tester).text, '/code-review ');
+    expect(harness.sessions.creates, 0);
   });
 
   testWidgets('a skill describes insertion and is sent as a message', (tester) async {

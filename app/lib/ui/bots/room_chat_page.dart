@@ -249,6 +249,7 @@ class _RoomChatPageState extends ConsumerState<RoomChatPage> {
                       onShowAll: item.whole == null ? null : () => _showAll(item, fullTextScope),
                       onQuote: onQuote,
                     ),
+                    DsBotItemKind.view => BotHistoryView(item: item),
                     DsBotItemKind.event => BotEventLine(
                       text: roomEventText(item),
                       danger: item.event == 'failed',

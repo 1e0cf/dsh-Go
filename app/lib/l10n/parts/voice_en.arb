@@ -40,6 +40,8 @@
     }
   },
   "voiceSettingsFailed": "Couldn’t read speech settings. Try again.",
+  "voiceHoldEmptyField": "Hold the empty message field to talk",
+  "voiceHoldEmptyFieldHint": "Turn this off to paste with a long press. You can still hold the microphone to talk.",
   "voiceModeSection": "Recognition",
   "voiceModelSection": "Voice model",
   "voiceModelFooter": "Once downloaded, Chinese, English, Cantonese, Japanese and Korean are recognized on the phone; recordings stay on it.",

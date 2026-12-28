@@ -5,6 +5,7 @@ import 'package:dsh_app/ui/chat/widgets/user_bubble.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/harness.dart';
 
@@ -44,6 +45,7 @@ List<String> pendingActions(WidgetTester tester) {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   setUpAll(() => chatClock = () => DateTime(2026, 10, 23, 9));
 
   testWidgets('while generating, typing and tapping send goes out right away', (tester) async {

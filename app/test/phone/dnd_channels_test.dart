@@ -4,6 +4,8 @@
 // in-use channel's own switch, and that an old native module keeps the
 // three-way page.
 
+import 'dart:async';
+
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/ui/phone/background_preview.dart';
 import 'package:dsh_app/state/phone_state.dart';
@@ -243,6 +245,74 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '关闭'));
     await tester.pumpAndSettle();
     expect(h.native!.callsOf('setBackgroundMode').single.arguments, {'mode': 'off'});
+  });
+
+  testWidgets('closing successfully after a failed close removes the old error', (tester) async {
+    const reason = 'Channel is still closing';
+    final native = FakePhoneNative(status: privilegedStatus(mode: 'shizuku', ready: true));
+    await pumpPhone(tester, const PhoneDndPage(), native: native);
+    final close = find.widgetWithText(TextButton, appL10n.commonClose);
+    native.results['setBackgroundMode'] = {'ok': false, 'reason': reason};
+    await tester.tap(close);
+    await settlePhone(tester);
+    expect(find.widgetWithText(PhoneNote, reason), findsOneWidget);
+
+    native.results.remove('setBackgroundMode');
+    await tester.tap(close);
+    await settlePhone(tester);
+    expect(close, findsNothing);
+    expect(find.widgetWithText(PhoneNote, reason), findsNothing);
+  });
+
+  testWidgets('a Shizuku timeout does not reappear after the same channel recovers', (tester) async {
+    const timeout = '等待后台屏服务响应超时。若所选服务已运行并授权，反复超时可能与系统兼容性有关。';
+    Map<String, Object?> status(bool ready) => privilegedStatus(
+      mode: 'shizuku',
+      provider: 'shizuku',
+      running: true,
+      granted: true,
+      ready: ready,
+      reason: ready ? null : timeout,
+    );
+    final native = FakePhoneNative(status: status(false));
+    native.results['setBackgroundMode'] = {'ok': false, 'reason': timeout};
+    await pumpPhone(tester, const PhoneDndPage(), native: native);
+    await tester.tap(find.text(appL10n.phoneGateRetest));
+    await settlePhone(tester);
+    expect(find.widgetWithText(PhoneNote, timeout), findsOneWidget);
+
+    native.push(status(true));
+    await settlePhone(tester);
+    expect(find.widgetWithText(PhoneNote, timeout), findsNothing);
+    expect(acting(native), ['setBackgroundMode']);
+  });
+
+  testWidgets('closing while a channel recheck is pending ignores its late error', (tester) async {
+    final native = FakePhoneNative(
+      status: privilegedStatus(mode: 'shizuku', provider: 'shizuku', running: true, granted: true),
+    );
+    await pumpPhone(tester, const PhoneDndPage(), native: native);
+    final recheck = Completer<Map<String, Object?>>();
+    final modes = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phoneMethods, (call) async {
+      if (call.method == 'status') return native.status;
+      if (call.method != 'setBackgroundMode') return null;
+      final mode = call.arguments['mode'] as String;
+      modes.add(mode);
+      if (mode != 'off') return recheck.future;
+      native.status = privilegedStatus();
+      return {'ok': true};
+    });
+    await tester.tap(find.text(appL10n.phoneGateRetest));
+    await settlePhone(tester);
+    await tester.tap(find.widgetWithText(TextButton, appL10n.commonClose));
+    await settlePhone(tester);
+    expect(modes, ['shizuku', 'off']);
+    const reason = 'Cancelled by close';
+    recheck.complete({'ok': false, 'reason': reason});
+    await settlePhone(tester);
+    expect(find.widgetWithText(TextButton, appL10n.commonClose), findsNothing);
+    expect(find.widgetWithText(PhoneNote, reason), findsNothing);
   });
 
   testWidgets('a failing channel shows its own reason and stays picked', (tester) async {

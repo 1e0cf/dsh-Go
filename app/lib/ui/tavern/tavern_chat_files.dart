@@ -12,18 +12,25 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../l10n/l10n.dart';
+import '../../state/android_features.dart';
+import '../../state/attachments.dart' show OhosAttachmentPicker;
 import '../../tavern/tavern_provider.dart';
 import '../common/app_dialog.dart';
 import '../common/brief_notice.dart';
 
 /// Picks one or more files; an empty list when nothing was picked.
-final tavernChatPickerProvider = Provider<Future<List<TavernChatFile>> Function()>(
-  (ref) =>
-      () async => [
-        for (final file in await FilePicker.pickFiles())
-          TavernChatFile(fileName: file.name, bytes: await file.readAsBytes()),
-      ],
-);
+final tavernChatPickerProvider = Provider<Future<List<TavernChatFile>> Function()>((ref) {
+  if (ref.watch(operatingSystemProvider) == 'ohos') {
+    // file://docs/... is a permission grant, not a Dart file path. Preserve
+    // card PNG metadata and the original display name, including its extension.
+    return () => OhosAttachmentPicker.useDocuments((entries) async => [
+      for (final entry in entries) TavernChatFile(fileName: entry.name, bytes: await File(entry.path!).readAsBytes()),
+    ]);
+  }
+  return () async => [
+    for (final file in await FilePicker.pickFiles()) TavernChatFile(fileName: file.name, bytes: await file.readAsBytes()),
+  ];
+});
 
 /// Reports failures from the picker or from reading its selected files.
 Future<List<TavernChatFile>> pickTavernFiles(BuildContext context, WidgetRef ref) async {

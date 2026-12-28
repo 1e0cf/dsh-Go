@@ -93,8 +93,29 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
           value: status.tawcEngineEnabled,
           onChanged: tawcEnabled ? _changeTawc : null,
         ),
+        if (status.startupTimeoutMinutes case final minutes?)
+          SettingsSegmentTile<int>(
+            title: l10n.phoneStartupTimeout,
+            subtitle: l10n.phoneStartupTimeoutHint,
+            segments: [
+              for (final option in const [3, 5, 10]) PillSegment(option, l10n.engineFieldMinutes('$option')),
+            ],
+            selected: minutes,
+            onChanged: runtime.loaded && !_saving ? _changeTimeout : null,
+          ),
       ],
     );
+  }
+
+  Future<void> _changeTimeout(int minutes) async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(runtimeBridgeProvider).setStartupTimeoutMinutes(minutes);
+    } catch (_) {
+      if (mounted) showBriefNotice(context, context.l10n.commonSaveFailedRetry);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _changeTawc(bool value) async {

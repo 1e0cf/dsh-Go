@@ -229,8 +229,8 @@ void main() {
           ),
         ],
       ),
-      // HarmonyOS's own pages: 系统操作 stands in for 手机操控, Linux 环境 is extra.
-      absent: {'page:systemActions', 'page:linuxEnvironment'},
+      // A phone has neither desktop reading width nor HarmonyOS's own pages.
+      absent: {'chat-follow-window', 'page:systemActions', 'page:linuxEnvironment'},
     );
   });
 
@@ -258,7 +258,7 @@ void main() {
       SettingsPageId.pets,
       () => _app(tester, const PetSettingsPage(), _running()),
       // Once 「App 外显示」 is on.
-      absent: {'pet-display-when', 'pet-overlay-fade', 'pet-overlay-shows', 'pet-overlay-framing'},
+      absent: {'pet-display-when', 'pet-overlay-fade', 'pet-screenshot-here', 'pet-overlay-shows', 'pet-overlay-framing'},
     );
   });
 
@@ -375,7 +375,13 @@ void main() {
   group('引擎参数', () {
     Future<void> pumpEngine(WidgetTester tester, Widget page) async {
       final host = engine.FakeSettingsHost();
-      await engine.pumpPage(tester, page, overrides: engine.engineOverrides(DshClient.withCarrier(host)), height: 3200);
+      await engine.pumpPage(
+        tester,
+        page,
+        overrides: engine.engineOverrides(DshClient.withCarrier(host)),
+        // Keep the host's final rows in view even with longer English labels.
+        height: page is InterfacePage ? 3800 : 3200,
+      );
     }
 
     testWidgets('引擎参数', (tester) async {

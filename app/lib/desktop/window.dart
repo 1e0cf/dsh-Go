@@ -127,6 +127,43 @@ class DesktopWindow with WindowListener, TrayListener, WidgetsBindingObserver im
     return out.toString();
   }
 
+  // Tray hiding and minimizing are independent. The native window can do
+  // either while the Flutter lifecycle still says inactive (frames enabled).
+  bool _hidden = false;
+  bool _minimized = false;
+  final _visible = ValueNotifier(true);
+  ValueListenable<bool> get visible => _visible;
+
+  Widget withTickerMode(Widget child) => ValueListenableBuilder<bool>(
+    valueListenable: visible,
+    builder: (context, enabled, child) => TickerMode(enabled: enabled, child: child!),
+    child: child,
+  );
+
+  void _visibility({bool? hidden, bool? minimized}) {
+    _hidden = hidden ?? _hidden;
+    _minimized = minimized ?? _minimized;
+    _visible.value = !_hidden && !_minimized;
+  }
+
+  @override
+  void onWindowEvent(String eventName) {
+    switch (eventName) {
+      case 'hide':
+        _visibility(hidden: true);
+      case 'show':
+        _visibility(hidden: false);
+      case 'minimize':
+        _visibility(minimized: true);
+      case 'restore' || 'maximize':
+        // Win32 can return directly from minimized to maximized.
+        _visibility(minimized: false);
+      case 'focus' when _isMacOS:
+        // AppKit can reveal an ordered-out window from the Dock without show.
+        _visibility(hidden: false);
+    }
+  }
+
   final isMaximized = ValueNotifier(false);
 
   @override
@@ -258,6 +295,7 @@ class DesktopWindow with WindowListener, TrayListener, WidgetsBindingObserver im
     );
     await windowManager.ensureInitialized();
     await windowManager.setPreventClose(true);
+    _visibility(hidden: startMinimized);
     windowManager.addListener(this);
     final bounds = await _storedBounds(prefs);
     final maximized = prefs.getBool(_maximizedKey) ?? false;
@@ -479,6 +517,7 @@ class DesktopWindow with WindowListener, TrayListener, WidgetsBindingObserver im
       await left.future.timeout(const Duration(seconds: 2), onTimeout: () {});
     }
     await windowManager.hide();
+    if (_isMacOS) _visibility(hidden: true);
   }
 
   /// ⌘Q, the Dock and the menu bar ask the app to end without closing its window: that takes [quit]
@@ -494,6 +533,7 @@ class DesktopWindow with WindowListener, TrayListener, WidgetsBindingObserver im
   Future<void> bringForward() async {
     if (await windowManager.isMinimized()) await windowManager.restore();
     await windowManager.show();
+    _visibility(hidden: false, minimized: false);
     await windowManager.focus();
   }
 
@@ -785,6 +825,7 @@ class DesktopWindow with WindowListener, TrayListener, WidgetsBindingObserver im
     _quitting = false;
     _mayExit = false;
     _leftFullScreen = null;
+    _visibility(hidden: false, minimized: false);
     isFullScreen.value = false;
     closeToTray.value = true;
     autoStart.value = false;

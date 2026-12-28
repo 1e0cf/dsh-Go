@@ -122,6 +122,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
   void initState() {
     super.initState();
     _drawer.addListener(() => _drawerOpen.value = _drawer.value > 0);
+    // The hidden overlay and the tablet sidebar share one selection. Only
+    // an actual close of the overlay ends it, not the overlay being offstage.
+    _drawerOpen.addListener(() {
+      if (!_drawerOpen.value) ref.read(drawerSelectionProvider.notifier).end();
+    });
     _quickPanel.addListener(() => _quickPanelOpen.value = _quickPanel.value > 0);
     _petSettings = ref.read(petOverlayChannelProvider).settingsRequests.listen((_) {
       if (mounted) unawaited(PetSettingsPage.open(context));
@@ -331,7 +336,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
     // Character cards opened with the app: into 酒馆.
     const TavernIntakeHost(),
     // Share sheet, launcher shortcuts, the tile: into the chat (draws nothing).
-    SystemEntryHost(onReveal: _revealChat),
+    SystemEntryHost(onReveal: _revealChat, chatVisible: () => !_drawerOpen.value && !_quickPanelOpen.value),
     // Forum links (sign-in return, topics): registers them with the router.
     const ForumLinkHost(),
     // DS Bot: keeps its feed and notifications alive with the shell.

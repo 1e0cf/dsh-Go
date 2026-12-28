@@ -104,10 +104,10 @@ test('a throwing handler is a 500 plugin-error and a violation', async () => {
 test('subscribe: strip values are cleaned like the bridge does', () => {
   const host = createTestHost({ pkg: pkg(manifest), dir: '/nonexistent' })
   host.ctx.inject(['dshGo'], (ctx) => ctx.dshGo.strip('line', (_s, emit) => {
-    emit({ text: '一二三四五六七八九十一二三四五六七八九十一二三四五六', tone: 'loud', icon: 'BAD' })
+    emit({ text: '🐳'.repeat(61), tone: 'loud', icon: 'BAD' })
   }))
   const feed = host.subscribe('line')
-  assert.deepEqual(feed.data, { text: '一二三四五六七八九十一二三四五六七八九十一二三四' })
+  assert.deepEqual(feed.data, { text: '🐳'.repeat(60) })
 })
 
 test('view: static object or function, with stats', async () => {

@@ -154,10 +154,13 @@ class _IslandViewState extends ConsumerState<IslandView> {
       theme: _theme(context),
       labels: widget.labels,
       visible: _visible(context),
+      stillWanted: () => mounted && generation == _generation,
     );
     _acquiring = false;
     if (!mounted || generation != _generation) {
       if (handle != null) _host.detachView(handle);
+      // A replacement may have built while the old acquire was still in flight.
+      if (mounted) setState(() {});
       return;
     }
     if (handle == null) {
@@ -171,7 +174,6 @@ class _IslandViewState extends ConsumerState<IslandView> {
       return;
     }
     _handle = handle;
-    _url = url;
     _host.setVisible(handle, _visible(context));
     handle.addListener(_onHandle);
     _requests = handle.requests.listen(_onRequest);
@@ -267,12 +269,14 @@ class _IslandViewState extends ConsumerState<IslandView> {
   @override
   Widget build(BuildContext context) {
     final url = ref.watch(islandHostUrlProvider(widget.spec.host));
-    if (url == null) return widget.fallback(context);
     if (_url != null && url != _url) {
-      // A restarted engine (new token) or a reconnected tunnel.
+      // Drop the previous connection's view and pending acquisition, including on disconnect.
       _release();
       _none = false;
+      _noRoom = false;
     }
+    if (url == null) return widget.fallback(context);
+    _url = url;
     if (_closed) {
       return widget.spec.form == IslandForm.overlay ? widget.fallback(context) : _Closed(onReopen: _reopen);
     }
@@ -282,8 +286,9 @@ class _IslandViewState extends ConsumerState<IslandView> {
       // Only an island on screen asks for room: one under another page
       // would just push out the one in front of it.
       if (!_acquiring && _visible(context)) {
+        final generation = _generation;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _handle == null && !_none && !_closed) unawaited(_acquire(url));
+          if (mounted && generation == _generation && _visible(context)) unawaited(_acquire(url));
         });
       }
       return _loading();

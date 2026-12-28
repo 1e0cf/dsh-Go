@@ -86,6 +86,8 @@ class FakeTransport implements SshTransport {
 
   final FakeRemote remote;
   bool pingOk;
+  Completer<void>? pendingPing;
+  Completer<TunnelChannel>? nextTunnel;
   final _done = Completer<void>();
   final List<String> scripts = [];
   final List<(String, int)> tunnels = [];
@@ -105,6 +107,10 @@ class FakeTransport implements SshTransport {
   @override
   Future<TunnelChannel> openTunnel(String host, int port) async {
     tunnels.add((host, port));
+    if (nextTunnel case final pending?) {
+      nextTunnel = null;
+      return pending.future;
+    }
     if (remote.tunnelErrors.isNotEmpty) throw remote.tunnelErrors.removeAt(0);
     if (remote.pid == null || port != remote.port) throw const TunnelRefused();
     return FakeChannel(echo: true);
@@ -112,6 +118,7 @@ class FakeTransport implements SshTransport {
 
   @override
   Future<void> ping({Duration timeout = const Duration(seconds: 10)}) async {
+    if (pendingPing case final ping?) await ping.future;
     if (!pingOk || _done.isCompleted) throw TimeoutException('ping');
   }
 

@@ -30,6 +30,8 @@ import 'json.dart';
 import 'plugins_api.dart';
 import 'session_api.dart';
 
+export 'json.dart' show jsonEquals;
+
 // -----------------------------------------------------------------------------
 // Schemastery
 // -----------------------------------------------------------------------------
@@ -347,26 +349,6 @@ Map<String, Object?> withoutPath(Map<String, Object?>? root, List<String> path) 
   if (child == null) return copy;
   copy[path.first] = withoutPath(child, path.sublist(1));
   return copy;
-}
-
-/// Structural equality of JSON values (`1 == 1.0`, maps unordered).
-bool jsonEquals(Object? a, Object? b) {
-  if (a is num && b is num) return a == b;
-  if (a is Map && b is Map) {
-    if (a.length != b.length) return false;
-    for (final key in a.keys) {
-      if (!b.containsKey(key) || !jsonEquals(a[key], b[key])) return false;
-    }
-    return true;
-  }
-  if (a is List && b is List) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (!jsonEquals(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  return a == b;
 }
 
 // -----------------------------------------------------------------------------

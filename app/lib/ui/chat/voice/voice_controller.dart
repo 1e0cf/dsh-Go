@@ -19,6 +19,7 @@ import '../../../feel/feel.dart';
 import '../../../voice/live_words.dart';
 import '../../../l10n/l10n.dart';
 import '../../../speech/voice_cloud.dart';
+import '../../../state/hosts_state.dart' show HostKind, HostRef;
 import '../../../state/voice_settings.dart';
 import '../../speech/speech_ui.dart';
 import '../mention/mention_syntax.dart';
@@ -106,9 +107,18 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   String get _noRecognizer {
-    if (_runClient?.isRemote ?? false) return appL10n.voiceRemoteNotReady;
+    final owner = _runInputOwner;
+    if ((_runClient?.isRemote ?? false) || (owner is HostRef && owner.kind == HostKind.ssh)) {
+      return appL10n.voiceRemoteNotReady;
+    }
     if (_runMode == VoiceMode.engine) return appL10n.voiceConfigureEngine;
     return _harmony() ? appL10n.harmonyVoiceSystemUnavailable : appL10n.voiceConfigureEither;
+  }
+
+  void _finishWithoutRecognizer() {
+    final message = _noRecognizer;
+    _finish();
+    _say(VoiceMessage(message, change: true));
   }
 
   static Future<VoiceMode> _automatic() async => VoiceMode.auto;
@@ -413,8 +423,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
       final target = await _readCatalog(_runClient, _runGeneration);
       if (!_current(operation)) return;
       if (target == null) {
-        _finish();
-        _say(VoiceMessage(_noRecognizer, change: true));
+        _finishWithoutRecognizer();
         return;
       }
       await _startRecorder(operation, target);
@@ -589,8 +598,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     final target = await _readCatalog(_runClient, _runGeneration);
     if (!_current(operation)) return;
     if (target == null) {
-      _finish();
-      _say(VoiceMessage(_noRecognizer, change: true));
+      _finishWithoutRecognizer();
       return;
     }
     await _startRecorder(operation, target, fallback: true);

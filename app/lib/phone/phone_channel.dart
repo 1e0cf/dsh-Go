@@ -763,6 +763,7 @@ class PhoneOverlayPrefs {
     this.idleOpacity = defaultOpacity,
     this.autoCollapse = defaultAutoCollapse,
     this.edgeGlow = defaultEdgeGlow,
+    this.glowOnActionOnly = false,
     this.systemIsland = defaultSystemIsland,
   });
 
@@ -770,6 +771,7 @@ class PhoneOverlayPrefs {
     idleOpacity: clampOpacity(m['idleOpacity'] is num ? (m['idleOpacity'] as num).toDouble() : defaultOpacity),
     autoCollapse: _maybeFlag(m['autoCollapse']) ?? defaultAutoCollapse,
     edgeGlow: _maybeFlag(m['edgeGlow']) ?? defaultEdgeGlow,
+    glowOnActionOnly: _maybeFlag(m['glowOnActionOnly']) ?? false,
     systemIsland: _maybeFlag(m['systemIsland']) ?? defaultSystemIsland,
   );
 
@@ -800,18 +802,27 @@ class PhoneOverlayPrefs {
   /// 屏幕边缘光效.
   final bool edgeGlow;
 
+  /// Limit the edge light to a phone tool that is actually executing.
+  final bool glowOnActionOnly;
+
   /// 用系统灵动岛显示.
   final bool systemIsland;
 
   int get percent => (idleOpacity * 100).round();
 
-  PhoneOverlayPrefs copyWith({double? idleOpacity, bool? autoCollapse, bool? edgeGlow, bool? systemIsland}) =>
-      PhoneOverlayPrefs(
-        idleOpacity: idleOpacity == null ? this.idleOpacity : clampOpacity(idleOpacity),
-        autoCollapse: autoCollapse ?? this.autoCollapse,
-        edgeGlow: edgeGlow ?? this.edgeGlow,
-        systemIsland: systemIsland ?? this.systemIsland,
-      );
+  PhoneOverlayPrefs copyWith({
+    double? idleOpacity,
+    bool? autoCollapse,
+    bool? edgeGlow,
+    bool? glowOnActionOnly,
+    bool? systemIsland,
+  }) => PhoneOverlayPrefs(
+    idleOpacity: idleOpacity == null ? this.idleOpacity : clampOpacity(idleOpacity),
+    autoCollapse: autoCollapse ?? this.autoCollapse,
+    edgeGlow: edgeGlow ?? this.edgeGlow,
+    glowOnActionOnly: glowOnActionOnly ?? this.glowOnActionOnly,
+    systemIsland: systemIsland ?? this.systemIsland,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -819,10 +830,11 @@ class PhoneOverlayPrefs {
       other.idleOpacity == idleOpacity &&
       other.autoCollapse == autoCollapse &&
       other.edgeGlow == edgeGlow &&
+      other.glowOnActionOnly == glowOnActionOnly &&
       other.systemIsland == systemIsland;
 
   @override
-  int get hashCode => Object.hash(idleOpacity, autoCollapse, edgeGlow, systemIsland);
+  int get hashCode => Object.hash(idleOpacity, autoCollapse, edgeGlow, glowOnActionOnly, systemIsland);
 }
 
 // ── Results ──────────────────────────────────────────────────────────────────
@@ -1726,11 +1738,13 @@ class PhoneChannel {
     double? idleOpacity,
     bool? autoCollapse,
     bool? edgeGlow,
+    bool? glowOnActionOnly,
     bool? systemIsland,
   }) => _overlay('setOverlayPrefs', {
     'idleOpacity': ?idleOpacity,
     'autoCollapse': ?autoCollapse,
     'edgeGlow': ?edgeGlow,
+    'glowOnActionOnly': ?glowOnActionOnly,
     'systemIsland': ?systemIsland,
   });
 

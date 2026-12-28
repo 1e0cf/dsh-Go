@@ -1,4 +1,10 @@
 {
+  "diagnosticsMemoryTitle": "アプリのメインプロセスのメモリ",
+  "diagnosticsMemoryHint": "別プロセスのエンジンと子プロセスは含まれません。共有ページはPSSでは按分、RSSでは全量を計上するため、両者は合算できません。",
+  "diagnosticsMemoryJava": "Java ヒープ",
+  "diagnosticsMemoryNative": "ネイティブヒープ",
+  "diagnosticsMemoryGraphics": "グラフィックス",
+  "diagnosticsMemoryCode": "コードとリソース",
   "automaticDiagnosticsRecover": "ローカル記録を復元",
   "automaticDiagnosticsRecoverHint": "この端末に保存済みの分析記録のみを復元します。過去の障害はスキップし、再送信は行いません。",
   "automaticDiagnosticsTitle": "自動障害分析",

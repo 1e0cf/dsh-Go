@@ -76,6 +76,8 @@ class FakeWebViewController extends PlatformWebViewController {
   /// The page finished loading.
   Future<void> finish() async => delegate!.onPageFinished?.call(loads.last.toString());
 
+  void start() => delegate!._onPageStarted?.call(loads.last.toString());
+
   /// The main frame failed to load.
   void fail() => delegate!.onWebResourceError?.call(
     const WebResourceError(errorCode: -2, description: 'net::ERR_CONNECTION_REFUSED', isForMainFrame: true),
@@ -89,6 +91,7 @@ class FakeWebViewController extends PlatformWebViewController {
 class FakeNavigationDelegate extends PlatformNavigationDelegate {
   FakeNavigationDelegate(super.params) : super.implementation();
 
+  PageEventCallback? _onPageStarted;
   PageEventCallback? onPageFinished;
   WebResourceErrorCallback? onWebResourceError;
   NavigationRequestCallback? onNavigationRequest;
@@ -98,7 +101,7 @@ class FakeNavigationDelegate extends PlatformNavigationDelegate {
       this.onNavigationRequest = onNavigationRequest;
 
   @override
-  Future<void> setOnPageStarted(PageEventCallback onPageStarted) async {}
+  Future<void> setOnPageStarted(PageEventCallback onPageStarted) async => _onPageStarted = onPageStarted;
 
   @override
   Future<void> setOnPageFinished(PageEventCallback onPageFinished) async => this.onPageFinished = onPageFinished;

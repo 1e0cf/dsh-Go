@@ -271,9 +271,9 @@ class PhoneTasks(
     }
 
     /** Ends the task without a stop hold (the engine went away). */
-    fun endTask() {
+    fun endTask(expectedTaskId: Long? = null) {
         synchronized(lock) {
-            if (!active) return
+            if (!active || expectedTaskId != null && taskId != expectedTaskId) return
             endLocked()
             lock.notifyAll()
         }

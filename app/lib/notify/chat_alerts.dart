@@ -26,6 +26,8 @@ import '../diagnostics/secret_mask.dart';
 import '../feel/feel.dart';
 import '../l10n/host_text.dart';
 import '../l10n/l10n.dart';
+import '../l10n/phone_tools.dart';
+import '../l10n/question_text.dart';
 import '../media/media_format.dart' show chatTitleShown;
 import '../state/hosts_state.dart';
 import '../state/turn_failure_text.dart';
@@ -256,13 +258,14 @@ String? _clipSnippet(String? flat, int max) {
 
 /// The approval line, with the same verbs as the approval card.
 String approvalText(ApprovalRequest request) {
+  final phoneLabel = phoneMcpLabel(request.toolName);
   final action = switch (request.toolName) {
     'bash' || 'pwsh' => appL10n.stateRunCommand,
     'write' => appL10n.stateWriteFile,
     'edit' || 'str_replace_editor' => appL10n.stateEditFile,
     'web_fetch' => appL10n.stateOpenPage,
     'web_search' => appL10n.stateWebSearch,
-    final name => appL10n.stateAlertUseTool(name),
+    final name => appL10n.stateAlertUseTool(phoneLabel == null ? name : '$phoneLabel · $name'),
   };
   final reason = snippet(
     localizedHostText(request.displayReason, locale: AppLocale.current.toLanguageTag(), fallback: request.reason),
@@ -293,7 +296,7 @@ String approvalText(ApprovalRequest request) {
 }
 
 String questionText(UserQuestionRequest request) {
-  final first = request.questions.isEmpty ? null : snippet(request.questions.first.question, max: 90);
+  final first = snippet(request.questions.firstOrNull?.promptText(appL10n), max: 90);
   if (first == null) return appL10n.stateAlertQuestion;
   return request.questions.length > 1
       ? appL10n.stateAlertQuestions(first, request.questions.length)
@@ -851,7 +854,7 @@ class HostAlertTracker {
       List<String>? choices;
       if (question != null) {
         _questions[eventId] = question;
-        final first = question.questions.firstOrNull?.question;
+        final first = question.questions.firstOrNull?.promptText(appL10n);
         petText = snippet(first, max: petApprovalMax);
         // Choices only under a question that shows whole.
         if (petText != null && petText == snippet(first, max: 1 << 20)) choices = petChoices(question);

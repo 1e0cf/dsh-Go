@@ -124,6 +124,12 @@
 - **Windows (x64):** Download `dsh-go-windows-x64-*.zip`, unzip, and run (includes Node 22 and the VC++ runtime; scan the QR code from your phone to pair over LAN).
 - **macOS (13+):** Download `dsh-go-macos-arm64-*.dmg` (Apple silicon) or `dsh-go-macos-x64-*.dmg` (Intel) and drag DSH Go into Applications. The build is not notarized by Apple: after the first launch is blocked, choose **Open Anyway** in System Settings › Privacy & Security. Bundles Node 22 and npm; updates itself in the app.
 - **Linux (x64):** Download `dsh-go-linux-x64-*.AppImage` (single-file runnable package; `chmod +x` or allow execution and launch directly — bundles Node 22 and tray/secret runtime libs, no `libfuse2` required) or unpack `dsh-go-linux-x64-*.tar.gz` and run `./dsh_go` (optional `./install-linux.sh` for app-menu launcher/icon).
+- **NixOS (x86_64)** — Use the AppImage built with `tooling/build-desktop-linux.sh --format appimage --out dist` (see **Build from source** below) or download one from a [release with Linux assets](https://github.com/ccch1mneyyy/dsh-Go/releases). Follow the [NixOS Wiki](https://wiki.nixos.org/wiki/AppImage) to run it in a temporary shell. Replace the example path with your file's actual path. This launches the app without installing it as a Nix package.
+
+  ```sh
+  nix-shell -p appimage-run
+  appimage-run ./dist/dsh-go-linux-x64-VERSION.AppImage
+  ```
 
 On first launch you can choose **This phone**, **Remote host**, or **Tavern only** — remote-only and Tavern-only setups skip the local runtime.
 

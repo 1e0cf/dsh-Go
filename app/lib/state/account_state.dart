@@ -651,31 +651,50 @@ class AccountController extends Notifier<AccountState> {
 
   // ── Sign-in ──
 
+  Future<void> _startEngine() async {
+    try {
+      await ref.read(accountEngineStarterProvider)();
+    } catch (_) {
+      // The API wait reports an engine that never comes up.
+    }
+  }
+
   Future<void> _start(_Run run) async {
     // Nothing to wait 90 s for: say so at once. (The runtime's state lives
     // as long as the app; without it there is no report to go by.)
+    ProviderSubscription<DshClient?>? agents;
     if (ref.read(defaultHostProvider).isThisComputer) {
       if (ref.exists(dshPresenceProvider) && ref.read(dshPresenceProvider).value?.installed == false) {
         _fail(run, const SignInFailure(SignInFailureKind.noRuntime));
         return;
       }
+      // A cold computer with another agent selected connects without DSH.
+      // If the tap preceded that connection, start DSH when it arrives.
+      agents = ref.listen(
+        remoteConnectionProvider(HostRef.thisComputer).select((value) {
+          final host = value.asData?.value;
+          return host != null && host.isThisComputer && !host.hasDsh ? host.client : null;
+        }),
+        (_, client) {
+          if (client != null && identical(_run, run) && !run.cancelled) unawaited(_startEngine());
+        },
+      );
     } else if (ref.exists(localRuntimeProvider) && ref.read(localRuntimeProvider).status.runtimeMissing) {
       _fail(run, const SignInFailure(SignInFailureKind.noRuntime));
       return;
     }
-    try {
-      await ref.read(accountEngineStarterProvider)();
-    } catch (_) {
-      // The wait below reports an engine that never comes up.
-    }
     final AccountApi api;
     try {
+      await _startEngine();
+      if (!ref.mounted || !identical(_run, run)) return;
       api = await _waitForApi();
     } on _Cancelled {
       return;
     } on TimeoutException {
       _fail(run, const SignInFailure(SignInFailureKind.engine));
       return;
+    } finally {
+      agents?.close();
     }
     if (!ref.mounted || !identical(_run, run)) return;
     if (api is DshAccountApi) {

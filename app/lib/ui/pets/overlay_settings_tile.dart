@@ -18,6 +18,7 @@ import '../common/expand_reveal.dart';
 import '../common/risk_notice.dart';
 import '../phone/restricted_settings_guide.dart';
 import '../settings/settings_widgets.dart';
+import '../theme/app_icons.dart';
 
 /// 「App 外显示」. Nothing without the native side (tests, desktop).
 class PetOverlaySettingsSection extends ConsumerStatefulWidget {
@@ -29,6 +30,9 @@ class PetOverlaySettingsSection extends ConsumerStatefulWidget {
 
 class _PetOverlaySettingsSectionState extends ConsumerState<PetOverlaySettingsSection> {
   late final AppLifecycleListener _lifecycle;
+  int? _previewOpacity;
+
+  static int _percent(double value) => 5 + (value * 95).round();
 
   @override
   void initState() {
@@ -56,6 +60,8 @@ class _PetOverlaySettingsSectionState extends ConsumerState<PetOverlaySettingsSe
     final s = ref.watch(petOverlayProvider);
     if (!s.native) return const SizedBox.shrink();
     final overlay = ref.read(petOverlayProvider.notifier);
+    final savedOpacity = ref.watch(petPrefsProvider.select((p) => p.overlayOpacity));
+    final opacity = _previewOpacity ?? savedOpacity;
     final on = s.working;
     final refused = s.refused || (s.enabled && !s.permission.usable);
     // Sideloaded on Android 13+: the system switch may be greyed out until
@@ -91,6 +97,39 @@ class _PetOverlaySettingsSectionState extends ConsumerState<PetOverlaySettingsSe
           ),
         if (on) const _OverlayRendererTile(),
         if (on) const _OverlayFramingTile(),
+        if (on && !s.ios)
+          Row(
+            children: [
+              Expanded(
+                child: SettingsSliderTile(
+                  title: l10n.botsPetOverlayOpacity,
+                  value: (opacity - 5) / 95,
+                  steps: 19,
+                  label: (v) => SettingsSliderTile.percent(_percent(v) / 100),
+                  onChanged: (v) => setState(() => _previewOpacity = _percent(v)),
+                  onChangeEnd: (v) {
+                    unawaited(ref.read(petPrefsProvider.notifier).setOverlayOpacity(_percent(v)));
+                    setState(() => _previewOpacity = null);
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 16),
+                child: Opacity(
+                  key: const ValueKey('pet-opacity-preview'),
+                  opacity: opacity / 100,
+                  child: Icon(AppIcons.pet, size: 36, color: Theme.of(context).colorScheme.primary),
+                ),
+              ),
+            ],
+          ),
+        if (on && !s.ios)
+          SettingsSwitchTile(
+            spot: Spots.petScreenshotHere,
+            subtitle: l10n.botsPetScreenshotHereHint,
+            value: ref.watch(petPrefsProvider.select((p) => p.screenshotHere)),
+            onChanged: (v) => unawaited(ref.read(petPrefsProvider.notifier).setScreenshotHere(v)),
+          ),
         if (restricted)
           SettingsTile(
             title: l10n.botsPetSwitchDisabled,

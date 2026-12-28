@@ -313,6 +313,7 @@ test('maxLive=2 parks idle A for 3-hop A -> B -> C and resumes A, while failing 
 test('ACP queued delivery discarded on cancel triggers peers.dropped and rolls back room.told', async t => {
   const listenersByKey = new Map(), sessions = new Map();
   let submitCount = 0;
+  const prompts = [];
   const makeAcp = (id, label) => ({
     id, descriptor: { label }, detect: async () => ({ installed: true, auth: 'ok', version: '1.0.0' }),
     async open(target) {
@@ -325,6 +326,7 @@ test('ACP queued delivery discarded on cancel triggers peers.dropped and rolls b
         history: async () => [],
         subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
         submit: async input => {
+          prompts.push(input.text);
           submitCount += 1;
           session.status = 'running';
           setImmediate(() => {
@@ -357,8 +359,10 @@ test('ACP queued delivery discarded on cancel triggers peers.dropped and rolls b
   };
   const hub = hubs(t)({ module }, { peers: [], maxLive: 2 });
   const roomId = await hub.rooms.open({ title: 'ACP queue drop', agents: ['acp:agy'], cwd: '/work', text: 'first turn' });
-  for (let i = 0; i < 50 && !sessions.has('acp:agy/s1'); i++) await new Promise(r => setTimeout(r, 10));
-  await new Promise(r => setTimeout(r, 20));
+  for (let i = 0; i < 50 && !prompts.length; i++) await new Promise(r => setTimeout(r, 10));
+  assert.equal(prompts.length, 1, 'the opening message reaches the ACP backend without a second message');
+  assert.match(prompts[0], /first turn/);
+  await new Promise(resolve => setImmediate(resolve));
   const key = 'acp:agy/s1';
   // Finish turn 1 cleanly so the ACP session is idle.
   sessions.get(key).status = 'idle';

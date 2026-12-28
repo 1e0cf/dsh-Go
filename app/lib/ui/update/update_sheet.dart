@@ -82,6 +82,7 @@ String formatUpdateSize(int bytes) => '${(bytes / 1024 / 1024).toStringAsFixed(1
 /// Problems where retrying in the app can't help: the way out is the browser.
 const _browserOnly = {
   UpdateProblem.signature,
+  UpdateProblem.notDsh,
   UpdateProblem.noChecksum,
   UpdateProblem.incompatible,
   UpdateProblem.downgrade,

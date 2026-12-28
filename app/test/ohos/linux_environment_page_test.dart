@@ -182,6 +182,37 @@ void main() {
     expect(runtime.calls.where((call) => call == 'getStatus').length, 2);
   });
 
+  testWidgets('missing bundled assets explain the build and allow turning off automatic restore', (tester) async {
+    final runtime = _Runtime(
+      _snapshot({
+        'state': 'unavailable',
+        'enabled': true,
+        'restartRequired': true,
+        'lastErrorCode': 'ERR_OHOS_LINUX_ASSETS_UNAVAILABLE',
+      }),
+    );
+    await _pump(tester, runtime, _Secrets());
+    expect(find.textContaining('当前安装包缺少可用的 Linux 组件'), findsOneWidget);
+    expect(find.byKey(const ValueKey('linux-reopen')), findsNothing);
+    expect(find.byKey(const ValueKey('linux-reinstall')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('linux-switch')));
+    await tester.pumpAndSettle();
+    expect(runtime.calls, ['getStatus', 'setEnabled(false)']);
+    expect((await SharedPreferences.getInstance()).getBool(OhosLinuxController.wantedKey), isFalse);
+  });
+
+  testWidgets('missing assets after switching off do not offer a destructive reinstall', (tester) async {
+    final runtime = _Runtime(
+      _snapshot({'restartRequired': true, 'lastErrorCode': 'ERR_OHOS_LINUX_ASSETS_UNAVAILABLE'}),
+    );
+    await _pump(tester, runtime, _Secrets());
+    expect(find.byKey(const ValueKey('linux-reopen')), findsNothing);
+    expect(find.byKey(const ValueKey('linux-reinstall')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('linux-switch')));
+    await tester.pumpAndSettle();
+    expect(runtime.calls, ['getStatus']);
+  });
+
   testWidgets('a stopped Linux that needs an app restart says so, locks the switch and offers the reopen', (
     tester,
   ) async {
@@ -273,6 +304,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('重新安装 Linux？'), findsNothing);
       expect(runtime.calls, ['getStatus']);
+    });
+
+    testWidgets('a missing asset report arriving during confirmation cancels the reinstall', (tester) async {
+      final runtime = _Runtime(_snapshot());
+      final container = await _pump(tester, runtime, _Secrets());
+      await tapRow(tester);
+      runtime.status = _snapshot({
+        'state': 'unavailable',
+        'enabled': true,
+        'restartRequired': true,
+        'lastErrorCode': 'ERR_OHOS_LINUX_ASSETS_UNAVAILABLE',
+      });
+      await container.read(ohosLinuxProvider.notifier).refresh();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('linux-reinstall-confirm')));
+      await tester.pumpAndSettle();
+      expect(runtime.calls, ['getStatus', 'getStatus']);
+      expect(find.textContaining('当前安装包缺少可用的 Linux 组件'), findsOneWidget);
     });
 
     testWidgets('an update that left unusable data points to it; confirming deletes, refreshes and leaves Linux off', (

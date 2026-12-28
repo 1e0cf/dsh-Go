@@ -90,6 +90,10 @@ class HostSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final active = ref.watch(activeHostProvider);
+    final canRetry =
+        !active.isLocal &&
+        !active.isThisComputer &&
+        ref.watch(hostLinkStatusProvider(active).select((status) => status.value?.canRetry == true));
     final ssh = ref.watch(hostsProvider.select((s) => s.ssh));
     final computers = ref.watch(computersProvider.select((s) => s.computers));
     final onThisComputer = ref.watch(thisHostPlaceProvider) != null;
@@ -128,7 +132,17 @@ class HostSheet extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SheetTitleBar(l10n.remoteSwitchHost),
+              SheetTitleBar(
+                l10n.remoteSwitchHost,
+                actions: [
+                  if (canRetry)
+                    SheetIconButton(
+                      icon: AppIcons.reconnecting,
+                      tooltip: l10n.remoteReconnect,
+                      onPressed: () => ref.read(remoteConnectionProvider(active).notifier).retry(),
+                    ),
+                ],
+              ),
               SheetGroup(
                 margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
                 children: [
@@ -171,7 +185,7 @@ class HostSheet extends ConsumerWidget {
                   for (final h in unmergedRelays)
                     _HostRow(
                       host: HostRef.relay(h.id, name: h.name),
-                      title: h.name,
+                      title: ref.watch(hostNameProvider(HostRef.relay(h.id))) ?? h.name,
                       subtitle: h.platform == null
                           ? l10n.remoteRemoteLabel
                           : l10n.remoteRemotePlatform(RelayHost.platformLabel(h.platform!)),
@@ -202,7 +216,9 @@ class HostSheet extends ConsumerWidget {
                       },
                     ),
                   SettingsTile(
-                    icon: ssh.isEmpty && unmergedRelays.isEmpty && computers.isEmpty ? AppIcons.add : AppIcons.configure,
+                    icon: ssh.isEmpty && unmergedRelays.isEmpty && computers.isEmpty
+                        ? AppIcons.add
+                        : AppIcons.configure,
                     tinted: false,
                     title: ssh.isEmpty && unmergedRelays.isEmpty && computers.isEmpty
                         ? l10n.remoteConnectComputer

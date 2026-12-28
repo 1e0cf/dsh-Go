@@ -86,6 +86,9 @@ void main() {
     });
 
     test('/models sits where /chat/completions does', () {
+      const gemini = 'https://generativelanguage.googleapis.com/v1beta';
+      expect(tavernModelsUrl('$gemini/?test=1#note').toString(), '$gemini/openai/models?test=1');
+      expect(tavernModelsUrl('$gemini/openai/chat/completions').toString(), '$gemini/openai/models');
       expect(tavernModelsUrl('https://a.example/v1').toString(), 'https://a.example/v1/models');
       expect(tavernModelsUrl('https://a.example/v1/').toString(), 'https://a.example/v1/models');
       expect(tavernModelsUrl('https://a.example/v1/chat/completions').toString(), 'https://a.example/v1/models');

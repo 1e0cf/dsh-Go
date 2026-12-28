@@ -44,6 +44,7 @@ class CompanionLogEntry {
     this.who,
     this.tone,
     this.messageId,
+    this.lightSessionId,
     this.at,
     this.screen = false,
     this.streaming = false,
@@ -54,7 +55,7 @@ class CompanionLogEntry {
        toolEntry = null,
        files = null;
 
-  const CompanionLogEntry.you(this.text, {this.at})
+  const CompanionLogEntry.you(this.text, {this.at, this.lightSessionId})
     : speaker = CompanionLogSpeaker.you,
       code = false,
       who = null,
@@ -71,6 +72,7 @@ class CompanionLogEntry {
   /// process visibility is enabled.
   const CompanionLogEntry.thinking(this.text, {this.streaming = false, this.duration, this.at, this.messageId})
     : speaker = CompanionLogSpeaker.thinking,
+      lightSessionId = null,
       code = false,
       who = null,
       tone = null,
@@ -92,6 +94,7 @@ class CompanionLogEntry {
   /// [toolEntry] carries structured metadata for rich expandable tool cards.
   const CompanionLogEntry.did(this.text, {this.code = false, this.tool, this.toolEntry, this.at})
     : speaker = CompanionLogSpeaker.narration,
+      lightSessionId = null,
       who = null,
       tone = null,
       messageId = null,
@@ -125,6 +128,7 @@ class CompanionLogEntry {
   /// Files a turn of hers left on the host; [text] is their names.
   CompanionLogEntry.files(TurnArtifacts this.files)
     : speaker = CompanionLogSpeaker.files,
+      lightSessionId = null,
       text = files.files.map((file) => file.name).join('、'),
       code = false,
       who = null,
@@ -140,6 +144,7 @@ class CompanionLogEntry {
   /// A room in the hive she opened for the person; [text] is its id.
   const CompanionLogEntry.room(this.text)
     : speaker = CompanionLogSpeaker.room,
+      lightSessionId = null,
       code = false,
       who = null,
       tone = null,
@@ -166,6 +171,9 @@ class CompanionLogEntry {
   /// Her reply in the host conversation it came from (full mode): it reads as
   /// the chat reads it, and a view in it answers there.
   final String? messageId;
+
+  /// A saved light conversation. Process entries do not start a new one.
+  final String? lightSessionId;
 
   /// When it was said, when known: the full log marks the long pauses.
   final DateTime? at;

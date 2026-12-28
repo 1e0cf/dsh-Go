@@ -14,6 +14,7 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
@@ -26,11 +27,11 @@ import '../theme/theme.dart';
 import 'hive_bits.dart';
 import 'hive_files.dart' show hiveFileSize;
 
-/// The bytes of something a task made, fetched once from the Host that holds it.
-final _madeProvider = FutureProvider.autoDispose.family<Uint8List, (HiveWatch, String, String, String)>((ref, key) {
-  ref.keepAlive();
-  return key.$1.roomMade(key.$2, key.$3, key.$4);
-});
+/// Share a read while the preview is open. A later visit must see the current file.
+final _madeProvider = FutureProvider.autoDispose.family<HiveMadePreview, (HiveWatch, String, String, String)>(
+  (ref, key) => key.$1.roomMadePreview(key.$2, key.$3, key.$4),
+  retry: (_, _) => null,
+);
 
 /// What a file is called, off its [path].
 String madeName(String path) => path.split(RegExp(r'[/\\]')).last;
@@ -117,17 +118,20 @@ class _Made extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(24, 40, 24, 40),
       child: Text(text, textAlign: TextAlign.center, style: quiet),
     );
+    final preview = made.here && watch != null ? _madeProvider((watch, room.id, task.id, made.path)) : null;
+    final file = preview == null ? null : ref.watch(preview);
+    final current = file?.asData?.value;
     final Widget body;
-    if (!made.here || watch == null) {
+    if (file == null) {
       // Known, but its bytes are on another device.
       body = note(l10n.hiveFilesElsewhere);
     } else {
-      body = switch (ref.watch(_madeProvider((watch, room.id, task.id, made.path)))) {
-        AsyncData(:final value) when _pictures.contains(kind) => InteractiveViewer(
+      body = switch (current?.bytes) {
+        final value? when _pictures.contains(kind) => InteractiveViewer(
           child: Padding(padding: const EdgeInsets.all(16), child: Image.memory(value)),
         ),
         // Text reads as text whatever it is called; anything with a zero byte in it is not text.
-        AsyncData(:final value) when !value.take(2048).contains(0) => SingleChildScrollView(
+        final value? when !value.take(2048).contains(0) => SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
           child: kind == 'md' || kind == 'markdown'
               ? MarkdownBody(text: utf8.decode(value, allowMalformed: true))
@@ -136,8 +140,9 @@ class _Made extends ConsumerWidget {
                   style: AppType.mono(size: 12.5, height: 1.5, color: scheme.onSurface),
                 ),
         ),
-        AsyncData() => note(l10n.roomMadeNoPreview),
-        AsyncError() => note(l10n.roomMadeGone),
+        _? => note(l10n.roomMadeNoPreview),
+        null when current != null => note(l10n.roomMadeDetailsOnly),
+        null when file.hasError => note(l10n.roomMadeGone),
         _ => const Padding(
           padding: EdgeInsets.all(48),
           child: Center(child: SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))),
@@ -152,6 +157,13 @@ class _Made extends ConsumerWidget {
           SheetHeader(
             madeName(made.path),
             actions: [
+              if (preview != null)
+                IconButton(
+                  tooltip: l10n.roomMadeRefresh,
+                  iconSize: 18,
+                  onPressed: file!.isLoading ? null : () => ref.invalidate(preview),
+                  icon: const Icon(AppIcons.refresh),
+                ),
               IconButton(
                 tooltip: l10n.commonCopy,
                 iconSize: 18,
@@ -166,12 +178,27 @@ class _Made extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
             child: Text(
-              '${made.path} · ${hiveFileSize(made.size)}',
+              '${made.path} · ${hiveFileSize(current?.size ?? made.size)}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: AppType.monoSmall(color: DshColors.of(context).textTertiary),
             ),
           ),
+          if (current?.mtimeMs case final ms?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                l10n.roomMadeModified(
+                  DateFormat.yMd(l10n.localeName).add_Hms().format(DateTime.fromMillisecondsSinceEpoch(ms)),
+                ),
+                style: quiet,
+              ),
+            ),
+          if (current != null && (current.changed || current.size != made.size))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(l10n.roomMadeChanged, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.primary)),
+            ),
           Expanded(child: body),
         ],
       ),
@@ -197,7 +224,7 @@ class _RoomMadeListState extends State<RoomMadeList> {
 
   @override
   Widget build(BuildContext context) {
-    final room = widget.room, tasks = room.view.tasks.values.toList()..sort((a, b) => b.time.compareTo(a.time));
+    final room = widget.room, tasks = room.latestTasksFirst;
     final made = [
       for (final task in tasks)
         for (final each in task.made) (task, each),

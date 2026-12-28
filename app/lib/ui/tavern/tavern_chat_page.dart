@@ -802,6 +802,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
         await Scrollable.ensureVisible(row, alignment: 0.5, duration: const Duration(milliseconds: 280));
         break;
       }
+      if (_calls?.deliver != null) break; // The canvas positions its own row after drawing.
       if (!_transcript.hasClients) continue;
       final position = _transcript.position;
       if (position.pixels >= position.maxScrollExtent) {
@@ -2273,6 +2274,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
                 ? ref.watch(tavernCanvasBuilderProvider)(
                     topInset: topInset,
                     entries: canvasEntries,
+                    jumpTarget: _jumpTarget,
                     streaming: _canvasStream,
                     onOlder: _hasOlder ? _loadOlder : null,
                     onMenu: (node) {
@@ -2428,6 +2430,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
                 ListenableBuilder(
                   listenable: Listenable.merge([_readingBack, _focus, _input]),
                   builder: (context, _) => Composer(
+                    holdEmptyFieldToTalk: ref.watch(settingsProvider.select((s) => s.holdEmptyFieldToTalk)),
                     hardwareEnterSends: ref.watch(settingsProvider.select((s) => s.hardwareEnterSends)),
                     // Nothing written: the character speaks next (engine send with no line).
                     sendWhenEmpty: messages != null && messages.isNotEmpty,

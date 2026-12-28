@@ -432,6 +432,99 @@ void main() {
     expect(transcript.questions, isEmpty);
   });
 
+  test('old agy hosts can omit todo.write after a successful update_steps with done', () {
+    final transcript = AgentTranscript()
+      ..reset([
+        turnStart(),
+        {
+          'type': 'todo.write',
+          'items': [
+            {'content': 'old', 'status': 'pending'},
+          ],
+        },
+        call(
+          1,
+          'plan',
+          'update_steps',
+          {
+            'steps': [
+              for (final status in ['done', 'skipped', 'failed', 'pending', 'in_progress', 'unknown'])
+                {'title': status, 'status': status},
+              {'status': 'done'},
+            ],
+          },
+          presentation: {'card': 'todo'},
+        ),
+      ]);
+    expect(transcript.todos.single.content, 'old');
+    transcript.apply([result(2, 'plan')]);
+    expect(transcript.todos.map((step) => step.status), [
+      'completed',
+      'completed',
+      'pending',
+      'pending',
+      'in_progress',
+      'pending',
+    ]);
+    expect(transcript.items.whereType<ToolChatItem>(), isEmpty);
+    transcript.apply([
+      call(3, 'rejected', 'update_steps', {'steps': []}, presentation: {'card': 'todo'}),
+      result(4, 'rejected', error: true),
+    ]);
+    expect(transcript.todos, hasLength(6));
+    transcript.apply([
+      call(5, 'next', 'update_steps', {'steps': []}, presentation: {'card': 'todo'}),
+      result(6, 'next'),
+    ]);
+    expect(transcript.todos, isEmpty);
+  });
+
+  test('an explicit todo.write remains authoritative and aborted calls do not leak into replay', () {
+    final transcript = AgentTranscript();
+    final update = call(
+      1,
+      'steps',
+      'update_steps',
+      {
+        'steps': [
+          {'title': 'local', 'status': 'done'},
+        ],
+      },
+      presentation: {'card': 'todo'},
+    );
+    transcript.reset([
+      turnStart(),
+      update,
+      result(2, 'steps'),
+      {
+        'type': 'todo.write',
+        'items': [
+          {'content': 'host', 'status': 'pending'},
+        ],
+      },
+    ]);
+    expect(transcript.todos.single.content, 'host');
+    transcript.apply([update, turnEnd('interrupted'), turnStart(2), result(3, 'steps')]);
+    expect(transcript.todos.single.content, 'host');
+    transcript.apply([update]);
+    transcript.reset([result(4, 'steps')]);
+    expect(transcript.todos, isEmpty);
+  });
+
+  test('Claude local command placeholders never replace the last real model during live use or replay', () {
+    final transcript = AgentTranscript();
+    const selected = 'ccs-claude-demo--flash[1m]';
+    final events = [
+      {'type': 'session.ready', 'model': selected},
+      {'type': 'model.changed', 'model': '<synthetic>'},
+    ];
+    transcript.reset([events.first]);
+    transcript.apply([events.last]);
+    expect(transcript.model, selected);
+    transcript.reset(events);
+    expect(transcript.model, selected);
+  });
+
   test("only a Codex spawn opens a lane; agy's step list is not a row", () {
     final transcript = AgentTranscript()
       ..reset([
@@ -620,6 +713,17 @@ void main() {
 
     transcript.apply([turnEnd('completed', 2)]);
     expect((transcript.status, transcript.running), ('idle', false));
+  });
+
+  test('#4009 idle reconciliation closes missing ends without changing already finished turns', () {
+    final log = AgentTranscript()..apply([turnStart(1), turnStart(2), turnEnd('completed', 1), turnStart(3)]);
+    expect(log.running, isTrue);
+    expect(log.settleRunning(), isTrue);
+    expect(log.running, isFalse);
+    expect(log.turns.every((t) => !t.running), isTrue);
+    expect(log.turns.first.endReason, isNotNull);
+    expect(log.turns.last.endReason, isNull);
+    expect(log.settleRunning(), isFalse);
   });
 
   test('active streaming and tool events recover running after trimmed turn.start or out-of-order idle', () {

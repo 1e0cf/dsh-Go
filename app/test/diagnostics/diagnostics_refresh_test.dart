@@ -4,17 +4,20 @@ import 'dart:convert';
 import 'package:dsh_app/diagnostics/diagnostics_bundle.dart';
 import 'package:dsh_app/diagnostics/diagnostics_channel.dart';
 import 'package:dsh_app/diagnostics/diagnostics_export.dart';
+import 'package:dsh_app/diagnostics/diagnostics_sections.dart';
 import 'package:dsh_app/diagnostics/system_ime_diagnostics.dart';
 import 'package:dsh_app/diagnostics/system_ime_evidence.dart';
 import 'package:dsh_app/diagnostics/diagnostics_publish.dart';
 import 'package:dsh_app/runtime/runtime_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
+import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/phone_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/state/voice_settings.dart';
 import 'package:dsh_client/dsh_client.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -198,6 +201,30 @@ void main() {
       DiagnosticsPublisher.channel,
       null,
     );
+  });
+
+  testWidgets('only manual Android ZIP export samples memory; the AI and automatic reports do not', (tester) async {
+    const native = MethodChannel('dsh/diagnostics');
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (call) async {
+      calls.add(call.method);
+      return {'rssKb': 32000, 'pssKb': 25000, 'javaHeapKb': 3000, 'codeKb': -1, 'pid': 31, 'path': 'private'};
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, null));
+    final f = _Fixture(extra: [operatingSystemProvider.overrideWithValue('android')]);
+    await f.publisher.publish();
+    await f.publisher.publish(includeSystemIme: true);
+    expect(calls, isEmpty);
+    final snapshot = await f.container.read(diagnosticsExporterProvider).collect(systemImeAt);
+    expect(calls, ['appProcessMemory']);
+    final summary = DiagnosticsBundle.entries(snapshot).singleWhere((e) => e.name == 'summary.json');
+    final json = jsonDecode(utf8.decode(summary.bytes)) as Map;
+    expect(json['appProcessMemory'], {'rssKb': 32000, 'pssKb': 25000, 'javaHeapKb': 3000});
+    expect(diagnosticsSections(snapshot)['summary'], isNot(contains('appProcessMemory')));
+    expect(diagnosticsAnalysisFacts(snapshot), isNot(contains('appProcessMemory')));
+    final other = _Fixture(extra: [operatingSystemProvider.overrideWithValue('ios')]);
+    expect((await other.container.read(diagnosticsExporterProvider).collect(systemImeAt)).appProcessMemory, isEmpty);
+    expect(calls, ['appProcessMemory']);
   });
 
   for (final succeeds in [true, false]) {

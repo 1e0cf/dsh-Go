@@ -19,6 +19,7 @@ import '../common/ui_trace.dart';
 import '../pets/pet_perch.dart';
 import '../shell/adaptive/adaptive_layout.dart' show WindowClass;
 import '../theme/theme.dart';
+import 'chat_column.dart';
 import 'chat_header.dart';
 
 /// Viewport size breakpoints for chat screens: isolates [ChatScreen] and
@@ -62,6 +63,7 @@ class ChatChrome extends StatelessWidget {
     required this.header,
     required this.palette,
     required this.composer,
+    this.followWindow = false,
   });
 
   /// The list's edges: what the veil, its blur and the header's fade follow.
@@ -92,6 +94,8 @@ class ChatChrome extends StatelessWidget {
   /// the bars, the composer.
   final List<Widget> composer;
 
+  final bool followWindow;
+
   /// A phone on its side with the keyboard up keeps a strip of chat: the
   /// header and the dock step aside until the keyboard goes, so the latest
   /// messages stay in sight above the composer.
@@ -110,6 +114,11 @@ class ChatChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ChatColumn(followWindow: followWindow, child: _pane());
+  }
+
+  Widget _pane() {
+    final floating = BoxConstraints(maxWidth: followWindow ? double.infinity : AppSpace.floatingWidth);
     return CustomMultiChildLayout(
       delegate: ChatLayout(edges.veilHeight, desktop: isDesktop && !aside),
       children: [
@@ -173,10 +182,7 @@ class ChatChrome extends StatelessWidget {
         LayoutId(
           id: _Slot.palette,
           child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: AppSpace.floatingWidth),
-              child: palette,
-            ),
+            child: ConstrainedBox(constraints: floating, child: palette),
           ),
         ),
         LayoutId(
@@ -190,7 +196,7 @@ class ChatChrome extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: AppSpace.floatingWidth),
+                  constraints: floating,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,

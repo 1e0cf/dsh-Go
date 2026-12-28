@@ -28,10 +28,13 @@ class DshProcess(
     private val manifest: RuntimeManifest,
     private val rootfs: File,
     private val listener: Listener,
+    private val startupTimeoutMinutes: Int = DEFAULT_STARTUP_TIMEOUT_MINUTES,
 ) {
     interface Listener {
         /** Raw display line and a separate copy with streamed private-key bodies removed. */
         fun onLog(line: String, stream: String, storageLine: String = line)
+        /** The selected launcher actually started. No output can have reported readiness yet. */
+        fun onSpawned(source: DshProcess) {}
         fun onReady(source: DshProcess, baseUrl: String, token: String)
         fun onExit(source: DshProcess, code: Int, expected: Boolean)
         /** Called under the process monitor: enqueue owner updates without waiting for its lock. */
@@ -228,6 +231,7 @@ class DshProcess(
         val p = builder.start()
         process = p
         launchDiagnostics.spawned()
+        listener.onSpawned(this)
         val out = pump(p.inputStream.bufferedReader(), "stdout")
         val err = pump(p.errorStream.bufferedReader(), "stderr")
         waiter = thread(name = "dsh-wait", isDaemon = true) {
@@ -252,12 +256,12 @@ class DshProcess(
         }
         // The port deadline starts only after a token. A stuck loader/Node can emit nothing.
         thread(name = "dsh-start-deadline", isDaemon = true) {
-            if (startupSignal.await(TOKEN_TIMEOUT_MS, TimeUnit.MILLISECONDS)) return@thread
+            val failure = awaitStartupToken(startupSignal, startupTimeoutMinutes) ?: return@thread
             synchronized(this) {
                 // Token detection and stop share this lock; a late deadline cannot retire either.
                 if (process === p && p.isAlive && !readyReported && !stopping) {
                     startupTokenTimedOut = true
-                    failStart("no startup token received within ${TOKEN_TIMEOUT_MS / 1000}s")
+                    failStart(failure)
                 }
             }
         }
@@ -528,7 +532,14 @@ class DshProcess(
         const val DEFAULT_PORT = 3080
         const val GUEST_ENV = "{GUEST_ENV}"
         // Bootstrap budget (not a device measurement); token-to-port retains its own 90 seconds.
-        private const val TOKEN_TIMEOUT_MS = 180_000L
+        const val DEFAULT_STARTUP_TIMEOUT_MINUTES = 3
+
+        internal fun awaitStartupToken(signal: CountDownLatch, minutes: Int): String? {
+            val seconds = TimeUnit.MINUTES.toSeconds(minutes.toLong())
+            if (signal.await(seconds, TimeUnit.SECONDS)) return null
+            return "no startup token received within ${seconds}s"
+        }
+
         private val TOKEN_URL = Regex("""https?://[^\s'"]*[?&#]token=[A-Za-z0-9._~%-]+""")
         private val TOKEN_PARAM = Regex("""[?&#]token=([A-Za-z0-9._~%-]+)""")
         private val SECRET_KEY = Regex("(?i)(key|token|secret|password)")

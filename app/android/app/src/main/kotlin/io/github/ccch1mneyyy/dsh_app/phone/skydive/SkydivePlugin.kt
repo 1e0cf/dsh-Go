@@ -189,15 +189,11 @@ class SkydivePlugin :
             }
             "setMicMuted" -> {
                 val muted = call.argument<Boolean>("muted") == true
-                runAsync(shortControl = true, result = result) {
-                    controller.setMicMuted(muted)
-                }
+                controller.setMicMuted(muted) { reply(result, it) }
             }
             "setSpeakerMuted" -> {
                 val muted = call.argument<Boolean>("muted") == true
-                runAsync(shortControl = true, result = result) {
-                    controller.setSpeakerMuted(muted)
-                }
+                controller.setSpeakerMuted(muted) { reply(result, it) }
             }
             "setPointerEnabled" -> runAsync(shortControl = true, result = result) {
                 controller.setPointerEnabled(call.argument<Boolean>("enabled") == true)
@@ -215,9 +211,7 @@ class SkydivePlugin :
                     controller.resolveConfirm(commandId, approved)
                 }
             }
-            "sendAudioClear" -> runAsync(shortControl = true, result = result) {
-                controller.sendAudioClear()
-            }
+            "sendAudioClear" -> controller.sendAudioClear { reply(result, it) }
             "openOverlaySettings" -> runAsync(shortControl = true, result = result) {
                 controller.openOverlaySettings()
             }

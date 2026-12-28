@@ -312,6 +312,17 @@ void main() {
       expect(_platform.controller.scripts.any((s) => s.contains('__dshAppSidebar')), isTrue);
     });
 
+    testWidgets('Android explains a missing structuredClone at plugin boot without reopening the page', (tester) async {
+      await _pump(tester, _phonePortrait, phoneLayout: false);
+      final web = _platform.controller;
+      web.post('DshAppSidebar', 'missingStructuredClone');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('Android 系统 WebView'), findsOneWidget);
+      expect(web.loads, [_url]);
+      expect(web.reloads, 0);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
     testWidgets('tablet: back sits in the band above the sidebar, on the rail column', (tester) async {
       await _pump(tester, _tablet1280);
       expect(_button('对话与工作区'), findsNothing);

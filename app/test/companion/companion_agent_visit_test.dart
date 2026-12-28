@@ -6492,6 +6492,49 @@ void main() {
     }
   });
 
+  test('silent screen observation records the category without adding a chat line', () async {
+    final native = _ScreenSamplePort(frequency: 'silent');
+    final visit = await _Visit.open([
+      _message(words: jsonEncode({'scene': 'video', 'salience': 1, 'quip': '即使模型返回这句也不应显示。'})),
+    ]);
+    const character = CompanionCharacter(name: '伙伴');
+    const sourceKey = 'builtin:companion/whale-girl';
+    visit.attachment.updateCharacter(character, const CompanionMoves(), sourceKey: sourceKey);
+    final ambient = _AmbientUi();
+    final resident = visit.agent.retainAlwaysOn(
+      root: Future.value(visit.root),
+      character: character,
+      moves: const CompanionMoves(),
+      sourceKey: sourceKey,
+      ui: ambient,
+      mapHandoff: CompanionMapHandoff(visit.container.read(companionMapsProvider)),
+    );
+    native.install();
+    final observer = CompanionScreenObserver(agent: visit.agent);
+    try {
+      observer.start();
+      await native.noted.future.timeout(const Duration(seconds: 5));
+      native.releaseNote.complete();
+      await _until(() => native.finished.isNotEmpty);
+      expect(native.finished.single['outcome'], 'skipped');
+      expect(native.notes, 1);
+      expect(native.seriousPermitCalls, 0);
+      expect(ambient.presented, isEmpty);
+      expect(visit.memory.store.messages(), isEmpty);
+      final body = visit.requests.single;
+      final input = jsonDecode(((body['messages']! as List).single as Map)['content']! as String) as Map;
+      expect(input.keys, ['screen_observation']);
+      expect((input['screen_observation'] as Map)['frequency'], 'silent');
+    } finally {
+      if (!native.releaseNote.isCompleted) native.releaseNote.complete();
+      observer.dispose();
+      await pumpEventQueue();
+      native.close();
+      resident.close();
+      await visit.close();
+    }
+  });
+
   for (final frequency in ['quiet', 'normal', 'chatty', 'live']) {
     test(
       'screen observer presents the classifier quip before any aside in $frequency',
@@ -12223,6 +12266,7 @@ void main() {
             },
             {'type': 'dispatch', 'requestId': id, 'atMs': _now, 'boundary': 'fetch-invoked'},
             {'type': 'text', 'requestId': id, 'text': switch (behavior) {
+              'photo' => '海边路牌上写着灯塔。',
               'invalid-json' => '这一眼没有返回分类 JSON',
               'unrelated-json' => jsonEncode({'error': 'could not read the image'}),
               'bad-fields' => jsonEncode({'scene': 'reading'}),
@@ -12946,6 +12990,20 @@ void main() {
         try {
           await observer.refresh();
           expect(observer.state.value['vision_status'], 'available');
+          // An explicit album question can use a longer reply than a passive
+          // screen classification, without sending room history or retrying.
+          visionBehavior = 'photo';
+          final beforePhoto = visionRequests.length;
+          final sight = await visit.agent.describePhoto(
+            owner: visit.memory,
+            image: image,
+            question: '路牌上写了什么？',
+            isCurrent: () => true,
+          );
+          expect(sight.text, '海边路牌上写着灯塔。');
+          expect(visionRequests, hasLength(beforePhoto + 1));
+          expect(visionRequests.last['maxTokens'], 1024);
+          expect(jsonDecode(visionRequests.last['input']! as String), {'question': '路牌上写了什么？'});
           for (final behavior in ['http-error', 'incomplete', 'invalid-json', 'unrelated-json']) {
             await expectTextFallback(behavior);
             final status = behavior == 'http-error' ? 'available' : 'failed';

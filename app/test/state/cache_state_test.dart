@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:dsh_app/state/agents_state.dart';
 import 'package:dsh_app/state/commands_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/features_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/models_state.dart';
+import 'package:dsh_app/state/new_chat_modes.dart';
 import 'package:dsh_app/state/plugins_state.dart';
+import 'package:dsh_app/state/read_list_identity.dart';
+import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/state/session_detail_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/usage_state.dart';
@@ -21,6 +25,14 @@ class _Active extends ActiveHostController {
   HostRef build() => const HostRef.ssh('a');
   @override
   void select(HostRef host) => state = host;
+}
+
+class _Workspace extends WorkspacePrefsController {
+  @override
+  WorkspacePrefs build() => const WorkspacePrefs(loaded: true, selected: '/project');
+
+  @override
+  Future<void> select(String? workspaceId) async => state = WorkspacePrefs(loaded: true, selected: workspaceId);
 }
 
 class _Connection extends Notifier<HostConnection?> {
@@ -41,6 +53,7 @@ class _Client extends DshClient {
   Completer<SessionProjections?>? seed;
   List<SessionSummary> rows = [];
   int listCalls = 0;
+  final listFailures = <Object>[];
   int modelCalls = 0;
 
   @override
@@ -52,6 +65,7 @@ class _Client extends DshClient {
   @override
   Future<List<SessionSummary>> listSessions() {
     listCalls++;
+    if (listFailures.isNotEmpty) return Future.error(listFailures.removeAt(0));
     return lists.isEmpty ? Future.value(rows) : lists.removeAt(0).future;
   }
 
@@ -165,6 +179,70 @@ void main() {
     expect(container.read(sessionsProvider).requireValue.single.sessionId, 'a2');
   });
 
+  test('a pending post-build refresh cannot absorb a different host’s refresh', () async {
+    final firstA = Completer<List<SessionSummary>>();
+    final followA = Completer<List<SessionSummary>>();
+    final firstB = Completer<List<SessionSummary>>();
+    a.lists.addAll([firstA, followA]);
+    b.lists.add(firstB);
+    b.rows = [_row('B updated')];
+    container.listen(sessionsProvider, (_, _) {});
+    final initial = container.read(sessionsProvider.future);
+    final old = container.read(sessionsProvider.notifier).refresh();
+    firstA.complete([_row('A')]);
+    await initial;
+    await _tick();
+    expect(a.listCalls, 2);
+
+    switchTo(b, 'b');
+    final next = container.read(sessionsProvider.future);
+    final refresh = container.read(sessionsProvider.notifier).refresh();
+    firstB.complete([_row('B initial')]);
+    await next;
+    await _tick();
+    followA.complete([_row('A late')]);
+    await Future.wait([old, refresh]);
+    expect(b.listCalls, 2);
+    expect(container.read(sessionsProvider).requireValue.single.sessionId, 'B updated');
+  });
+
+  test('initial list and manual refresh recover from short read failures', () async {
+    a.rows = [_row('initial')];
+    a.listFailures.addAll([const DshTransportException('queue full'), TimeoutException('parse')]);
+    container.listen(sessionsProvider, (_, _) {});
+    expect((await container.read(sessionsProvider.future)).single.sessionId, 'initial');
+    expect(a.listCalls, 3);
+    a.rows = [_row('updated')];
+    a.listFailures.add(const DshHttpException(503, 'reload'));
+    await container.read(sessionsProvider.notifier).refresh();
+    expect(container.read(sessionsProvider).requireValue.single.sessionId, 'updated');
+    expect(a.listCalls, 5);
+  });
+
+  for (final failure in [
+    const DshClosedException(),
+    const DshProtocolException('malformed'),
+    const DshHttpException(401, 'expired cookie'),
+    const DshHttpException(403, 'forbidden'),
+  ]) {
+    test('a permanent list error is reported once: $failure', () async {
+      a.listFailures.add(failure);
+      await expectLater(container.read(sessionsProvider.future), throwsA(same(failure)));
+      expect(a.listCalls, 1);
+    });
+  }
+
+  test('switching hosts during a retry delay retires the old reader', () async {
+    a.listFailures.add(const DshTransportException('queue full'));
+    container.listen(sessionsProvider, (_, _) {});
+    await _tick();
+    b.rows = [_row('new host')];
+    switchTo(b, 'b');
+    expect((await container.read(sessionsProvider.future)).single.sessionId, 'new host');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(a.listCalls, 1);
+  });
+
   test('newest refresh wins; a failed silent refresh retains the list', () async {
     a.rows = [_row('initial')];
     container.listen(sessionsProvider, (_, _) {});
@@ -180,11 +258,10 @@ void main() {
     first.complete([_row('old')]);
     await one;
     expect(container.read(sessionsProvider).requireValue.single.sessionId, 'new');
-    final fail = Completer<List<SessionSummary>>();
-    a.lists.add(fail);
-    final failing = notifier.refresh();
-    fail.completeError(const DshTransportException('offline'));
-    await failing;
+    final before = a.listCalls;
+    a.listFailures.addAll(List.filled(3, const DshTransportException('offline')));
+    await notifier.refresh();
+    expect(a.listCalls - before, 3);
     expect(container.read(sessionsProvider).requireValue.single.sessionId, 'new');
   });
 
@@ -314,6 +391,100 @@ void main() {
     container.listen(newChat, (_, _) {});
     expect((await container.read(newChat.future)).single.name, 'current');
   });
+
+  test('a skills/change notification refreshes the open slash menu without a prompt', () async {
+    var names = <String>[];
+    a.fake.handlers['skills/list'] = (_) => {
+      'skills': [
+        for (final name in names) {'name': name},
+      ],
+    };
+    final palette = skillCommandsProvider('S');
+    container.listen(palette, (_, _) {});
+    await container.read(skillsProvider('S').future);
+    expect(container.read(palette), isEmpty);
+    names = ['installed'];
+    a.hosts.add(const UnknownHostEvent('skills/change', {}));
+    await _tick();
+    await container.read(skillsProvider('S').future);
+    expect(container.read(palette).single.name, 'installed');
+    expect(a.fake.argsOf('skills/list'), hasLength(2));
+  });
+
+  for (final change in ['skills/change', 'identity', 'connection', 'cold hints']) {
+    test('new chat previews only an exact workspace and preset, retired on $change', () async {
+      var identity = const ReadListIdentity('user-a');
+      final scoped = ProviderContainer(
+        overrides: [
+          activeHostProvider.overrideWith(_Active.new),
+          activeConnectionProvider.overrideWith((ref) => AsyncData(ref.watch(_connection))),
+          readListIdentityProvider.overrideWith((ref) => identity),
+          workspacePrefsProvider.overrideWith(_Workspace.new),
+          selectedWorkspaceProvider.overrideWith((ref) {
+            final id = ref.watch(workspacePrefsProvider).selected!;
+            return Workspace(workspaceId: id, path: id, title: id, sessionIds: const []);
+          }),
+          hostSessionsProvider.overrideWithValue(const {}),
+          agentTeamBundleProvider.overrideWithValue(const AsyncData(null)),
+          agentPresetsProvider.overrideWith(
+            (ref) async => const [AgentPresetInfo(id: 'standard', isDefault: true), AgentPresetInfo(id: 'other')],
+          ),
+        ],
+      );
+      addTearDown(scoped.dispose);
+      scoped.read(_connection.notifier).set(_host(a, 'a'));
+      a.rows = [
+        _row('S').copyWith(
+          projectionsKind: change == 'cold hints' ? 'cached' : 'sequenced',
+          projections: const SessionProjections(1, {
+            'title': 'project',
+            'agentPreset': 'standard',
+            'workingDirectory': '/project',
+          }),
+        ),
+      ];
+      a.fake.handlers['skills/list'] = (_) => {
+        'skills': [
+          {'name': 'review', 'description': 'Review a change'},
+        ],
+      };
+      scoped.listen(sessionsProvider, (_, _) {});
+      await scoped.read(sessionsProvider.future);
+      final open = scoped.listen(skillsProvider('S'), (_, _) {});
+      await scoped.read(skillsProvider('S').future);
+      open.close();
+      await scoped.pump();
+      final palette = skillCommandsProvider(null);
+      scoped.listen(palette, (_, _) {});
+      scoped.listen(agentPresetsProvider, (_, _) {});
+      await scoped.read(agentPresetsProvider.future);
+      if (change == 'cold hints') {
+        expect(scoped.read(palette), isEmpty);
+        return;
+      }
+      expect(scoped.read(palette).single.name, 'review');
+      await scoped.read(workspacePrefsProvider.notifier).select('/project/nested');
+      expect(scoped.read(palette), isEmpty);
+      await scoped.read(workspacePrefsProvider.notifier).select('/project');
+      final modes = scoped.read(pendingNewChatModesProvider.notifier);
+      modes.selectPreset('other');
+      expect(scoped.read(palette), isEmpty);
+      modes.clear();
+      expect(scoped.read(palette).single.name, 'review');
+      if (change == 'identity') {
+        identity = const ReadListIdentity('user-b');
+        scoped.invalidate(readListIdentityProvider);
+      } else if (change == 'connection') {
+        scoped.read(_connection.notifier).set(_host(b, 'a'));
+      } else {
+        a.hosts.add(const UnknownHostEvent('skills/change', {}));
+      }
+      await scoped.pump();
+      expect(scoped.read(palette), isEmpty);
+      expect(a.fake.argsOf('skills/list'), hasLength(1));
+      expect(b.fake.argsOf('skills/list'), isEmpty);
+    });
+  }
 
   test('retired slash client cannot replace the same-host new-chat catalog', () async {
     switchTo(a, 'slash-client-owner');

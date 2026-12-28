@@ -1050,6 +1050,48 @@ void main() {
       expect(fakeChannel.lastOverlayEnabled, isTrue);
     });
 
+    test('a late mute acknowledgement cannot overwrite a newer native voice state or a stopped session', () async {
+      SharedPreferences.setMockInitialValues({});
+      final events = StreamController<SkydiveEvent>.broadcast(sync: true);
+      addTearDown(events.close);
+      final channel = _StreamSkydiveChannel(events.stream);
+      final container = ProviderContainer(
+        overrides: [
+          skydiveChannelProvider.overrideWithValue(channel),
+          skydiveAuthServiceProvider.overrideWithValue(SkydiveAuthService(store: _MemoryCredStore())),
+        ],
+      );
+      addTearDown(container.dispose);
+      final ctrl = container.read(skydiveStateProvider.notifier);
+      await ctrl.refreshStatus();
+      events.add(const SkydivePhaseEvent(phase: 'streaming'));
+      const unmuted = SkydiveVoiceStateEvent(voiceEnabled: true, micMuted: false, speakerMuted: false);
+      events.add(unmuted);
+      final speaker = ctrl.setSpeakerMuted(true);
+      events.add(const SkydiveVoiceStateEvent(voiceEnabled: true, micMuted: false, speakerMuted: true));
+      events.add(unmuted);
+      channel.speakerReply.complete(true);
+      expect(await speaker, isTrue);
+      expect(container.read(skydiveStateProvider).speakerMuted, isFalse);
+
+      final previousStatus = Completer<SkydiveNativeStatus>();
+      channel.pendingStatus = previousStatus.future;
+      final refresh = ctrl.refreshStatus();
+      await Future<void>.delayed(Duration.zero);
+      events.add(unmuted);
+      previousStatus.complete(
+        const SkydiveNativeStatus(ready: true, active: true, voiceEnabled: true, speakerMuted: true),
+      );
+      await refresh;
+      expect(container.read(skydiveStateProvider).speakerMuted, isFalse);
+
+      final mic = ctrl.setMicMuted(true);
+      events.add(const SkydiveStoppedEvent(reason: 'user_stopped'));
+      channel.micReply.complete(true);
+      expect(await mic, isTrue);
+      expect(container.read(skydiveStateProvider).micMuted, isFalse);
+    });
+
     test('handles streaming labels, confirmations, drawing count, and reconnect notices', () async {
       SharedPreferences.setMockInitialValues({});
       final events = StreamController<SkydiveEvent>.broadcast();
@@ -1328,6 +1370,9 @@ class _StreamSkydiveChannel extends SkydiveChannel {
 
   final Stream<SkydiveEvent> _stream;
   final Future<bool>? nextResolveFuture;
+  final speakerReply = Completer<bool>();
+  final micReply = Completer<bool>();
+  Future<SkydiveNativeStatus>? pendingStatus;
   final List<(String, bool)> resolvedConfirms = [];
   int clearAnnotationsCount = 0;
 
@@ -1335,13 +1380,21 @@ class _StreamSkydiveChannel extends SkydiveChannel {
   Stream<SkydiveEvent> get events => _stream;
 
   @override
-  Future<SkydiveNativeStatus> status() async => const SkydiveNativeStatus(
-    ready: true,
-    privilegedMode: 'shizuku',
-    privilegedReady: true,
-    overlayMode: 'accessibility',
-    overlayAvailable: true,
-  );
+  Future<bool> setSpeakerMuted(bool muted) => speakerReply.future;
+
+  @override
+  Future<bool> setMicMuted(bool muted) => micReply.future;
+
+  @override
+  Future<SkydiveNativeStatus> status() async =>
+      pendingStatus ??
+      const SkydiveNativeStatus(
+        ready: true,
+        privilegedMode: 'shizuku',
+        privilegedReady: true,
+        overlayMode: 'accessibility',
+        overlayAvailable: true,
+      );
 
   @override
   Future<bool> resolveConfirm({required String commandId, required bool approved}) async {

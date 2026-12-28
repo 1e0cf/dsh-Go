@@ -2,6 +2,8 @@
 // Bot color (the web client draws characters this app does not have), and a
 // group's members stacked.
 
+import 'dart:typed_data';
+
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +23,10 @@ Color botInk(BuildContext context, String color) =>
 /// Name text in the Bot's color: black reads as a heading, so it goes gray.
 Color botNameInk(BuildContext context, String color) => botInk(context, color == 'black' ? 'gray' : color);
 
+// Decode only visible inline photos, once per team snapshot. A replacement
+// with the same Bot id gets its own bytes, including after a host switch.
+final _inlinePhoto = Provider.autoDispose.family<Uint8List?, DsBot>((ref, bot) => decodeDataUrl(bot.inlineImage));
+
 /// Round avatar: the Bot's photo, else a little bot of its own (see [mascot]).
 /// [working] adds a breathing dot at the lower right of a photo or letter; the
 /// little bot hops instead.
@@ -38,7 +44,9 @@ class BotAvatar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ref0 = bot.imageRef;
-    final photo = ref0 == null ? null : ref.watch(dsBotPhotoProvider((botId: bot.id, ref: ref0))).value;
+    final inline = bot.inlineImage == null ? null : ref.watch(_inlinePhoto(bot));
+    final photo =
+        inline ?? (ref0 == null ? null : ref.watch(dsBotPhotoProvider((botId: bot.id, ref: ref0))).asData?.value);
     // No photo: a Libraries.dev bot in the Bot's own colour, the same one for
     // this Bot every time; it hops while the Bot works, so no dot is needed.
     final Widget fallback = mascot
@@ -66,7 +74,6 @@ class BotAvatar extends ConsumerWidget {
               width: size,
               height: size,
               fit: BoxFit.cover,
-              gaplessPlayback: true,
               errorBuilder: (context, _, _) => fallback,
             ),
           );

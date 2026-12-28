@@ -103,6 +103,7 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
   Future<void> _pickMode(List<RoomDraftMember> current, RoomDraftMember member) async {
     final chosen = await showHiveSeatModeSheet(
       context,
+      phone: member.device.mobile,
       agentId: member.agent.id,
       name: _displayName(current, member),
       currentMode: _modeOf(member),

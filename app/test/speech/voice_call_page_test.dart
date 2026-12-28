@@ -9,6 +9,7 @@ import 'package:dsh_app/speech/speech_settings.dart';
 import 'package:dsh_app/speech/call/voice_call.dart';
 import 'package:dsh_app/speech/voice_cloud.dart';
 import 'package:dsh_app/state/app_notes.dart';
+import 'package:dsh_app/state/notify_state.dart' show voiceCallOpenProvider;
 import 'package:dsh_app/state/streaming_asr_state.dart';
 import 'package:dsh_app/state/streaming_pcm_state.dart';
 import 'package:dsh_app/state/voice_state.dart';
@@ -139,6 +140,42 @@ void main() {
     }
     expect(audio.calls, contains('callStop'));
     expect(find.byType(VoiceCallPage), findsNothing);
+  });
+
+  testWidgets('a deliberate open-chat navigation can still leave an active call', (tester) async {
+    final audio = FakeAudio();
+    await tester.pumpWidget(
+      testApp(
+        Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => openVoiceCall(context, title: 'call', conversation: FakeConversation()),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+        overrides: [
+          speechAudioProvider.overrideWithValue(audio),
+          callRecognizerProvider.overrideWithValue(() async => FakeCloud()),
+          voiceBridgeProvider.overrideWithValue(FakeVoiceBridge()),
+          deepSeekSpeechProvider.overrideWithValue(() async => FakeDeepSeek()),
+        ],
+      ),
+    );
+    final container = ProviderScope.containerOf(tester.element(find.text('open')));
+    expect(container.read(voiceCallOpenProvider), isFalse);
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(voiceCallOpenProvider), isTrue);
+    final call = tester.element(find.byType(VoiceCallPage));
+    Navigator.of(call, rootNavigator: true).popUntil((route) => route.isFirst);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.byType(VoiceCallPage), findsNothing);
+    expect(container.read(voiceCallOpenProvider), isFalse);
+    expect(audio.calls, contains('callStop'));
   });
 
   testWidgets('a long question is shown whole, and 字幕 opens the call in full', (tester) async {
@@ -319,14 +356,21 @@ void main() {
     expect(find.text('深海'), findsOneWidget);
     expect(find.text('选一张图'), findsOneWidget);
     // No companion pack in tests: her card is there but can't be chosen.
-    await tester.tap(find.byKey(const ValueKey('backdrop-companion')));
+    final companion = find.byKey(const ValueKey('backdrop-companion'));
+    await tester.ensureVisible(companion);
+    await tester.pump();
+    await tester.tap(companion);
     await tester.pump(const Duration(milliseconds: 300));
     final container = ProviderScope.containerOf(tester.element(find.byType(VoiceCallPage)));
     expect(container.read(callSettingsProvider).backdrop, CallBackdrop.sea);
-    await tester.tapAt(const Offset(20, 20));
+    Navigator.of(tester.element(companion)).pop();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(find.text('通话设置'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('call-hang-up')));
     await tester.pump(const Duration(seconds: 1));
+    expect(audio.calls, contains('callStop'));
   });
 
   testWidgets('the first call after launch keeps the saved earpiece and no barge-in', (tester) async {
@@ -386,7 +430,10 @@ void main() {
           children: [
             ValueListenableBuilder<bool>(
               valueListenable: reduced,
-              builder: (_, value, child) => MediaQuery(data: MediaQueryData(disableAnimations: value), child: child!),
+              builder: (_, value, child) => MediaQuery(
+                data: MediaQueryData(disableAnimations: value),
+                child: child!,
+              ),
               child: RevealText(key: stillKey, text: text, style: style),
             ),
             MediaQuery(
@@ -397,9 +444,9 @@ void main() {
         ),
       ),
     );
-    TextSpan span(Key key) => tester
-        .widget<CaptionWindow>(find.descendant(of: find.byKey(key), matching: find.byType(CaptionWindow)))
-        .span as TextSpan;
+    TextSpan span(Key key) =>
+        tester.widget<CaptionWindow>(find.descendant(of: find.byKey(key), matching: find.byType(CaptionWindow))).span
+            as TextSpan;
     await tester.pump(const Duration(milliseconds: 16));
     final still = span(stillKey);
     var moving = span(movingKey);
@@ -497,6 +544,32 @@ void main() {
     expect(again.read(callSettingsProvider).image, '/x/backdrop-1.jpg');
   });
 
+  testWidgets('choosing an idle timeout mid-call ends capture and explains it in the open transcript', (tester) async {
+    final (audio, conversation) = await pumpCall(tester);
+    await tester.tap(find.byKey(const ValueKey('call-backdrop')));
+    await tester.pump(const Duration(milliseconds: 600));
+    final idle = find.byKey(const ValueKey('speech-call-idle'));
+    await tester.ensureVisible(idle);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.descendant(of: idle, matching: find.text('5')));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byKey(const ValueKey('call-transcript')));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(audio.calls, isNot(contains('callStop')));
+    await tester.pump(const Duration(minutes: 5));
+    expect(audio.calls, contains('callStop'));
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('call-transcript-list')), matching: find.text('因长时间没有对话，已挂断')),
+      findsOneWidget,
+    );
+    expect(conversation.sent, isEmpty);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(VoiceCallPage), findsNothing);
+  });
+
   testWidgets('background call defaults on, survives app pause, and honors in-call switch', (tester) async {
     final (audio, _) = await pumpCall(tester);
     expect(audio.calls, contains('callStart:background=true'));
@@ -513,6 +586,16 @@ void main() {
     // Turning off 后台保持通话 in the call settings sheet drops background keepalive.
     await tester.tap(find.byKey(const ValueKey('call-backdrop')));
     await tester.pump(const Duration(milliseconds: 600));
+    final barge = find.byKey(const ValueKey('call-barge-in'));
+    await tester.ensureVisible(barge);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(barge);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(audio.calls, contains('callBargeIn:false'));
+    expect(
+      ProviderScope.containerOf(tester.element(find.byType(VoiceCallPage))).read(callSettingsProvider).bargeIn,
+      isFalse,
+    );
     final toggle = find.byKey(const ValueKey('call-background'));
     await tester.ensureVisible(toggle);
     await tester.pump(const Duration(milliseconds: 200));

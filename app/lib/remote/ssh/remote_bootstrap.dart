@@ -135,6 +135,11 @@ class RemoteDshBootstrap {
           home: probe.home,
         );
       }
+      // A managed restart publishes its PID before the launch URL. Keep
+      // the process untouched and let the link's bounded backoff probe again.
+      if (probe.pid != null && probe.sameCommand && probe.launchLine == null) {
+        throw HostLinkError(HostLinkErrorKind.dshTimeout, appL10n.remoteErrDshLaunchPending, retryable: true);
+      }
       if (probe.pid != null) throw _sharedInstanceError();
     }
     onDetail?.call(appL10n.remoteBootstrapStarting);
@@ -312,17 +317,25 @@ _agent_host_alive() {
   /// Looks for `dsh` where npm, nvm, volta, bun, pnpm and Homebrew put it,
   /// since a non-interactive SSH shell often lacks the PATH from `~/.bashrc`.
   static const _dshSearch = r'''
-if ! command -v dsh >/dev/null 2>&1; then
+_find_dsh() {
+  for name in $DSHAPP_NAMES; do
+    if command -v "$name" 2>/dev/null; then return 0; fi
+  done
+  return 1
+}
+if ! DSHAPP_BIN=$(_find_dsh); then
   F=""
   for c in "$HOME/.local/bin" "$HOME/.npm-global/bin" "$HOME/.npm/bin" "$HOME/.volta/bin" "$HOME/.bun/bin" \
            "$HOME/.local/share/pnpm" "$HOME/Library/pnpm" /usr/local/bin /opt/homebrew/bin \
            "$HOME"/.nvm/versions/node/*/bin "$HOME"/.local/share/fnm/node-versions/*/installation/bin; do
-    if [ -x "$c/dsh" ]; then F="$c"; fi
+    for name in $DSHAPP_NAMES; do
+      if [ -x "$c/$name" ]; then F="$c"; break; fi
+    done
   done
   if [ -n "$F" ]; then PATH="$F:$PATH"; export PATH; fi
+  DSHAPP_BIN=$(_find_dsh) || { printf 'DSHAPP nodsh\n'; exit 127; }
 fi
-if ! command -v dsh >/dev/null 2>&1; then printf 'DSHAPP nodsh\n'; exit 127; fi
-printf 'DSHAPP dsh %s\n' "$(command -v dsh)"
+printf 'DSHAPP dsh %s\n' "$DSHAPP_BIN"
 ''';
 
   /// Git Bash keeps `$!` across `exec` but reports the start time of the
@@ -351,7 +364,13 @@ fi''');
         b.writeln("if _agent_host_probe; then printf '$_tag shared\\n'; exit 73; fi");
       }
     }
-    if (_defaultCommand) b.write(_dshSearch);
+    if (_defaultCommand) {
+      // Git Bash does not apply cmd.exe's PATHEXT rules to npm command shims.
+      b.writeln(_windows ? "DSHAPP_NAMES='dsh dsh.cmd dsh.exe'" : 'DSHAPP_NAMES=dsh');
+      if (_windows) b.writeln(r'PATH="$PATH:$HOME/AppData/Roaming/npm"; export PATH');
+      b.write(_dshSearch);
+    }
+    final command = _windows && _defaultCommand ? r'"$DSHAPP_BIN" web' : launchCommand;
     // Keep custom launch commands and SSH hosts without an installed agent host independent.
     final hive = _defaultCommand && joinHive;
     if (hive) {
@@ -367,7 +386,7 @@ fi''');
       ..writeln('NO_COLOR=1; export NO_COLOR')
       ..writeln('N=""; if command -v nohup >/dev/null 2>&1; then N=nohup; fi')
       ..writeln(
-        '\$N $launchCommand --host 127.0.0.1 --port 0 --no-open${hive ? r' "$@"' : ''} </dev/null >>"\$D/web.log" 2>&1 &',
+        '\$N $command --host 127.0.0.1 --port 0 --no-open${hive ? r' "$@"' : ''} </dev/null >>"\$D/web.log" 2>&1 &',
       )
       ..writeln('P=\$!')
       ..writeln('_st "\$P" > "\$D/web.st"')

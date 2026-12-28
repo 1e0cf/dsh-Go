@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dsh_app/ui/chat/render/ansi_text.dart';
 import 'package:dsh_app/ui/chat/render/diff_view.dart';
 import 'package:dsh_app/ui/chat/tool_view.dart';
+import 'package:dsh_app/ui/common/tool_glyph.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/sample_chat.dart';
 
 void main() {
+  test('apply_patch shows intent, otherwise unique targets, without leaking the patch into the summary', () {
+    const patch = '*** Begin Patch\n*** Update File: lib/hello world.dart\n@@\n-old\n+new\n*** End Patch';
+    ToolView view(String input, {String? description}) =>
+        ToolView.of(tool('p', 'apply_patch', {'input': input, 'description': ?description}));
+    expect(view(patch).verb, '应用补丁');
+    expect(ToolGlyphs.iconFor('apply_patch'), ToolGlyphs.iconFor('edit'));
+    expect(ToolGlyphs.toneFor('apply_patch'), ToolGlyphs.toneFor('edit'));
+    expect(view(patch, description: '修正\n标题').summary, '修正 标题');
+    expect(view(patch).summary, 'lib/hello world.dart');
+    expect(view('$patch\n$patch\n*** Delete File: old.txt\n*** Add File: new.txt', description: '  ').summary, '3 个文件');
+    expect(view(patch).prettyArguments, contains('*** Update File: lib/hello world.dart'));
+  });
+
   test('bash shows its command; file tools show a workspace-relative path', () {
     final bash = ToolView.of(tool('a', 'bash', {'command': 'flutter  test\n  --x'}));
     expect(bash.verb, '运行');

@@ -66,5 +66,6 @@ extension SessionDeletionApi on DshClient {
     if (body?['deleted'] != true || body?['sessionId'] != sessionId) {
       throw const DshProtocolException('session deletion reply did not confirm the requested session');
     }
+    invalidateSessionList();
   }
 }

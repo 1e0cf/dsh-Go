@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
+import '../../../l10n/phone_tools.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/fluid_bits.dart';
 import '../../common/smooth_size.dart';
@@ -31,6 +32,7 @@ import 'question_reply_card.dart';
 import 'stream_motion.dart';
 import 'stream_row.dart';
 import 'tool_images.dart';
+import 'web_search_sources.dart';
 
 const _kDetailMaxHeight = 280.0;
 
@@ -76,6 +78,7 @@ class ToolRow extends StatefulWidget {
     this.autoAnswered = const {},
     this.onOpenSubagent,
     this.card = ToolCardPlacement.inline,
+    this.expandByDefault = false,
   });
 
   final ToolChatItem item;
@@ -84,6 +87,7 @@ class ToolRow extends StatefulWidget {
   /// 带原生卡片(`meta["dsh-go/view"]`)时卡片画在哪,见 [ToolCardPlacement]。
   /// 不带卡片的调用不受影响。
   final ToolCardPlacement card;
+  final bool expandByDefault;
 
   /// 审批卡上的"本对话都允许"(DSH 原生对话);null 时不显示。
   final ApprovalAllowAll? onAllowAll;
@@ -109,14 +113,21 @@ class _ToolRowState extends State<ToolRow> {
   _ToolHeader? _header;
   VoidCallback? _onHeaderTap;
 
-  /// 用户点过之后的展开状态;没点过时按内容定:带原生卡片的默认展开
-  /// (结果到了、卡片出现时也随之展开),其余默认收起。
+  /// 手动开合优先。原生卡片随结果展开，自动展开只作用于普通文本工具，
+  /// 不触发图片读取，也不挤占待审批卡。
   bool? _toggled;
 
   ToolView get view => _view = ToolView.of(widget.item, _view);
 
   bool _expandedFor(ToolView v) =>
-      _toggled ?? (widget.card == ToolCardPlacement.inline && (v.pluginView is DshUiParsed || v.media != null));
+      _toggled ??
+      (widget.card == ToolCardPlacement.inline &&
+          (v.pluginView is DshUiParsed ||
+              v.media != null ||
+              (widget.expandByDefault &&
+                  widget.item.pendingApproval == null &&
+                  !v.hasImages &&
+                  v.questionReplies.isEmpty)));
 
   void _tapHeader() => _onHeaderTap?.call();
 
@@ -497,6 +508,15 @@ class ToolDetail extends StatelessWidget {
           prompt: prompt,
         );
 
+    if (phoneMcpLabel(item.name) != null) {
+      sections.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Text(item.name, style: monoStyle),
+        ),
+      );
+    }
+
     // —— 参数 ——
     if (view.command case final command?) {
       section(
@@ -563,7 +583,9 @@ class ToolDetail extends StatelessWidget {
         textWell(l10n.chatError, failure, ansi: true, style: monoStyle.copyWith(color: dsh.danger)),
       );
     } else if (item.status == ToolStatus.succeeded) {
-      if (view.diff case final lines? when lines.isNotEmpty) {
+      if (webSearchSources(item, maxHeight: _kDetailMaxHeight) case final sources?) {
+        section(resultTitle, sources);
+      } else if (view.diff case final lines? when lines.isNotEmpty) {
         section(l10n.chatChanges, DiffView(lines: lines, maxHeight: _kDetailMaxHeight, embedded: true));
       } else if (view.readWindow case final window?) {
         section(

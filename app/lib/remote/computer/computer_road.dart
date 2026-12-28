@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:dsh_remote/dsh_remote.dart';
 
+import '../link_status.dart' show RelayPath;
 import '../ssh/local_forward.dart';
 import '../ssh/ssh_transport.dart' show TunnelChannel;
 
@@ -93,6 +94,10 @@ class GatewayRoad implements ComputerRoad {
   /// Notified with the initial path (when known) and when an in-band upgrade promotes to `p2p`.
   final void Function(GatewayPath path)? onPath;
 
+  /// Lets the link retire relay keep-alives synchronously before announcing P2P.
+  void Function()? onHandover;
+  void Function()? onPathMeasured;
+
   @override
   void Function(GatewayException reason)? onBroken;
 
@@ -108,6 +113,13 @@ class GatewayRoad implements ComputerRoad {
 
   /// Current transport path for the active gateway session, when known.
   GatewayPath? get currentPath => _path;
+
+  RelayPath? _observedPath;
+  RelayPath? get observedPath => _session?.closed == false ? _observedPath : null;
+
+  /// The host can close its old relay before the upgrade finishes locally.
+  /// A closed session's outcome belongs to [_ended], not its pending probes.
+  bool isProbeCurrent(GatewayPath? path) => _path == path && _session?.closed == false;
 
   @override
   Future<AgentsAddress> connectAgents() async {
@@ -159,6 +171,25 @@ class GatewayRoad implements ComputerRoad {
   }
 
   void _watchSession(GatewaySession session) {
+    _observedPath = switch (_path) {
+      GatewayPath.lan => RelayPath.lan,
+      GatewayPath.relay => RelayPath.relay,
+      GatewayPath.p2p || null => null,
+    };
+    if (session.icePath case final observation?) {
+      unawaited(
+        observation.then((mode) {
+          if (!identical(_session, session) || session.closed || mode == null) return;
+          _observedPath = switch (mode) {
+            RemoteTransportMode.lan => RelayPath.lan,
+            RemoteTransportMode.p2p => RelayPath.p2p,
+            RemoteTransportMode.turn => RelayPath.turn,
+            RemoteTransportMode.relay => RelayPath.relay,
+          };
+          onPathMeasured?.call();
+        }),
+      );
+    }
     unawaited(
       session.done.then(
         (_) => _ended(session, const GatewayException('closed')),
@@ -198,10 +229,12 @@ class GatewayRoad implements ComputerRoad {
       _session = p2pSession;
       _path = GatewayPath.p2p;
       _watchSession(p2pSession);
+      onHandover?.call();
       // Drop relay-backed forwarded sockets right after swapping so long-lived streams
       // (mux / hive) reconnect over the same local port onto p2pSession immediately.
       dropAgents();
       dropDsh();
+      onPathMeasured?.call();
       onPath?.call(GatewayPath.p2p);
       unawaited(relaySession.close().catchError((Object _) {}));
       return;
@@ -252,6 +285,8 @@ class GatewayRoad implements ComputerRoad {
   @override
   Future<void> close() async {
     _closed = true;
+    onHandover = null;
+    onPathMeasured = null;
     final session = _session;
     _session = null;
     _path = null;

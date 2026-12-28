@@ -311,14 +311,14 @@ internal class PetView(context: Context, private val listener: Listener) : Frame
                 dragging = false
                 longPressed = false
                 tracker?.recycle()
-                tracker = VelocityTracker.obtain().also { it.addMovement(event) }
+                tracker = VelocityTracker.obtain().also { it.trackOnScreen(event) }
                 postDelayed(longPress, longPressMs)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!touching) return true
                 lastX = event.rawX
                 lastY = event.rawY
-                tracker?.addMovement(event)
+                tracker?.trackOnScreen(event)
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
                 if (!dragging && !longPressed && (abs(dx) > slop || abs(dy) > slop)) {
@@ -333,10 +333,14 @@ internal class PetView(context: Context, private val listener: Listener) : Frame
             MotionEvent.ACTION_UP -> {
                 if (!touching) return true
                 removeCallbacks(longPress)
-                tracker?.addMovement(event)
                 when {
                     longPressed -> listener.onMenuEnd(event.rawX, event.rawY, false)
-                    dragging -> listener.onDragEnd(velocity())
+                    dragging -> {
+                        tracker?.trackOnScreen(event)
+                        // UP may be beyond the last MOVE, including across the screen's midpoint.
+                        listener.onDrag((event.rawX - downX).roundToInt(), (event.rawY - downY).roundToInt())
+                        listener.onDragEnd(velocity())
+                    }
                     else -> {
                         val size = companionGeometry
                         // Left and right halves split at the body's centre line (anchor.x), not the window's.
@@ -362,6 +366,18 @@ internal class PetView(context: Context, private val listener: Listener) : Frame
     private fun onBody(x: Float, y: Float): Boolean {
         val f = sprites?.frames ?: return true
         return f.hit(anim).contains(x + frame.left, y + frame.top)
+    }
+
+    // The window moves under the finger. Its local coordinates can even run backwards
+    // while catching up. Track in the same screen coordinates as the drag itself.
+    private fun VelocityTracker.trackOnScreen(event: MotionEvent) {
+        val screen = MotionEvent.obtain(event)
+        try {
+            screen.setLocation(event.rawX, event.rawY)
+            addMovement(screen)
+        } finally {
+            screen.recycle()
+        }
     }
 
     private fun velocity(): Float {

@@ -18,6 +18,18 @@ const _name = 'Workstation';
 const _detailsKey = ValueKey('identity-host-details');
 const _switcherKey = ValueKey('identity-host-switcher');
 
+class _RetryConnection extends RemoteConnectionController {
+  _RetryConnection(super.host, this.onRetry);
+
+  final ValueChanged<HostRef> onRetry;
+
+  @override
+  Future<HostConnection?> build() async => null;
+
+  @override
+  void retry() => onRetry(host);
+}
+
 class _ActiveHost extends ActiveHostController {
   _ActiveHost(this.initial);
 
@@ -42,6 +54,7 @@ Future<ProviderContainer> _pump(
   VoidCallback? onHost,
   VoidCallback? onLocalDetails,
   VoidCallback? onWatchLink,
+  ValueChanged<HostRef>? onRetry,
   double scale = 1,
 }) async {
   usePhoneSurface(tester);
@@ -50,6 +63,7 @@ Future<ProviderContainer> _pump(
       brightness: Brightness.light,
       overrides: [
         activeHostProvider.overrideWith(() => _ActiveHost(host)),
+        if (onRetry != null) remoteConnectionProvider(host).overrideWith(() => _RetryConnection(host, onRetry)),
         hostNameProvider.overrideWith((ref, host) => host.isLocal ? '本机' : _name),
         hostLinkStatusProvider.overrideWith((ref, host) async* {
           onWatchLink?.call();
@@ -129,6 +143,32 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('network details retry the disconnected host without leaving the drawer', (tester) async {
+    final retried = <HostRef>[];
+    final changes = StreamController<HostLinkStatus>.broadcast(sync: true);
+    addTearDown(changes.close);
+    await _pump(
+      tester,
+      status: const HostLinkStatus(
+        HostLinkPhase.failed,
+        error: HostLinkError(HostLinkErrorKind.hostOffline, 'offline', retryable: true),
+      ),
+      onRetry: retried.add,
+      changes: changes.stream,
+    );
+    await tester.tap(find.byKey(_detailsKey));
+    await _frames(tester);
+    final retry = find.byTooltip(appL10n.shellRetryNow);
+    await tester.tap(retry);
+    expect(retried, [_host]);
+    changes.add(const HostLinkStatus(HostLinkPhase.reconnecting));
+    await _frames(tester);
+    expect(retry, findsOneWidget);
+    changes.add(const HostLinkStatus(HostLinkPhase.connected));
+    await _frames(tester);
+    expect(retry, findsNothing);
+  });
 
   testWidgets('a connected but unconfirmed route is never called P2P', (tester) async {
     await _pump(tester);

@@ -18,6 +18,7 @@ import 'launch/launch_state.dart';
 import 'links/page_links.dart' show registerPageLink, tavernPageLink;
 import 'runtime/local_paths.dart';
 import 'state/agent_backend_state.dart' show AgentBackendChoiceController;
+import 'state/attachments.dart' show configureAndroidPhotoPicker;
 import 'state/hosts_state.dart' show HostRef;
 import 'state/locale_state.dart';
 import 'ui/common/third_party_licenses.dart';
@@ -33,6 +34,7 @@ Future<void> _startApp([List<String> args = const []]) async {
   if (!frameProbeEnabled) SteadyFrameBinding();
   WidgetsFlutterBinding.ensureInitialized();
   appErrorCapture.install();
+  configureAndroidPhotoPicker();
   // The first frame is already in the chosen language (设置 → 语言), and is the launch
   // window's own picture (启动画面, lib/launch/launch_state.dart).
   // Preload language, launch frame, local paths, and startup agent so frame 1
@@ -62,7 +64,7 @@ Future<void> _startApp([List<String> args = const []]) async {
     DesktopWindow.instance.onBeforeQuit = () => container.exists(thisComputerProvider)
         ? (container.read(thisComputerProvider.notifier) as LocalComputerController).stopForQuit()
         : container.read(localHostProvider).stop();
-    runApp(UncontrolledProviderScope(container: container, child: const DshApp()));
+    runApp(DesktopWindow.instance.withTickerMode(UncontrolledProviderScope(container: container, child: const DshApp())));
   } else {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setSystemUIOverlayStyle(dshSystemOverlay(PlatformDispatcher.instance.platformBrightness));

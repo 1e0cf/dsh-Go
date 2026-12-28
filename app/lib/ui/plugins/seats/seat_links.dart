@@ -86,7 +86,7 @@ DshWebTarget seatWebTarget(SlotOccupant o, {String? sessionId, PluginBundle? bun
       return const DshWebTarget(sidebar: true);
     case Slots.bundleConfig || Slots.rowConfig || Slots.pluginDetailSection:
       // The plugin's card on the Plugins page, by any of its names.
-      return DshWebTarget(pluginItem: [...?bundle?.meta?.title?.all, o.package]);
+      return DshWebTarget(pluginItem: [...?bundle?.meta?.title?.all, o.package], pluginPackage: o.package);
     case Slots.main || Slots.panelList:
       final panel = DshWebPanel.values.where((p) => p.key == o.cell).firstOrNull;
       return panel == null ? const DshWebTarget(sidebar: true) : DshWebTarget(panel: panel);

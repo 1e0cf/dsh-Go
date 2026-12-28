@@ -62,9 +62,9 @@ Future<String> startConversation(WidgetRef ref, ConversationPlan plan) async {
     final safeMode = ref.read(localRuntimeProvider).status.inSafeMode;
     if (conn.isLocal && !safeMode && ref.read(settingsProvider).autoApproveCommands) {
       try {
-        await conn.client.setPermissionPreset(id, 'danger-full-access');
+        await conn.client.applyInitialPermissionPreset(id, 'danger-full-access');
       } on Object {
-        // Keep the default preset if the command is unavailable.
+        // Keep the default preset if the switch is unavailable.
       }
     }
     unawaited(ref.read(sessionsProvider.notifier).refresh());

@@ -26,8 +26,12 @@ class AppSettings {
     this.webPhoneLayout = true,
     this.chatSuggestions = true,
     this.hardwareEnterSends = false,
+    this.holdEmptyFieldToTalk = true,
     this.chatTextScale = 1.0,
     this.foldCompletedTurns = true,
+    this.expandProcessDetails = false,
+    this.chatFollowWindow = false,
+    this.assistantAvatarSize = AssistantAvatarSize.standard,
     this.visualReplies = true,
     this.hiveAcross = true,
     this.hiveSeen = false,
@@ -66,6 +70,7 @@ class AppSettings {
 
   /// Hardware Enter sends; Shift+Enter and the software keyboard still insert newlines.
   final bool hardwareEnterSends;
+  final bool holdEmptyFieldToTalk;
 
   /// Applied after system scaling to chat content only, not the header or composer.
   final double chatTextScale;
@@ -73,6 +78,15 @@ class AppSettings {
   /// A normally finished turn folds its thinking, tool calls and interim
   /// messages into one summary line above the answer (DSH Web's default).
   final bool foldCompletedTurns;
+
+  /// In the native conversation only, while completed turns stay unfolded.
+  final bool expandProcessDetails;
+
+  /// Desktop native chats use the whole pane instead of the fixed reading column.
+  final bool chatFollowWindow;
+
+  /// A local display preference, independent of the theme pack on disk.
+  final double assistantAvatarSize;
 
   /// Tell the local DSH it may answer with ```dsh-ui views (charts, cards,
   /// options): a section of the managed AGENTS.md, written at engine start.
@@ -121,8 +135,12 @@ class AppSettings {
     bool? webPhoneLayout,
     bool? chatSuggestions,
     bool? hardwareEnterSends,
+    bool? holdEmptyFieldToTalk,
     double? chatTextScale,
     bool? foldCompletedTurns,
+    bool? expandProcessDetails,
+    bool? chatFollowWindow,
+    double? assistantAvatarSize,
     bool? visualReplies,
     bool? hiveAcross,
     bool? hiveSeen,
@@ -142,8 +160,12 @@ class AppSettings {
     webPhoneLayout: webPhoneLayout ?? this.webPhoneLayout,
     chatSuggestions: chatSuggestions ?? this.chatSuggestions,
     hardwareEnterSends: hardwareEnterSends ?? this.hardwareEnterSends,
+    holdEmptyFieldToTalk: holdEmptyFieldToTalk ?? this.holdEmptyFieldToTalk,
     chatTextScale: chatTextScale ?? this.chatTextScale,
     foldCompletedTurns: foldCompletedTurns ?? this.foldCompletedTurns,
+    expandProcessDetails: expandProcessDetails ?? this.expandProcessDetails,
+    chatFollowWindow: chatFollowWindow ?? this.chatFollowWindow,
+    assistantAvatarSize: assistantAvatarSize ?? this.assistantAvatarSize,
     visualReplies: visualReplies ?? this.visualReplies,
     hiveAcross: hiveAcross ?? this.hiveAcross,
     hiveSeen: hiveSeen ?? this.hiveSeen,
@@ -153,6 +175,12 @@ class AppSettings {
     companionTyped: companionTyped ?? this.companionTyped,
     loaded: loaded ?? this.loaded,
   );
+}
+
+abstract final class AssistantAvatarSize {
+  static const standard = 24.0;
+  static const min = 16.0;
+  static const max = 64.0;
 }
 
 /// Settings show the logical bodyLarge size; preferences keep the original ratio.
@@ -175,9 +203,13 @@ class SettingsController extends Notifier<AppSettings> {
   static const _phoneStorageKey = 'phone_storage';
   static const _webPhoneLayoutKey = 'web_phone_layout';
   static const _chatSuggestionsKey = 'chat_suggestions';
+  static const _holdEmptyFieldKey = 'hold_empty_field_to_talk';
   static const _hardwareEnterKey = 'hardware_enter_sends';
   static const _chatTextScaleKey = 'chat_text_scale';
   static const _foldTurnsKey = 'fold_completed_turns';
+  static const _expandDetailsKey = 'expand_process_details';
+  static const _chatFollowWindowKey = 'chat_follow_window';
+  static const _assistantAvatarSizeKey = 'assistant_avatar_size';
   static const _visualRepliesKey = 'visual_replies';
   static const _hiveAcrossKey = 'hive_across';
   static const _hiveSeenKey = 'hive_seen';
@@ -253,6 +285,7 @@ class SettingsController extends Notifier<AppSettings> {
     final prefs = results[1] as SharedPreferences?;
     final explicitAutoStart = prefs?.containsKey(_autoStartKey) ?? false;
     final scale = prefs?.get(_chatTextScaleKey);
+    final avatarSize = prefs?.get(_assistantAvatarSizeKey);
     state = AppSettings(
       apiKey: creds.apiKey,
       themeMode: ThemeMode.values.firstWhere(
@@ -268,8 +301,15 @@ class SettingsController extends Notifier<AppSettings> {
       chatSuggestions: prefs?.getBool(_chatSuggestionsKey) ?? true,
       // A computer's keyboard: Enter sends, Shift+Enter breaks the line.
       hardwareEnterSends: prefs?.getBool(_hardwareEnterKey) ?? isDesktop,
+      holdEmptyFieldToTalk: prefs?.getBool(_holdEmptyFieldKey) ?? true,
       chatTextScale: scale is double && ChatTextSize.isValidScale(scale) ? scale : 1.0,
       foldCompletedTurns: prefs?.getBool(_foldTurnsKey) ?? true,
+      expandProcessDetails: prefs?.getBool(_expandDetailsKey) ?? false,
+      chatFollowWindow: prefs?.getBool(_chatFollowWindowKey) ?? false,
+      assistantAvatarSize:
+          avatarSize is double && avatarSize >= AssistantAvatarSize.min && avatarSize <= AssistantAvatarSize.max
+          ? avatarSize
+          : AssistantAvatarSize.standard,
       visualReplies: prefs?.getBool(_visualRepliesKey) ?? true,
       hiveAcross: prefs?.getBool(_hiveAcrossKey) ?? true,
       hiveSeen: prefs?.getBool(_hiveSeenKey) ?? false,
@@ -406,6 +446,28 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(companionPicked: () => mind, companionTyped: typed ? mind : null);
   }
 
+  Future<void> setAssistantAvatarSize(double size) async {
+    if (!state.loaded) await _loaded;
+    if (!ref.mounted || state.assistantAvatarSize == size) return;
+    state = state.copyWith(assistantAvatarSize: size);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_assistantAvatarSizeKey, size);
+  }
+
+  Future<void> setExpandProcessDetails(bool value) async {
+    if (!state.loaded) await _loaded;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_expandDetailsKey, value);
+    if (ref.mounted) state = state.copyWith(expandProcessDetails: value);
+  }
+
+  Future<void> setChatFollowWindow(bool value) async {
+    if (!state.loaded) await _loaded;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_chatFollowWindowKey, value);
+    if (ref.mounted) state = state.copyWith(chatFollowWindow: value);
+  }
+
   Future<void> setFoldCompletedTurns(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_foldTurnsKey, value);
@@ -444,6 +506,14 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(hardwareEnterSends: value);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_hardwareEnterKey, value);
+  }
+
+  Future<void> setHoldEmptyFieldToTalk(bool value) async {
+    await _loaded;
+    if (!ref.mounted) return;
+    state = state.copyWith(holdEmptyFieldToTalk: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_holdEmptyFieldKey, value);
   }
 
   Future<void> setChatSuggestions(bool value) async {

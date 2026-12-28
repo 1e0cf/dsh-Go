@@ -30,6 +30,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/support/harness.dart';
 import '../phone/support.dart' show FixedActiveHost;
@@ -482,6 +483,7 @@ void main() {
     });
 
     testWidgets('权限: current via /permission, default via settings', (tester) async {
+      SharedPreferences.setMockInitialValues({});
       carrier.handlers['permissionPresets/catalog'] = (_) => {
         'options': [
           {'value': 'read-only', 'name': 'read-only'},

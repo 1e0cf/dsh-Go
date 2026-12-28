@@ -179,8 +179,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     fun removeSink(sink: EventSink) = synchronized(sinks) { sinks -= sink }
 
     internal fun shouldAutoStart(autoStart: Boolean): Boolean {
-        initialProbe.await()
-        return !safShare.state.runtimeBlocked &&
+        return initialProbe.isReady && !safShare.state.runtimeBlocked &&
             LaunchStart.shouldStart(autoStart, phase.wire, safeState.wire, autoSafe(), strikes)
     }
 
@@ -221,6 +220,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             "healthyAt" to healthyAt,
             "networkBlocked" to networkAccess.isBlocked,
             "networkBlockedAt" to networkAccess.blockedAt,
+            "startupTimeoutMinutes" to startupTimeoutMinutes,
             "directEngineEnabled" to direct.enabled,
             "directEngineAvailable" to direct.available,
             "directEngineActive" to (process?.executionMode == "direct"),
@@ -258,6 +258,15 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     }
     private fun tawcEngineUnavailable(): String? =
         TawcrootLaunch.unavailable(app.applicationInfo.nativeLibraryDir, android.os.Build.VERSION.SDK_INT)
+
+    // Captured when a new process is created. Never change an in-flight deadline.
+    private val startupTimeoutMinutes: Int
+        get() = prefs.getInt(K_STARTUP_TIMEOUT, DshProcess.DEFAULT_STARTUP_TIMEOUT_MINUTES)
+
+    fun setStartupTimeoutMinutes(minutes: Int) {
+        prefs.edit().putInt(K_STARTUP_TIMEOUT, minutes).apply()
+        emitStatus()
+    }
 
     private fun directEngineAvailable(): Boolean = runCatching {
         manifest.raw.optJSONObject("directEngine")?.optInt("schema") == 2
@@ -810,6 +819,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                                 this@RuntimeController.onLog(line, stream, storageLine)
                             }
                         },
+                        startupTimeoutMinutes = startupTimeoutMinutes,
                     ).also {
                         launched = it
                         lastLaunch = it.launchDiagnostics
@@ -821,7 +831,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                     RootController.peek()?.onEngineStopped()
                     return@execute
                 }
-                timeline.spawned()
                 val direct = directEngine()
                 val tawc = tawcEngine()
                 p.start(env, if (storage) PhoneStorage.binds() else emptyList(), safe, phone, direct.requested, direct.failed, searchOverlay, authOverlay, speechOverlay,
@@ -1325,6 +1334,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         return true
     }
 
+    override fun onSpawned(source: DshProcess) {
+        if (source === process) timeline.spawned()
+    }
+
     @Synchronized override fun onReady(source: DshProcess, baseUrl: String, token: String) {
         // A late report from a stopped or replaced process.
         if (source !== process || phase == Phase.STOPPING || source.startupError != null ||
@@ -1336,7 +1349,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             stopGen < runGen && !resetting) {
             managedSkillGate.ready(runGen, token)
         }
-        readyAt = SystemClock.elapsedRealtime()
+        val listeningAt = SystemClock.elapsedRealtime()
+        readyAt = listeningAt
         if (failure != null) {
             // This run got going, so the previous failure card is stale; strikes reset only when healthy.
             failure = null
@@ -1349,7 +1363,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         }
         if (!runSafe) healthyAt = System.currentTimeMillis() + SafePolicy.HEALTHY_MS
         log("[dsh-app] DSH is listening at $baseUrl${if (runSafe) " (safe mode)" else ""}", "system")
-        timeline.ready()?.let { log(it, "system") }
+        timeline.ready(listeningAt)?.let { log(it, "system") }
         setPhase(Phase.RUNNING)
         PhoneControl.get(app).onEngineReady()
         RootController.peek()?.onEngineReady()
@@ -1510,6 +1524,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         private const val K_FAILURE = "failure"
         private const val K_MAIN_FAILURE = "mainFailure"
         private const val K_MOVED = "movedAside"
+        private const val K_STARTUP_TIMEOUT = "startupTimeoutMinutes"
         private const val K_AUTO_SAFE = "autoSafe"
         private const val K_WORKSPACE_RECOVERY = "workspaceRecovery"
         private const val K_SERVICE_RECOVERY = "serviceRecoveryOptions"

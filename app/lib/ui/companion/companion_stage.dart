@@ -181,6 +181,7 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
   /// one gives up, and the retired page is no longer heard.
   int _generation = 0;
   Timer? _timeout;
+  bool _contextLost = false;
   AppLifecycleState? _lifecycle;
   bool _routeVisible = true;
   bool? _appliedPause;
@@ -228,7 +229,18 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
 
   void _syncVisibility() {
     if (!widget.controller._ready) return;
-    final pause = !_routeVisible || (_lifecycle != null && _lifecycle != AppLifecycleState.resumed);
+    final visible = _routeVisible && (_lifecycle == null || _lifecycle == AppLifecycleState.resumed);
+    // The WebView reloads on WebGL restoration. Give it the same budget as
+    // initial loading, but never time out a suspended room.
+    if (_contextLost) {
+      if (visible) {
+        _timeout ??= Timer(_readyTimeout, () => _fail('timeout'));
+      } else {
+        _timeout?.cancel();
+        _timeout = null;
+      }
+    }
+    final pause = !visible || _contextLost;
     final nativePause = !_routeVisible || _lifecycleHidden;
     if (!nativePause) _setNativePaused(false);
     if (_appliedPause != pause) {
@@ -434,8 +446,14 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
       return;
     }
     switch (message['type']) {
+      case 'contextLost':
+        if (!widget.controller._ready) return;
+        _contextLost = true;
+        _syncVisibility();
       case 'ready':
         _timeout?.cancel();
+        _timeout = null;
+        _contextLost = false;
         widget.controller._ready = true;
         _appliedPause = null;
         _syncVisibility();
@@ -526,6 +544,7 @@ class _CompanionStageState extends State<CompanionStage> with WidgetsBindingObse
   }
 
   void _fail(String why) {
+    _contextLost = false;
     _timeout?.cancel();
     if (mounted) widget.events.onFailed(why);
   }

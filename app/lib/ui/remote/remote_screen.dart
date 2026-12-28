@@ -26,6 +26,7 @@ import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import '../web/web_view_page.dart';
+import '../workspace/text_prompt.dart';
 import 'devices_page.dart';
 import 'host_key_dialog.dart';
 import 'host_status.dart';
@@ -102,13 +103,32 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
     if (ok && navigator.mounted) navigator.maybePop();
   }
 
+  // Refresh, the snackbar and confirmation can all outlive a sign-in.
+  (RelayBackend, String)? get _relayOwner {
+    if (!mounted) return null;
+    final account = ref.read(relayAccountProvider);
+    final user = account.isLoading ? null : account.asData?.value.user;
+    return user == null ? null : (ref.read(relayBackendProvider), user.id);
+  }
+
+  bool _canRemoveRelayHost(RelayHost host) {
+    final account = ref.read(relayAccountProvider).asData?.value;
+    final current = account?.hostById(host.id);
+    return current != null &&
+        !current.online &&
+        current.identityKey == host.identityKey &&
+        ref.read(activeHostProvider) != HostRef.relay(host.id);
+  }
+
   /// An offline host may have come online since the list was read: look
   /// again, then connect, or say it is still offline — or that the look
   /// failed (the list then still holds the old entry).
   Future<void> _useOffline(RelayHost host) async {
+    final owner = _relayOwner;
+    if (owner == null) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     await ref.read(relayAccountProvider.notifier).refresh();
-    if (!mounted) return;
+    if (!mounted || _relayOwner != owner) return;
     final account = ref.read(relayAccountProvider).value;
     // Signed out meanwhile, or the host left the account: the page shows it.
     final now = account?.hostById(host.id);
@@ -118,7 +138,7 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
       return;
     }
     final l10n = context.l10n;
-    final canRemove = !account.hostsFailed && ref.read(relayBackendProvider) is RelayHostRemovalBackend;
+    final canRemove = !account.hostsFailed && owner.$1 is RelayHostRemovalBackend && _canRemoveRelayHost(now);
     messenger
       ?..hideCurrentSnackBar()
       ..showSnackBar(
@@ -126,13 +146,20 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
           persist: false,
           content: Text(account.hostsFailed ? l10n.remoteErrRefreshHosts : l10n.remoteHostOfflineHint(host.name)),
           action: canRemove
-              ? SnackBarAction(label: l10n.remoteRemoveHost, onPressed: () => unawaited(_removeRelayHost(now)))
+              ? SnackBarAction(
+                  label: l10n.remoteRemoveHost,
+                  onPressed: () {
+                    if (_relayOwner == owner) unawaited(_removeRelayHost(now));
+                  },
+                )
               : null,
         ),
       );
   }
 
   Future<void> _removeRelayHost(RelayHost host) async {
+    final owner = _relayOwner;
+    if (owner == null || !_canRemoveRelayHost(host)) return;
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final sure = await showAppDialog<bool>(
@@ -153,15 +180,15 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
         ],
       ),
     );
-    if (sure != true || !mounted) return;
+    if (sure != true || _relayOwner != owner || !_canRemoveRelayHost(host)) return;
     try {
       await ref.read(relayAccountProvider.notifier).removeHost(host);
-      if (!mounted) return;
+      if (_relayOwner != owner) return;
       messenger
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(l10n.remoteHostRemoved(host.name))));
     } on HostLinkError catch (error) {
-      if (!mounted) return;
+      if (_relayOwner != owner) return;
       messenger
         ?..hideCurrentSnackBar()
         ..showSnackBar(
@@ -174,7 +201,7 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
           ),
         );
     } on Object {
-      if (!mounted) return;
+      if (_relayOwner != owner) return;
       messenger
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(l10n.commonFailedTryAgain)));
@@ -427,9 +454,7 @@ class _ActiveCard extends ConsumerWidget {
         active.kind == HostKind.relay &&
         (error?.kind == HostLinkErrorKind.hostKeyMismatch || error?.kind == HostLinkErrorKind.hostKeyUnverified);
     final needsComputerRelayTrust =
-        active.kind == HostKind.computer &&
-        error?.kind == HostLinkErrorKind.hostKeyMismatch &&
-        matchedRelay != null;
+        active.kind == HostKind.computer && error?.kind == HostLinkErrorKind.hostKeyMismatch && matchedRelay != null;
     final needsTrust = needsRelayTrust || needsComputerRelayTrust;
     void reconnect() => ref.read(remoteConnectionProvider(active).notifier).retry();
     final failed = status.phase == HostLinkPhase.failed && error != null;
@@ -902,11 +927,7 @@ class _EditComputerDialogState extends State<_EditComputerDialog> {
           child: Text(l10n.computerRemove),
         ),
         TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.commonCancel)),
-        FilledButton(
-          key: const ValueKey('computer-edit-save'),
-          onPressed: _save,
-          child: Text(l10n.commonSave),
-        ),
+        FilledButton(key: const ValueKey('computer-edit-save'), onPressed: _save, child: Text(l10n.commonSave)),
       ],
     );
   }
@@ -1166,58 +1187,89 @@ class _RelayRow extends ConsumerWidget {
   final VoidCallback? onTap;
   final VoidCallback? onRemove;
 
+  Future<void> _editAlias(BuildContext context, WidgetRef ref) async {
+    final alias = ref.read(relayHostAliasProvider(host.id));
+    if (alias == null) return;
+    final l10n = context.l10n;
+    final text = await showTextPrompt(
+      context,
+      title: l10n.remoteHostAlias,
+      initial: alias.name ?? '',
+      hint: host.name,
+      caption: l10n.remoteHostAliasHint,
+    );
+    if (text == null || !context.mounted) return;
+    final current = ref.read(relayHostAliasProvider(host.id));
+    if (current == null || current.key != alias.key) return;
+    final saved = await current.save(text).catchError((_) => false);
+    if (!saved && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.commonSaveFailedRetry)));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final hostRef = HostRef.relay(host.id, name: host.name);
     final status = active ? ref.watch(hostLinkStatusProvider(hostRef)).value : null;
     final view = status == null ? HostStatusView.ofRelayHost(host) : HostStatusView.ofLink(status);
+    void edit() => unawaited(_editAlias(context, ref));
     return Semantics(
       key: ValueKey('remote-row-${host.id}'),
       selected: active,
       inMutuallyExclusiveGroup: true,
-      child: SettingsTile(
-        icon: hostKindIcon(HostKind.relay),
-        tinted: false,
-        title: host.name,
-        subtitle: host.subtitle,
-        onTap: onTap,
-        value: KeyedSubtree(
-          key: ValueKey('remote-status-${host.id}'),
-          child: status?.isConnected == true
-              ? Tooltip(
-                  message: context.l10n.remoteNetworkDetails,
-                  child: TextButton.icon(
-                    key: ValueKey('remote-network-${host.id}'),
-                    onPressed: () => showRemoteNetworkDetails(context, hostRef),
-                    icon: const Icon(AppIcons.info, size: 16),
-                    label: Text((status!.network?.path ?? status.path)?.label ?? context.l10n.remoteNetworkDetails),
-                  ),
-                )
-              : _HostState(view),
-        ),
-        trailing: SizedBox(
-          width: 28,
-          height: 36,
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: active
-                ? Icon(AppIcons.selected, size: 20, color: scheme.primary)
-                : onRemove != null
-                ? IconButton(
-                    key: ValueKey('remote-remove-${host.id}'),
-                    tooltip: context.l10n.remoteRemoveHost,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(width: 28, height: 36),
-                    visualDensity: VisualDensity.compact,
-                    color: DshColors.of(context).textTertiary,
-                    icon: const Icon(AppIcons.remove, size: 19),
-                    onPressed: onRemove,
-                  )
-                : null,
+      child: GestureDetector(
+        onSecondaryTap: edit,
+        child: SettingsTile(
+          leading: Tooltip(
+            message: context.l10n.remoteHostAlias,
+            child: InkWell(
+              key: ValueKey('remote-alias-${host.id}'),
+              onTap: edit,
+              child: SettingsLineIcon(hostKindIcon(HostKind.relay)),
+            ),
           ),
+          title: ref.watch(hostNameProvider(hostRef)) ?? host.name,
+          subtitle: host.subtitle,
+          onTap: onTap,
+          onLongPress: edit,
+          value: KeyedSubtree(
+            key: ValueKey('remote-status-${host.id}'),
+            child: status?.isConnected == true
+                ? Tooltip(
+                    message: context.l10n.remoteNetworkDetails,
+                    child: TextButton.icon(
+                      key: ValueKey('remote-network-${host.id}'),
+                      onPressed: () => showRemoteNetworkDetails(context, hostRef),
+                      icon: const Icon(AppIcons.info, size: 16),
+                      label: Text((status!.network?.path ?? status.path)?.label ?? context.l10n.remoteNetworkDetails),
+                    ),
+                  )
+                : _HostState(view),
+          ),
+          trailing: SizedBox(
+            width: 28,
+            height: 36,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: active
+                  ? Icon(AppIcons.selected, size: 20, color: scheme.primary)
+                  : onRemove != null
+                  ? IconButton(
+                      key: ValueKey('remote-remove-${host.id}'),
+                      tooltip: context.l10n.remoteRemoveHost,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 28, height: 36),
+                      visualDensity: VisualDensity.compact,
+                      color: DshColors.of(context).textTertiary,
+                      icon: const Icon(AppIcons.remove, size: 19),
+                      onPressed: onRemove,
+                    )
+                  : null,
+            ),
+          ),
+          chevron: false,
         ),
-        chevron: false,
       ),
     );
   }

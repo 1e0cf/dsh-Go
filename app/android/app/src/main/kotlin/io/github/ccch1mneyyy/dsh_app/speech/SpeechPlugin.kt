@@ -22,6 +22,9 @@ import io.github.ccch1mneyyy.dsh_app.nativemedia.NativeTrial
 import io.github.ccch1mneyyy.dsh_app.nativemedia.SpeechGates
 import io.github.ccch1mneyyy.dsh_app.nativemedia.TurnPause
 
+internal fun voiceUsage(forCall: Boolean, active: Boolean, speaker: Boolean): Int =
+    if (forCall && active && !speaker) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
+
 /**
  * Speech audio for 朗读 and 语音通话: MethodChannel `dsh/speech` (lib/speech/speech_audio.dart).
  *
@@ -57,6 +60,10 @@ class SpeechPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
     private var speaker = true
     private var externalPlaying = false
     private var activity: ActivityPluginBinding? = null
+
+    // Only an utterance requested by our live earpiece call should use the call volume.
+    // The system's global audio mode may belong to another app.
+    internal fun readAloudUsage(forCall: Boolean) = voiceUsage(forCall, capture != null, speaker)
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext

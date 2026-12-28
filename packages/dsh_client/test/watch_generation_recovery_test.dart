@@ -36,12 +36,16 @@ class _Carrier extends DshCarrier {
   Future<void> close() async {}
 }
 
-class _Link implements DshMuxLink {
+class _Link implements MuxTransferLink {
   _Link(this.carrier);
   final _Carrier carrier;
   late DshMuxFrameHandler frame;
   String? eventsId;
   String? followId;
+  final cancelled = <String>[];
+  bool writeClosed = false;
+  @override
+  late void Function(String, MuxTransferProgress) onTransfer;
 
   @override
   void start({required DshMuxFrameHandler onFrame, required DshMuxLossHandler onLost}) => frame = onFrame;
@@ -67,7 +71,11 @@ class _Link implements DshMuxLink {
   });
   void item(Object? value) => frame({'type': 'item', 'streamId': followId!, 'value': value});
   @override
-  void cancel(String streamId) {}
+  void cancel(String streamId) {
+    cancelled.add(streamId);
+    if (writeClosed) throw StateError('Client is closed');
+  }
+
   @override
   Future<void> close(int code, String reason) async {}
   @override
@@ -101,6 +109,98 @@ void main() {
     const DshHttpException(403, 'old request forbidden'),
     const DshCarrierRefusedException('unauthorized', 'old request refused'),
   ];
+
+  for (final situation in ['silent', 'progress', 'stalled', 'empty', 'cancel', 'closed writer', 'passive']) {
+    test('#4044 initial follow $situation leaves an established connection and idle chat alone', () async {
+      final clock = FakeAsync();
+      final carrier = _Carrier();
+      final client = clock.run(
+        (_) => DshClient.withCarrier(carrier, muxOptions: const MuxOptions(retryCaps: [Duration.zero])),
+      );
+      final received = <DshEvent>[];
+      final errors = <Object>[];
+      final sub = clock.run(
+        (_) => client
+            .watch(
+              sessionId,
+              options: WatchOptions(includeSyncEvents: situation != 'passive', includeHostEvents: false),
+            )
+            .listen(received.add, onError: errors.add),
+      );
+      try {
+        await pump(clock);
+        final link = carrier.links.single;
+        link.ready();
+        await pump(clock);
+        final first = link.followId!;
+        if (situation == 'empty') {
+          for (var i = 0; i < 6; i++) {
+            link.frame({'type': 'end', 'streamId': link.followId});
+            await pump(clock);
+            clock.elapse(const Duration(seconds: 1));
+            await pump(clock);
+          }
+          expect(carrier.follows, hasLength(6));
+          expect(errors.single, isA<DshTransportException>());
+          expect(link.cancelled, isEmpty);
+          return;
+        }
+        if (situation == 'cancel' || situation == 'closed writer') {
+          link.writeClosed = situation == 'closed writer';
+          var stopped = false;
+          unawaited(sub.cancel().then((_) => stopped = true, onError: errors.add));
+          await pump(clock);
+          clock.elapse(const Duration(minutes: 4));
+          expect(link.cancelled, [first]);
+          expect(carrier.follows, hasLength(1));
+          expect(errors, isEmpty);
+          expect(stopped, isTrue);
+          return;
+        }
+        if (situation == 'progress' || situation == 'stalled') {
+          for (var i = 1; i <= 3; i++) {
+            clock.elapse(const Duration(seconds: 90));
+            clock.run(
+              (_) => link.onTransfer(first, (
+                receivedBytes: 1024 * i,
+                totalBytes: 4096,
+                receivedChunks: i,
+                totalChunks: 4,
+              )),
+            );
+            await pump(clock);
+          }
+          expect(received.whereType<SessionSyncEvent>().last.transfer?.receivedChunks, 3);
+          clock.elapse(Duration(seconds: situation == 'progress' ? 90 : 120));
+        } else {
+          clock.elapse(const Duration(minutes: 2));
+        }
+        await pump(clock);
+        final retried = situation == 'silent' || situation == 'stalled';
+        expect(link.cancelled, retried ? [first] : isEmpty);
+        expect(carrier.follows, hasLength(retried ? 2 : 1));
+        if (retried) {
+          expect(received.whereType<SessionSyncEvent>().last.retry, 1);
+          expect(link.followId, isNot(first));
+          link.frame({'type': 'item', 'streamId': first, 'value': initial});
+          await pump(clock);
+          expect(received.whereType<SessionSnapshotEvent>(), isEmpty);
+        }
+        link.item(initial);
+        await pump(clock);
+        clock.elapse(const Duration(hours: 1));
+        await pump(clock);
+        expect(carrier.links, hasLength(1));
+        expect(carrier.follows, hasLength(retried ? 2 : 1));
+        expect(received.whereType<SessionSnapshotEvent>(), hasLength(1));
+        expect(errors, isEmpty);
+      } finally {
+        unawaited(sub.cancel());
+        unawaited(client.close());
+        await pump(clock);
+      }
+    });
+  }
 
   for (final snapshotGap in [false, true]) {
     for (final error in errors) {

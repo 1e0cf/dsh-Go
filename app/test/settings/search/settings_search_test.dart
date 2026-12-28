@@ -12,6 +12,8 @@ import 'package:dsh_app/state/ask_ai.dart';
 import 'package:dsh_app/state/compose_inbox.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
+import 'package:dsh_app/tavern/tavern_preview.dart';
+import 'package:dsh_app/tavern/tavern_provider.dart';
 import 'package:dsh_app/ui/features/feature_catalog.dart';
 import 'package:dsh_app/ui/settings/index/spot_anchor.dart';
 import 'package:dsh_app/ui/settings/index/spots.dart';
@@ -19,6 +21,7 @@ import 'package:dsh_app/ui/settings/search/settings_search.dart';
 import 'package:dsh_app/ui/settings/search/settings_search_page.dart';
 import 'package:dsh_app/ui/settings/settings_screen.dart';
 import 'package:dsh_app/ui/shell/sessions_drawer.dart' show IdentityBar;
+import 'package:dsh_app/ui/tavern/tavern_card_storage_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -87,6 +90,21 @@ void main() {
       expect(index.search('missing'), isEmpty);
       expect((titles, keywords), (2, 2));
       expect(index.search('First').single.synonym, 'First');
+    });
+
+    test('chat pane width appears in desktop search only', () {
+      for (final query in ['对话宽度', 'chat width']) {
+        final desktop = searchSettings(
+          query,
+          spots: SettingsIndex.spots,
+          features: const [],
+          zh: _zh,
+          en: _en,
+          desktop: true,
+        );
+        expect(desktop.first.spot, Spots.chatFollowWindow);
+        expect(_search(query).map((hit) => hit.spot), isNot(contains(Spots.chatFollowWindow)));
+      }
     });
 
     test('iOS search keeps the available PiP setting and filters unsupported renderer controls', () {
@@ -239,6 +257,32 @@ void main() {
       expect(find.text('设置 › 外观 › 主题'), findsOneWidget);
     });
 
+    testWidgets('card recovery opens from Diagnostics even without visiting the tavern', (tester) async {
+      var opens = 0;
+      await _pumpSearch(
+        tester,
+        overrides: [
+          ..._overrides(),
+          tavernProvider.overrideWith((ref) {
+            opens++;
+            return PreviewTavern();
+          }),
+        ],
+      );
+      expect(_ids('Manage card storage'), contains(Spots.tavernStorage.id));
+      await _type(tester, '角色卡存储');
+      await tester.tap(find.text('管理角色卡存储'));
+      await tester.pumpAndSettle();
+      expect(opens, 0);
+      final row = find.byKey(SpotKey(Spots.tavernStorage.id));
+      expect(row.hitTestable(), findsOneWidget);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(opens, 1);
+      expect(find.byType(TavernCardStoragePage), findsOneWidget);
+      expect(find.text('从备份恢复'), findsOneWidget);
+    });
+
     testWidgets('a synonym hit names the synonym after the title', (tester) async {
       await _pumpSearch(tester);
       await _type(tester, '别问我');
@@ -265,6 +309,34 @@ void main() {
       expect(_container(tester).read(recentSearchesProvider), ['字号']);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getStringList(RecentSearches.key), ['字号']);
+    });
+
+    test('a search added during startup keeps older queries', () async {
+      SharedPreferences.setMockInitialValues({
+        RecentSearches.key: ['保活'],
+      });
+      final scope = ProviderContainer();
+      addTearDown(scope.dispose);
+      await scope.read(recentSearchesProvider.notifier).add('字号');
+      expect(scope.read(recentSearchesProvider), ['字号', '保活']);
+    });
+
+    testWidgets('deleting a recent query or clearing history persists without opening a result', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        RecentSearches.key: ['保活', 'api key'],
+      });
+      await _pumpSearch(tester);
+      final prefs = await SharedPreferences.getInstance();
+      await tester.tap(find.byTooltip('删除').first);
+      await tester.pumpAndSettle();
+      expect(prefs.getStringList(RecentSearches.key), ['api key']);
+      expect(find.text('保活'), findsNothing);
+      expect(find.text('api key'), findsOneWidget);
+      await tester.tap(find.text('清空搜索记录'));
+      await tester.pumpAndSettle();
+      expect(prefs.containsKey(RecentSearches.key), isFalse);
+      expect(find.text('最近'), findsNothing);
+      expect(_container(tester).read(recentSearchesProvider), isEmpty);
     });
 
     testWidgets('recent searches show before typing and fill the field', (tester) async {

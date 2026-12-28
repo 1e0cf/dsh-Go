@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dsh_app/state/attachments.dart';
+import 'package:dsh_app/state/composer_quote.dart';
 import 'package:dsh_app/state/draft_store.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/voice_state.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
@@ -20,6 +22,69 @@ import 'support/composer_fakes.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('editing SSH before opening chat migrates old text to the original account', () async {
+    const host = HostRef.ssh('work/pc');
+    const a = SshHostConfig(id: 'work/pc', name: 'One', host: 'fixture.invalid', user: 'alice');
+    final oldKey = chatDraftKey(host, 'same');
+    SharedPreferences.setMockInitialValues({
+      HostsController.prefsKey: jsonEncode([a.toJson()]),
+      DraftStore.preferenceKey: jsonEncode({
+        oldKey: {'t': 'before update', 'at': 2, 'scoped': true},
+        'same': {'t': 'local text', 'at': 3, 'scoped': true},
+      }),
+    });
+    final scope = ProviderContainer();
+    expect(await scope.read(hostsProvider.notifier).saveSsh(a.copyWith(user: 'bob')), isTrue);
+    scope.dispose();
+
+    final restarted = ProviderContainer();
+    addTearDown(restarted.dispose);
+    await restarted.read(draftStoreProvider.notifier).flush();
+    final restored = restarted.read(draftStoreProvider).drafts;
+    String key(SshHostConfig config) => chatDraftKey(host, 'same', sshTarget: sshDraftTarget(config));
+    expect(restored['same']?.text, 'local text');
+    expect(restored[oldKey], isNull);
+    expect(restored[key(a)]?.text, 'before update');
+    expect(key(a), isNot(contains('alice')));
+    expect(key(a), isNot(contains(a.host)));
+    expect(restored[key(a.copyWith(user: 'bob'))], isNull);
+    expect(restored[key(a.copyWith(hostKeyFingerprint: () => 'another'))], isNull);
+    expect(restored[key(a.copyWith(port: 2222))], isNull);
+    expect(restored[key(a.copyWith(launchCommand: 'other'))], isNull);
+  });
+
+  testWidgets('an existing SSH chat follows its account, not just its saved host id', (tester) async {
+    usePhoneView(tester);
+    mockClipboard(tester);
+    const a = SshHostConfig(id: 'pc', name: 'One', host: 'server', user: 'alice');
+    final harness = ChatHarness(session: 'same');
+    await tester.pumpWidget(testApp(const ChatScreen(), overrides: harness.overrides));
+    await pumpFrames(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+    final configs = container.read(hostsProvider.notifier);
+    await configs.saveSsh(a);
+    container.read(activeHostProvider.notifier).select(const HostRef.ssh('pc'));
+    container.read(currentSessionProvider.notifier).select('same');
+    await pumpFrames(tester);
+    final input = tester.widget<TextField>(find.byType(TextField)).controller!;
+    input.text = 'Alice only';
+    await configs.saveSsh(a.copyWith(name: 'Renamed', compression: false));
+    await pumpFrames(tester);
+    expect(input.text, 'Alice only');
+    await configs.saveSsh(a.copyWith(user: 'bob'));
+    await pumpFrames(tester);
+    expect(input.text, isEmpty);
+    input.text = 'Bob only';
+    await configs.saveSsh(a);
+    await pumpFrames(tester);
+    expect(input.text, 'Alice only');
+    await configs.saveSsh(a.copyWith(user: 'bob'));
+    await pumpFrames(tester);
+    expect(input.text, 'Bob only');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 500));
+  });
 
   test('only text survives a provider scope restart; empty slots are deleted', () async {
     var container = ProviderContainer();
@@ -69,15 +134,18 @@ void main() {
       DraftStore.preferenceKey: jsonEncode({
         'a': {'t': '旧文', 'at': 1},
         'b': {'t': 'B 的旧文', 'at': 2},
+        'c': {'t': '清空前的草稿', 'at': 3},
       }),
     });
     final container = ProviderContainer();
     final store = container.read(draftStoreProvider.notifier);
     store.save('a', '刚输入的', const []);
+    store.clear('c');
     await store.flush();
     final drafts = container.read(draftStoreProvider).drafts;
     expect(drafts['a']!.text, '刚输入的');
     expect(drafts['b']!.text, 'B 的旧文');
+    expect(drafts['c'], isNull);
     container.dispose();
   });
 
@@ -90,6 +158,77 @@ void main() {
     await store.flush();
     expect(container.read(draftStoreProvider).drafts, hasLength(30));
     container.dispose();
+  });
+
+  test('only the last host-bound legacy draft migrates, and its local namesake stays separate', () async {
+    const remote = HostRef.ssh('work/pc');
+    final key = chatDraftKey(remote, 'same');
+    SharedPreferences.setMockInitialValues({
+      ActiveHostController.prefsKey: remote.encode(),
+      'last_session_selection': jsonEncode({'host': 'ssh:work/pc', 'sessionId': 'same'}),
+      DraftStore.preferenceKey: jsonEncode({
+        'same': {'t': 'before upgrade', 'at': 2},
+        'other': {'t': 'unrelated', 'at': 1},
+      }),
+    });
+    var scope = ProviderContainer();
+    final store = scope.read(draftStoreProvider.notifier);
+    await store.flush();
+    final first = scope.read(draftStoreProvider).drafts;
+    expect(first[key]?.text, 'before upgrade');
+    expect(first['other']?.text, 'unrelated');
+    expect(first['same'], isNull);
+    store.save('same', 'local', const []);
+    await store.flush();
+    scope.dispose();
+    scope = ProviderContainer();
+    addTearDown(scope.dispose);
+    await scope.read(draftStoreProvider.notifier).flush();
+    final again = scope.read(draftStoreProvider).drafts;
+    expect(again[key]?.text, 'before upgrade');
+    expect(again['same']?.text, 'local');
+    scope.read(draftStoreProvider.notifier).forget(key);
+    expect(scope.read(draftStoreProvider).drafts['same']?.text, 'local');
+  });
+
+  testWidgets('the same session id on another host has its own text, attachments and quote', (tester) async {
+    usePhoneView(tester);
+    mockClipboard(tester);
+    final harness = ChatHarness(session: 'same');
+    await tester.pumpWidget(testApp(const ChatScreen(), overrides: harness.overrides));
+    await pumpFrames(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+    final hosts = container.read(activeHostProvider.notifier);
+    final sessions = container.read(currentSessionProvider.notifier);
+    final image = DraftAttachment.sniff('local.png', tinyPng);
+    sessions.select('other');
+    container.read(draftStoreProvider.notifier).save('same', 'local text', [image]);
+    container.read(composerQuoteProvider.notifier).set('same', 'local quote');
+    sessions.select('same');
+    await pumpFrames(tester);
+    String text() => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    expect(text(), 'local text');
+    expect(find.byType(ComposerTray), findsOneWidget);
+    expect(find.text('local quote'), findsOneWidget);
+    hosts.select(const HostRef.ssh('remote'));
+    sessions.select('same');
+    await pumpFrames(tester);
+    expect(text(), isEmpty);
+    expect(find.byType(ComposerTray), findsNothing);
+    expect(find.text('local quote'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'remote text');
+    hosts.select(HostRef.local);
+    sessions.select('same');
+    await pumpFrames(tester);
+    expect(text(), 'local text');
+    expect(find.byType(ComposerTray), findsOneWidget);
+    expect(find.text('local quote'), findsOneWidget);
+    hosts.select(const HostRef.ssh('remote'));
+    sessions.select('same');
+    await pumpFrames(tester);
+    expect(text(), 'remote text');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 500));
   });
 
   testWidgets('switching conversations restores their own text and attachments', (tester) async {

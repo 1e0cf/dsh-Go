@@ -81,14 +81,15 @@ import '../remote/channels/channel_bits.dart' show agentHasChannels, agentRouteL
 import '../shell/adaptive/adaptive_layout.dart';
 import '../shell/adaptive/adaptive_scaffold.dart';
 import '../shell/adaptive/detail_sheet.dart';
+import '../shell/drawer/agent_session_list.dart' show AgentSessionsController, agentSessionsProvider;
 import '../shell/drawer/drawer_destination.dart';
 import '../shell/page_frame.dart' show GlassIconButton;
 import '../shell/quick_panel.dart' show DrawerDestinationLook;
 import '../terminal/terminal_open.dart';
-import '../workspace/text_prompt.dart' show showTextPrompt;
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'agent_account_card.dart';
+import 'agent_session_rename.dart';
 import 'conversation_overview.dart';
 import 'conversation_panel.dart';
 import 'session_detail_page.dart';
@@ -511,17 +512,6 @@ class _Title extends ConsumerWidget {
   final String label;
   final bool started;
 
-  Future<void> _rename(BuildContext context, WidgetRef ref) async {
-    final controller = ref.read(agentChatProvider.notifier);
-    final title = await showTextPrompt(
-      context,
-      title: context.l10n.commonRename,
-      initial: view.title?.trim() ?? '',
-      maxLength: 80,
-    );
-    if (title != null && title.trim().isNotEmpty) await controller.renameSession(title.trim());
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -535,20 +525,37 @@ class _Title extends ConsumerWidget {
         : view.running
         ? l10n.hubSessionTurnsRunning(turns.length)
         : l10n.hubSessionTurns(turns.length);
-    // DSH's title is a key to rename it; so is this one where the agent takes a name.
+    final rename = agentRenameAction(context, ref);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: view.capabilities.rename ? () => unawaited(_rename(context, ref)) : null,
+      onTap: rename,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 4, 24, 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title.isEmpty ? l10n.commonNewChat : title,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: Text(
+                    title.isEmpty ? l10n.commonNewChat : title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                if (rename != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6, top: 3),
+                    child: Icon(
+                      AppIcons.rename,
+                      size: 16,
+                      color: DshColors.of(context).textTertiary,
+                      semanticLabel: l10n.commonRename,
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 4),
             Text(
@@ -830,6 +837,8 @@ class _Basics extends ConsumerWidget {
                         ConversationPanelClose.of(context);
                       },
               ),
+            if (caps.sessionFork && view.session != null)
+              _ForkSession(key: ValueKey((host, view.conversation, view.session!.key)), view: view, host: host),
             if (view.session != null)
               setting(
                 key: const ValueKey('agent-overview-handoff'),
@@ -847,6 +856,7 @@ class _Basics extends ConsumerWidget {
                   endAgentSessionsWithNotice(context, ref, [
                     AgentLiveSession(
                       key: session.key,
+                      instanceId: session.instanceId,
                       backendId: view.backendId,
                       sessionId: '',
                       cwd: '',
@@ -874,6 +884,59 @@ class _Basics extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Fork the whole session into its native history, without opening a second agent.
+class _ForkSession extends ConsumerStatefulWidget {
+  const _ForkSession({super.key, required this.view, required this.host});
+
+  final AgentChatView view;
+  final HostRef host;
+
+  @override
+  ConsumerState<_ForkSession> createState() => _ForkSessionState();
+}
+
+class _ForkSessionState extends ConsumerState<_ForkSession> {
+  bool _saving = false;
+
+  Future<void> _fork() async {
+    final view = widget.view, host = widget.host;
+    bool current() => mounted && ref.read(activeHostProvider) == host &&
+        ref.read(agentChatProvider).conversation == view.conversation;
+    if (_saving || !current()) return;
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => _saving = true);
+    try {
+      await ref.read(agentChatProvider.notifier).forkSession();
+      AgentSessionsController.markCatalogStale(host, view.backendId);
+      if (!current()) return;
+      for (final cwd in {null, view.session!.cwd}) {
+        final list = agentSessionsProvider(cwd);
+        if (ref.exists(list)) {
+          ref.invalidate(list);
+          unawaited(ref.read(list.notifier).refresh());
+        }
+      }
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.agentForkCreated)));
+    } on Object {
+      if (current()) messenger?.showSnackBar(SnackBar(content: Text(l10n.stateChatBranchFailed)));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final view = widget.view;
+    return ListPageRow(
+      key: const ValueKey('agent-overview-fork'),
+      icon: AppIcons.fork,
+      title: context.l10n.agentForkSession,
+      onTap: _saving || view.running || view.pending != null || !view.connected ? null : _fork,
     );
   }
 }

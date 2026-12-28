@@ -126,6 +126,7 @@ import '../../companion/companion_lines.dart';
 import '../../companion/companion_call.dart';
 import '../../companion/companion_roster.dart';
 import '../speech/voice_call_page.dart' show openVoiceCall;
+import 'companion_vision_model_tile.dart';
 import 'companion_voice_page.dart';
 import 'companion_section_nav.dart';
 import 'companion_shore.dart';
@@ -2923,6 +2924,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
         l10n.companionPhoneSessionUnavailable,
       CompanionHostError(hostFailure: CompanionHostFailure.deviceConflict) => l10n.companionPhoneToolsConflict,
       CompanionHostError(hostFailure: CompanionHostFailure.retryClosed) => l10n.companionAgentRetryClosed,
+      CompanionHostError(hostFailure: CompanionHostFailure.unconfirmed) => l10n.companionSendUnconfirmed,
       CompanionHostError(hostFailure: CompanionHostFailure.selectionChanged) => l10n.companionHostSelectionChanged,
       CompanionHostError(hostFailure: CompanionHostFailure.disconnected) when local => l10n.companionLocalDisconnected,
       CompanionHostError(hostFailure: CompanionHostFailure.unavailable) when local => l10n.companionLocalUnavailable,
@@ -3111,6 +3113,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       final role = _attachment.characterId;
       // When it was said, and whether about the screen, for the full log.
       CompanionLogEntry? timed(CompanionLogEntry entry, Map<String, Object?> row) {
+        final session = row['session_id']! as String;
         final ms = row['said_at_utc'];
         final at = ms is int ? DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true) : null;
         final screen = (row['id']! as String).startsWith(companionScreenLinePrefix);
@@ -3119,8 +3122,14 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
             : entry.text;
         if (screen && entry.speaker == CompanionLogSpeaker.her && !companionLogHasVisibleText(words)) return null;
         return switch (entry.speaker) {
-          CompanionLogSpeaker.you => CompanionLogEntry.you(entry.text, at: at),
-          CompanionLogSpeaker.her => CompanionLogEntry.her(words, who: entry.who, at: at, screen: screen),
+          CompanionLogSpeaker.you => CompanionLogEntry.you(entry.text, at: at, lightSessionId: session),
+          CompanionLogSpeaker.her => CompanionLogEntry.her(
+            words,
+            who: entry.who,
+            at: at,
+            screen: screen,
+            lightSessionId: session,
+          ),
           _ => entry,
         };
       }
@@ -3361,6 +3370,9 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
 
     if (!_phoneLog && !_light && id != null) {
       final chat = ref.watch(chatProvider(id));
+      // Until the first snapshot arrives the phone's screen lines have no
+      // host timeline to merge into. Keep the existing history spinner up.
+      final initialHistory = chat.loading && chat.items.isEmpty;
       final controller = ref.read(chatProvider(id).notifier);
       late final replies = {
         for (final item in chat.items)
@@ -3382,7 +3394,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
               artifacts: ref.watch(sessionArtifactsProvider(id)),
               turns: chat.turns,
               roomTitleFor: _hiveRoomTitle,
-              olderToCome: chat.hasMoreHistory,
+              olderToCome: initialHistory || chat.hasMoreHistory,
               includeThinking: showProcess,
             ),
             name: name,
@@ -3397,7 +3409,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
             hiveAutoApprove: hiveAutoApprove,
             onAskCompanion: _askAboutHiveRoom,
             onLoadOlder: chat.hasMoreHistory ? controller.loadOlder : null,
-            loadingOlder: chat.loadingOlder,
+            loadingOlder: initialHistory || chat.loadingOlder,
             history: chat.items.length,
             layout: layout,
             bubbles: bubbles,
@@ -3471,8 +3483,27 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     );
   }
 
-  void _openFullChat() {
-    if (_sessionId case final id?) unawaited(_openChat(id));
+  // Only sends from this room prepare the persona and phone memories for each
+  // turn. Explain that boundary once per binding while this page stays open.
+  ({HostRef host, String? role, String? session})? _confirmedMainChat;
+
+  Future<void> _openFullChat() async {
+    binding() => (host: ref.read(activeHostProvider), role: _characterSourceKey, session: _sessionId);
+    final target = binding();
+    final id = target.session;
+    if (id == null) return;
+    if (_confirmedMainChat != target) {
+      final current = _currentRoom();
+      final l10n = context.l10n;
+      final ok = await _confirm(
+        l10n.companionLogOpenChat,
+        l10n.companionLogOpenChatHint,
+        confirm: l10n.commonContinue,
+      );
+      if (!ok || !mounted || !current() || binding() != target) return;
+      _confirmedMainChat = target;
+    }
+    await _openChat(id);
   }
 
   /// The chat opens over the room and 「‹ 伙伴小屋」 comes back to her as she
@@ -4014,12 +4045,14 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
                             tinted: false,
                             title: l10n.companionScreenFrequency,
                             subtitle: switch (frequency) {
+                              'silent' => l10n.companionScreenSilentHint,
                               'quiet' => l10n.companionScreenQuietHint,
                               'chatty' => l10n.companionScreenChattyHint,
                               'live' => l10n.companionScreenLiveHint,
                               _ => l10n.companionScreenNormalHint,
                             },
                             segments: [
+                              PillSegment('silent', l10n.companionScreenSilent),
                               PillSegment('quiet', l10n.companionScreenQuiet),
                               PillSegment('normal', l10n.companionScreenNormal),
                               PillSegment('chatty', l10n.companionScreenChatty),
@@ -4028,22 +4061,23 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
                             selected: frequency,
                             onChanged: (value) => send(screen.configure(frequency: value)),
                           ),
-                          SettingsSegmentTile<int>(
-                            tinted: false,
-                            title: l10n.companionScreenPerHour,
-                            segments: [
-                              // 0 is no limit, the default.
-                              for (final value in const [0, 10, 30, 60])
-                                PillSegment(
-                                  value,
-                                  value == 0
-                                      ? l10n.companionScreenPerHourNone
-                                      : l10n.companionScreenPerHourCount(value),
-                                ),
-                            ],
-                            selected: perHour,
-                            onChanged: (value) => send(screen.configure(seriousPerHour: value)),
-                          ),
+                          if (frequency != 'silent')
+                            SettingsSegmentTile<int>(
+                              tinted: false,
+                              title: l10n.companionScreenPerHour,
+                              segments: [
+                                // 0 is no limit, the default.
+                                for (final value in const [0, 10, 30, 60])
+                                  PillSegment(
+                                    value,
+                                    value == 0
+                                        ? l10n.companionScreenPerHourNone
+                                        : l10n.companionScreenPerHourCount(value),
+                                  ),
+                              ],
+                              selected: perHour,
+                              onChanged: (value) => send(screen.configure(seriousPerHour: value)),
+                            ),
                         ],
                       ),
                     SheetGroup(
@@ -4068,31 +4102,14 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
                             onChanged: (on) => send(screen.configure(visionEnabled: on)),
                           ),
                         // Also what she looks at album photos with, screen pictures on or off.
-                        SettingsTile(
-                          tinted: false,
-                          title: l10n.companionScreenVisionModel,
-                          subtitle: visionSelection == null
-                              ? l10n.companionScreenVisionChoose
-                              : modelShortName(visionSelection, null),
-                          onTap: () {
-                            final scope = ref.read(modelSelectionScopeProvider);
-                            final host = companionHostKey(ref.read(activeHostProvider));
-                            unawaited(
-                              showModelSheet(
-                                sheet,
-                                current: state['vision_host'] == host ? visionSelection : null,
-                                onSelected: (selection) {
-                                  if (!mounted || !identical(scope, ref.read(modelSelectionScopeProvider))) {
-                                    return;
-                                  }
-                                  send(screen.configure(visionSelection: selection.toJson(), visionHost: host));
-                                },
-                              ),
-                            );
-                          },
+                        CompanionVisionModelTile(
+                          current: visionSelection,
+                          host: state['vision_host'],
+                          onSelected: (selection, host) =>
+                              send(screen.configure(visionSelection: selection.toJson(), visionHost: host)),
                         ),
                         // What they watched together becomes her shared memories and diary; off keeps only her lines.
-                        if (enabled)
+                        if (enabled && frequency != 'silent')
                           FutureBuilder<CompanionMemoryOwner>(
                             future: memory,
                             builder: (sheet, snapshot) => switch (snapshot.data) {
@@ -4588,6 +4605,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       _notice(switch (error.code) {
         'companion/rebind-unsupported' => l10n.companionBindSessionUnsupported,
         'companion/session-in-use' => l10n.companionBindSessionInUse,
+        'companion/memory-context-stale' => l10n.companionBindSessionStale,
         _ => l10n.companionBindSessionFailed,
       });
       return;
@@ -4604,7 +4622,10 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   Future<void> _restart() async {
     final l10n = context.l10n;
     final current = _currentRoom();
-    final ok = await _confirm(l10n.companionMenuRestart, l10n.companionMenuRestartLightConfirm);
+    final ok = await _confirm(
+      l10n.companionMenuRestart,
+      !_light && _sessionId != null ? l10n.companionMenuRestartConfirm : l10n.companionMenuRestartLightConfirm,
+    );
     if (!ok || !mounted || !current()) return;
     _hush();
     _settleTimer?.cancel();

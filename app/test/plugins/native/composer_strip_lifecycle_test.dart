@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dsh_app/plugins/native/native_model.dart';
 import 'package:dsh_app/plugins/native/native_state.dart';
+import 'package:dsh_app/plugins/native/native_surface.dart';
 import 'package:dsh_app/ui/plugins/native/composer_strip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,6 +117,14 @@ void _resume(WidgetTester tester) {
 }
 
 void main() {
+  test('strip retains the model and key, counting Unicode code points at the limit', () {
+    String line(String text) => nativeStripLine(_lines.first, NativeSurfaceState(data: {'text': text})).text;
+    const usage = '魔粒 6480/6800 · Key 8/10 · DeepSeek-V4.1 · k3';
+    expect(line(usage), usage);
+    expect(line('🐳' * 60), '🐳' * 60);
+    expect(line('🐳' * 61), '${'🐳' * 59}…');
+  });
+
   setUpAll(loadTestFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 

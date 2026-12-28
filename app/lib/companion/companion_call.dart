@@ -18,7 +18,7 @@ class CompanionCallConversation implements CallConversation {
   final Future<bool> Function(String text) _send;
   final Future<void> Function() _stop;
   final _replies = StreamController<CallReply>.broadcast();
-  bool _tracking = false;
+  Object? _tracking;
   String _last = '';
   Timer? _idle;
 
@@ -30,24 +30,26 @@ class CompanionCallConversation implements CallConversation {
 
   @override
   Future<bool> send(String text) async {
-    _tracking = true;
+    _idle?.cancel();
+    final turn = _tracking = Object();
     _last = '';
     final ok = await _send(text);
+    // Her answer may finish or a new utterance may arrive before the send returns.
+    if (_tracking != turn) return ok;
     if (!ok) {
-      _tracking = false;
+      _tracking = null;
       return false;
     }
     // A line that never gets an answer (it failed in the room): stop waiting.
-    _idle?.cancel();
     _idle = Timer(const Duration(seconds: 90), () {
-      if (_tracking && _last.isEmpty) done();
+      if (_tracking == turn && _last.isEmpty) done();
     });
     return true;
   }
 
   /// Her reply so far, as the room reads it.
   void reply(String words, {required bool running}) {
-    if (!_tracking) return;
+    if (_tracking == null) return;
     if (words != _last && (words.length >= _last.length || fullMode?.call() == true)) {
       _last = words;
       if (!_replies.isClosed) _replies.add(CallReply(words, done: false));
@@ -57,22 +59,22 @@ class CompanionCallConversation implements CallConversation {
 
   /// The turn is over (finished or failed).
   void done() {
-    if (!_tracking) return;
-    _tracking = false;
+    if (_tracking == null) return;
+    _tracking = null;
     _idle?.cancel();
     if (!_replies.isClosed) _replies.add(CallReply(_last, done: true));
   }
 
   @override
   Future<void> interrupt() async {
-    _tracking = false;
+    _tracking = null;
     _idle?.cancel();
     await _stop();
   }
 
   @override
   void dispose() {
-    _tracking = false;
+    _tracking = null;
     _idle?.cancel();
     unawaited(_replies.close());
   }

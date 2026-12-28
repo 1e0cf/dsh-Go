@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../companion/companion_pack.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../tavern/tavern_archive.dart';
 import '../../tavern/tavern_live2d.dart';
 import '../features/feature_kit.dart' show QuietSpinner;
 import '../settings/settings_widgets.dart';
@@ -35,23 +36,21 @@ class _TavernLive2dTileState extends ConsumerState<TavernLive2dTile> {
   Future<void> _import() async {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
-    final zip = await ref.read(tavernLive2dPickerProvider)();
-    if (zip == null || !mounted) return;
     setState(() => _busy = true);
     String? said;
     try {
-      final store = await tavernLive2dStore(
-        ref.read(tavernLive2dRootProvider),
-        _id,
-        expectedRuntime: ref.read(tavernLive2dRuntimeProvider),
-      );
-      await installTavernLive2d(
-        store,
-        zip.path,
-        companionPack: ref.read(tavernCompanionPackProvider),
-        bundled: ref.read(tavernBundledPackProvider),
-      );
-      said = l10n.tavernLive2dImported;
+      await ref.read(tavernArchivePickerProvider)((path) async {
+        if (!mounted) return;
+        final companion = ref.read(tavernCompanionPackProvider);
+        final bundled = ref.read(tavernBundledPackProvider);
+        final store = await tavernLive2dStore(
+          ref.read(tavernLive2dRootProvider),
+          _id,
+          expectedRuntime: ref.read(tavernLive2dRuntimeProvider),
+        );
+        await installTavernLive2d(store, path, companionPack: companion, bundled: bundled);
+        said = l10n.tavernLive2dImported;
+      });
     } on CompanionPackException catch (error) {
       said = switch (error.problem) {
         CompanionPackProblem.noRuntime => l10n.tavernLive2dNoRuntime,
@@ -66,14 +65,17 @@ class _TavernLive2dTileState extends ConsumerState<TavernLive2dTile> {
     } on Object {
       said = l10n.companionPackStorage;
     } finally {
-      unawaited(zip.delete().then<void>((_) {}, onError: (Object _) {}));
-      ref.invalidate(tavernLive2dProvider(_id));
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        ref.invalidate(tavernLive2dProvider(_id));
+        setState(() => _busy = false);
+      }
     }
+    final message = said;
+    if (message == null || !messenger.mounted) return;
     // In place of an earlier one: what it said is out of date.
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(said)));
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _remove(CompanionPackStore store) async {
@@ -84,8 +86,10 @@ class _TavernLive2dTileState extends ConsumerState<TavernLive2dTile> {
     } on FileSystemException {
       // Whatever stayed goes with the next import or the character.
     } finally {
-      ref.invalidate(tavernLive2dProvider(_id));
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        ref.invalidate(tavernLive2dProvider(_id));
+        setState(() => _busy = false);
+      }
     }
   }
 

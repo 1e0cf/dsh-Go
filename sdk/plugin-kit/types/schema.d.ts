@@ -1560,7 +1560,7 @@ export interface ContributionsLimits {
     composerAction?: 10
     messageAction?: 12
     panelTitle?: 16
-    stripText?: 24
+    stripText?: 60
     toast?: 40
     composerTool?: 8
     sessionAction?: 12

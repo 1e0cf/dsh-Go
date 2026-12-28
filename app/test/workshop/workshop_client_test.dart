@@ -493,6 +493,13 @@ void main() {
     expect(progress, [[0, 4], [4, 4]]);
   });
 
+  test('a server capacity response keeps its diagnostic without claiming a known write result', () async {
+    http.route = (_, url, _, _) => url.path.endsWith('/capabilities') ? workshopJsonResponse(workshopCaps())
+      : workshopJsonResponse({'error': 'workshop_capacity'}, status: 503);
+    await expectLater(client.createSubmission(WorkshopMetadata.fromJson(workshopMeta()), requestId: workshopTestId,
+      rightsConfirmed: true, credential: credential), workshopError('workshop_capacity', unknown: true));
+  });
+
   test('write timeout and malformed success leave an explicitly unknown result', () async {
     http.route = (_, url, _, _) {
       if (url.path.endsWith('/capabilities')) return workshopJsonResponse(workshopCaps());

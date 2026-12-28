@@ -257,6 +257,7 @@ class NotifyAction {
 class LivePush {
   const LivePush({
     required this.enabled,
+    this.hideDetails,
     this.packId,
     this.activity,
     this.focusChip,
@@ -272,6 +273,7 @@ class LivePush {
   });
 
   final bool enabled;
+  final bool? hideDetails;
   final String? packId;
   final LiveActivity? activity;
   final String? focusChip;
@@ -287,6 +289,7 @@ class LivePush {
 
   Map<String, Object?> toMap() => {
     'enabled': enabled,
+    'hideDetails': ?hideDetails,
     'packId': ?packId,
     'activity': ?activity?.toMap(),
     'focusChip': ?focusChip,
@@ -305,6 +308,7 @@ class LivePush {
   bool operator ==(Object other) =>
       other is LivePush &&
       other.enabled == enabled &&
+      other.hideDetails == hideDetails &&
       other.packId == packId &&
       other.activity == activity &&
       other.focusChip == focusChip &&
@@ -321,6 +325,7 @@ class LivePush {
   @override
   int get hashCode => Object.hash(
     enabled,
+    hideDetails,
     packId,
     activity,
     focusChip,

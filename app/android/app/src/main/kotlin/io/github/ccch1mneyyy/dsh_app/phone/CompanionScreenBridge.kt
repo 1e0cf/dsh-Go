@@ -368,7 +368,7 @@ private class ScreenSettings(private val app: Context) {
             val apps = args["excluded_packages"] ?: excluded.toList()
             val limit = args["serious_per_hour"] ?: seriousPerHour
             if (on !is Boolean || pictures !is Boolean || host != null && (host !is String || !validChoice(host, 512)) ||
-                mode !in setOf("quiet", "normal", "chatty", "live") || apps !is List<*> ||
+                mode !in setOf("silent", "quiet", "normal", "chatty", "live") || apps !is List<*> ||
                 apps.any { it !is String || it.isBlank() } || limit !is Int || limit !in 0..60) return false
             val packages = apps.map { it as String }.toSet()
             val selectedHost = host as String?

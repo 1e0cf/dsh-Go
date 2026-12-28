@@ -899,6 +899,52 @@ ANDROID_DESKTOP_PACKAGES = {
 }
 
 
+def android_cua_patch(source):
+    """Remove Cordis module rows whose implementation is absent from this image.
+
+    Preserve the upstream block sequence and !!js expressions verbatim. Match
+    only the item's own id/name fields, never a name inside its nested config.
+    """
+    lines = source.decode("utf-8").splitlines(keepends=True)
+    kept = []
+    start = i = 0
+    while i < len(lines):
+        line = lines[i]
+        item = line.lstrip(" ")
+        if not item.startswith("- "):
+            i += 1
+            continue
+        indent = len(line) - len(item)
+        fields = {}
+        end = i
+        while end < len(lines):
+            raw = lines[end]
+            field = raw.lstrip(" ")
+            depth = len(raw) - len(field)
+            if end == i:
+                field = item[2:].lstrip()
+            elif field.strip() and depth <= indent:
+                break
+            elif depth != indent + 2:
+                end += 1
+                continue
+            key, _, value = field.partition(":")
+            fields[key.strip()] = value.partition(" #")[0].strip().strip("'\"")
+            end += 1
+        # Only a Cordis group can contain child modules. Ordinary config
+        # lists may have their own id/name pairs and must stay untouched.
+        if fields.get("id") and fields.get("name"):
+            drop = fields["name"] in ANDROID_DESKTOP_PACKAGES
+            if drop:
+                kept.extend(lines[start:i])
+                start = end
+            if drop or fields.get("group") != "true":
+                i = end
+                continue
+        i += 1
+    return "".join(kept + lines[start:]).encode("utf-8")
+
+
 def dsh_drop_reason(rel, abi, prune_dev):
     parts = rel.split("/")
     if parts[:2] == ["node_modules", "@deepseek-ai"] and len(parts) > 2:
@@ -1607,15 +1653,25 @@ def cmd_assemble(args):
                     drop("special-file", rel, 0)
                     continue
                 data = None
+                if rel == "node_modules/@deepseek-ai/dsh-web-app/cua.patch.yml":
+                    # Unresolvable core declarations also block ownership checks for external plugins.
+                    with open(full, "rb") as fh:
+                        data = android_cua_patch(fh.read())
                 if name == "package.json":
                     try:
                         with open(full, "rb") as fh:
                             meta = json.loads(fh.read())
-                        if rel == "node_modules/@deepseek-ai/dsh/package.json":
+                        if rel in ("node_modules/@deepseek-ai/dsh/package.json",
+                                   "node_modules/@deepseek-ai/dsh-web-app/package.json"):
                             # The installation inventory must not advertise bundles removed from its payload.
-                            meta["dependencies"] = {key: value for key, value in meta["dependencies"].items()
-                                                    if key not in ANDROID_DESKTOP_PACKAGES}
-                            data = (json.dumps(meta, indent=2, ensure_ascii=False) + "\n").encode()
+                            changed = False
+                            for field in ("dependencies", "optionalDependencies"):
+                                deps = meta.get(field, {})
+                                for package in ANDROID_DESKTOP_PACKAGES.intersection(deps):
+                                    del deps[package]
+                                    changed = True
+                            if changed:
+                                data = (json.dumps(meta, indent=2, ensure_ascii=False) + "\n").encode()
                         scripts = meta.get("scripts") or {}
                         hooks = {k: scripts[k] for k in ("preinstall", "install", "postinstall") if k in scripts}
                         if hooks and "/node_modules/" in "/" + rel:
@@ -1623,7 +1679,10 @@ def cmd_assemble(args):
                                 {"package": "%s@%s" % (meta.get("name"), meta.get("version")), "scripts": hooks})
                     except (ValueError, UnicodeDecodeError):
                         pass
-                mode = 0o755 if st.st_mode & 0o111 else 0o644
+                # The overlay executes these two pnpm scripts via symlinks.
+                # Staging filesystems need not preserve npm's execute bits.
+                pnpm_bin = origin == "pnpm" and rel_dir == "bin" and name in PNPM_BINS.values()
+                mode = 0o755 if pnpm_bin or st.st_mode & 0o111 else 0o644
                 entries[dest] = Entry("file", mode, path=full, data=data, origin=origin)
 
     add_tree(args.dsh_prefix, "opt/dsh", "dsh", dsh_drop_reason)

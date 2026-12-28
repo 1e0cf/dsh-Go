@@ -2,11 +2,17 @@
 
 DS Bot is a plugin on the host. Each Bot has its own role, chat and memory. Open DS Bot from All features, or tap [Open](dshgo://open/ds-bot). Check the host name at the top: the Bots and group chats below belong to that host.
 
+Tap DS Bot in the chat sidebar to open the team. Hold it to check activity and unread messages, then choose a bot to open its chat.
+
+In a writable one-to-one chat, hosts that support images show a + button. Choose a photo or use the camera. You can send a picture without a caption.
+
 ## Mobile support
 
 **DS Bot isn't on mobile yet** means this host's DS Bot has no usable mobile interface. Tap **Open in DSH Web** to use it there for now. After the plugin is updated and restarted on the host, tap **Retry** to check again. This message doesn't mean your Bots or group chats have been deleted.
 
-If DS Bot isn't detected, the page offers installation or a command to run on the computer. Bots aren't available over DSH Remote; connect to that computer through SSH instead. For the web interface, open DSH Web on the computer.
+If DS Bot isn't detected, the page offers installation or a command to run on the computer. For DSH Remote, the host's Remote plugin must also support the Bot interface. If the connection doesn't support it, connect through SSH or use DSH Web on the computer.
+
+In a one-to-one chat, you can review completed interactive cards and respond to pending cards from the current prompt. The app opens linked images and files from the corresponding Bot chat.
 
 ## Quote a passage
 

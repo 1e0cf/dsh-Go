@@ -127,7 +127,6 @@ async function enrichDshRows(rawRows, home, cache) {
     const createdAt = positiveTimestamp(row.createdAt) ?? positiveTimestamp(record?.identity?.createdAt);
     const updatedAt = positiveTimestamp(r?.sessionListMetadata?.val?.lastPromptAt)
       ?? positiveTimestamp(r?.timeContext?.val?.lastMessageTime)
-      ?? positiveTimestamp(record?.identity?.createdAt)
       ?? positiveTimestamp(row.updatedAt);
     const model = modelNameOf(r?.modelSelection?.val?.lastUsed)
       ?? modelNameOf(r?.compactionAnsweredRoute?.val?.model)
@@ -136,6 +135,8 @@ async function enrichDshRows(rawRows, home, cache) {
   }));
   const kept = enriched.filter(row => row !== null);
   await fillDshMetadata(home, kept, cache);
+  // Creation time is a last resort, after the ACP timestamp and log mtime.
+  for (const row of kept) row.updatedAt ??= row.createdAt;
   kept.sort((a, b) => {
     if (a.updatedAt === undefined && b.updatedAt === undefined) return 0;
     if (a.updatedAt === undefined) return 1;

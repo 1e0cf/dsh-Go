@@ -472,7 +472,7 @@ pet_svg_frames.py；整张精灵表要先拆帧或导出 Aseprite JSON。
 - `bubble?`：气泡，包含种类、标题、目标对话和合并数量；
 - `target?`：最相关的对话，悬浮窗点击时用。
 
-具体类型见 `app/lib/pets/pet_overlay_bridge.dart`。通道 `dsh/pet_overlay` 推送的内容是 `{state, tier, bubble?, target?, packId, size, quiet}`。
+具体类型见 `app/lib/pets/pet_state.dart` 的 `PetState.toMap()`。通道 `dsh/pet_overlay` 除状态、目标和外观外，还推送 `overlayOpacity`（Android 悬浮窗不透明度，整数 5–100，默认 100）。宠物和伙伴共用该值，闲时淡出按原比例叠加，气泡和菜单独立。
 
 ## 5. 渲染
 
@@ -647,7 +647,7 @@ pet_svg_frames.py；整张精灵表要先拆帧或导出 Aseprite JSON。
 
 发送成功后由真实会话事件驱动 thinking/working；该轮完成的气泡显示经过掩码的回复开头（原生最多两行），点击打开完整对话。其他对话完成不泄漏正文；合并多个会话的气泡不显示单条回复。
 
-原生输入草稿逐次保存到 App 私有 preferences。Flutter 未附着或没有 action handler 时，通过受保护的 `EntryActivity` 将文字交给前台新对话输入框，**不自动发送**。拉起失败时保留原生草稿；ROM 阻挡后台弹出时仍有现有通知入口。引擎未连接时输入窗明确提示，不直接拉起引擎或假装发送成功。
+原生输入草稿逐次保存到 App 私有 preferences。Flutter 未附着或没有收到发送结果时保留草稿并在浮窗提示，点击提示才经受保护的 `EntryActivity` 把当前草稿带到新对话，不自动发送。引擎未连接时输入窗直接说明原因。由「问一句」发起的本机手机任务在收到所属任务的结束回执时关闭操控浮层，保留当前前台应用，原有气泡仍可展示回答。后续从普通对话发起的任务按「完成后返回」设置处理。
 
 ### 14.2 气泡审批和问题
 

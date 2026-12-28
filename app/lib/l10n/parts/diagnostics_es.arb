@@ -1,4 +1,10 @@
 {
+  "diagnosticsMemoryTitle": "Memoria del proceso principal",
+  "diagnosticsMemoryHint": "Excluye el motor independiente y los procesos secundarios. PSS cuenta una fracción de las páginas compartidas y RSS las cuenta completas. No sumes los dos valores.",
+  "diagnosticsMemoryJava": "Heap de Java",
+  "diagnosticsMemoryNative": "Heap nativo",
+  "diagnosticsMemoryGraphics": "Gráficos",
+  "diagnosticsMemoryCode": "Código y recursos",
   "automaticDiagnosticsRecover": "Recuperar registros locales",
   "automaticDiagnosticsRecoverHint": "Solo recupera los registros de análisis locales; omite fallos pasados y no reenvía solicitudes anteriores.",
   "automaticDiagnosticsTitle": "Análisis automático de fallos",

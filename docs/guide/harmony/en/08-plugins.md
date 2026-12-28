@@ -13,6 +13,8 @@ Two tabs: **Installed** and **Plugin market**. Installed shows your plugins and 
 
 The first time you open the plugin market, **Plugin marketplace risks and disclaimer** comes up: third-party plugins are submitted and maintained by their developers, and being listed or passing automated checks is no official endorsement or guarantee of safety. **I’ve read this. Continue** goes in and is not asked again; **Not now** stays out, and it asks again next time.
 
+When installed plugins have updates, tap **Update available** and the count to see just those plugins. Tap again to see all installed plugins.
+
 ## Install
 
 <!-- nav: commonSettings,hubPlugins,pluginsMarketTitle -->

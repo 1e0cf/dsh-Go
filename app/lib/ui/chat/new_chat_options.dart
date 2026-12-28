@@ -49,12 +49,10 @@ String? newChatPresetToApply(List<AgentPresetInfo>? all, String? picked) {
   return fallback != null && fallback.broken == null ? fallback.id : null;
 }
 
-/// The permission to apply to a new session for [picked]: null (keep the
-/// effective default) when nothing is picked or the Host no longer offers it.
-String? newChatPermissionToApply(PermissionState? state, String? picked) {
-  if (picked == null || state == null) return picked;
-  return state.options.any((o) => o.value == picked) ? picked : null;
-}
+/// A withdrawn choice needs a new decision. With no catalog, let the Host
+/// validate the explicit choice instead of silently using a wider default.
+bool newChatPermissionMissing(PermissionState? state, String? picked) =>
+    picked != null && state != null && state.options.isNotEmpty && !state.options.any((o) => o.value == picked);
 
 IconData presetIcon(String id) => switch (id) {
   'standard' => AppIcons.presetStandard,
@@ -153,7 +151,7 @@ class NewChatOptions extends ConsumerWidget {
           presetIcon(shownPreset.id),
           agentPresetName(shownPreset),
           l10n.featuresAgentPresets,
-          () => unawaited(_pickPreset(context, ref)),
+          () => unawaited(pickPreset(context, ref)),
         ),
       if (permissionLabel != null)
         item(
@@ -161,7 +159,7 @@ class NewChatOptions extends ConsumerWidget {
           AppIcons.permissions,
           permissionLabel,
           l10n.featuresPermissions,
-          () => unawaited(_pickPermission(context, ref)),
+          () => unawaited(pickPermission(context, ref)),
         ),
       if (folderLabel != null && onFolder != null)
         item(const ValueKey('new-chat-folder'), AppIcons.folder, folderLabel!, l10n.viewNewChatFolder, onFolder!),
@@ -176,14 +174,21 @@ class NewChatOptions extends ConsumerWidget {
   /// and still no session.
   static bool Function() _owner(WidgetRef ref) {
     final scope = ref.read(modelSelectionScopeProvider);
-    return () => identical(ref.read(modelSelectionScopeProvider), scope) && ref.read(currentSessionProvider) == null;
+    final revision = ref.read(currentSessionProvider.notifier).selectionRevision;
+    return () =>
+        identical(ref.read(modelSelectionScopeProvider), scope) &&
+        ref.read(currentSessionProvider) == null &&
+        ref.read(currentSessionProvider.notifier).selectionRevision == revision;
   }
 
-  Future<void> _pickPreset(BuildContext context, WidgetRef ref) async {
+  /// A failed mount may not be marked broken in the catalog. Disable it in
+  /// this picker only. A choice changes the draft and never retries sending.
+  static Future<bool> pickPreset(BuildContext context, WidgetRef ref, {String? rejectedPreset}) async {
     final current = _owner(ref);
     final presets = newChatPresets(ref.read(agentPresetsProvider).value);
     final fallback = defaultPreset(presets);
-    if (presets.isEmpty || fallback == null) return;
+    if (fallback == null) return false;
+    bool available(AgentPresetInfo preset) => preset.broken == null && preset.id != rejectedPreset;
     final selected = ref.read(pendingNewChatModesProvider).preset ?? fallback.id;
     final pick = await showAppSheet<String>(
       context,
@@ -196,20 +201,24 @@ class NewChatOptions extends ConsumerWidget {
               value: preset.id,
               icon: presetIcon(preset.id),
               title: agentPresetName(preset),
-              subtitle: preset.broken != null ? sheet.l10n.viewNewChatUnavailable : agentPresetDescription(preset),
+              subtitle: available(preset) ? agentPresetDescription(preset) : sheet.l10n.viewNewChatUnavailable,
               meta: preset.id == fallback.id ? sheet.l10n.viewNewChatDefault : null,
-              enabled: preset.broken == null,
+              enabled: available(preset),
             ),
         ],
         selected: selected,
       ),
     );
     // The options may be gone by now (a session opened): `ref` with them.
-    if (pick == null || !context.mounted || !current()) return;
-    ref.read(pendingNewChatModesProvider.notifier).selectPreset(pick == fallback.id ? null : pick);
+    if (pick == null || !context.mounted || !current()) return false;
+    // A rejected Host default can disagree with the cached list. Name the
+    // replacement explicitly even when the list marks it as the default.
+    final useDefault = rejectedPreset == null && pick == fallback.id;
+    ref.read(pendingNewChatModesProvider.notifier).selectPreset(useDefault ? null : pick);
+    return true;
   }
 
-  Future<void> _pickPermission(BuildContext context, WidgetRef ref) async {
+  static Future<void> pickPermission(BuildContext context, WidgetRef ref, {bool unavailable = false}) async {
     final current = _owner(ref);
     final state = ref.read(permissionStateProvider(null)).value;
     if (state == null || state.options.isEmpty) return;
@@ -219,7 +228,7 @@ class NewChatOptions extends ConsumerWidget {
       context,
       isScrollControlled: true,
       builder: (sheet) => _ChoiceSheet(
-        title: sheet.l10n.viewNewChatPermissionTitle,
+        title: unavailable ? sheet.l10n.viewNewChatPermissionGone : sheet.l10n.viewNewChatPermissionTitle,
         rows: [
           for (final option in state.options)
             _Choice(

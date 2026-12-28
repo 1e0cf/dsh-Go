@@ -15,6 +15,7 @@ import '../common/fade_in.dart';
 import '../common/pressable.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import 'chat_column.dart';
 import 'empty_actions.dart';
 import 'widgets/stream_row.dart' show StreamChevron;
 import 'widgets/whale_tail.dart';
@@ -363,7 +364,7 @@ class ChatEmptyState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: sideMargin),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: maxWidth),
+          constraints: BoxConstraints(maxWidth: ChatColumn.followsWindow(context) ? double.infinity : maxWidth),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

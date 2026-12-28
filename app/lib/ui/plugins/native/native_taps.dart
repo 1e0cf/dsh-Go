@@ -27,6 +27,7 @@ import '../../../plugins/native/native_model.dart';
 import '../../../plugins/native/native_state.dart';
 import '../../../plugins/native/native_surface.dart';
 import '../../../state/android_features.dart';
+import '../../../state/artifact_files.dart' show artifactErrorText;
 import '../../../state/attachments.dart' show DraftAttachment;
 import '../../../state/chat_reveal.dart';
 import '../../../state/chat_state.dart';
@@ -34,6 +35,7 @@ import '../../../state/composer_insert.dart';
 import '../../../state/hosts_state.dart';
 import '../../../state/root_state.dart';
 import '../../../state/sessions_state.dart';
+import '../../../state/workspace_state.dart' show workspaceSourceProvider;
 import '../../../ui_config/ui_config_model.dart';
 import '../../features/all_features_page.dart' show dshWebOpenerProvider;
 import '../../common/app_dialog.dart';
@@ -43,6 +45,7 @@ import '../../root/root_settings_sheet.dart';
 import '../../session/agent_conversation_panel.dart' show AgentConversationPanel, openAgentDetail;
 import '../../session/session_artifacts.dart' show SessionArtifactsPage;
 import '../../session/session_detail_page.dart' show SessionDetailPage, SessionTab;
+import '../../session/workspace_files.dart' show FilePreviewPage;
 import '../../settings/index/settings_pages.dart' show SettingsIndex, settingsPageForLink;
 import '../../settings/settings_screen.dart';
 import '../../terminal/terminal_open.dart' show openRootTerminal, openTerminal;
@@ -979,6 +982,8 @@ Future<void> _runEffect(
         backend: backend,
         params: params,
         onReveal: onReveal,
+        stillCurrent: stillCurrent,
+        issues: issues,
       );
     case OpenEffect(:final panel?):
       final target = plugin.panels.where((p) => p.id == panel).firstOrNull;
@@ -1213,6 +1218,8 @@ Future<void> openNativePage(
   String backend = 'dsh',
   Map<String, Object?> params = const {},
   VoidCallback? onReveal,
+  bool Function()? stillCurrent,
+  List<NativeIssue>? issues,
 }) async {
   final os = ref.read(operatingSystemProvider);
   // On HarmonyOS, Android's own pages lead to its form of them; with none, say so.
@@ -1263,6 +1270,31 @@ Future<void> openNativePage(
         return;
       }
       final relPath = params['path'] is String ? params['path'] as String : '';
+      final source = relPath.isEmpty ? null : ref.read(workspaceSourceProvider(effectiveSession));
+      if (source != null) {
+        // stat identifies a regular file without guessing from the extension
+        // or depending on its parent folder's (possibly truncated) listing.
+        DshFileStat? file;
+        try {
+          file = await source.stat(relPath);
+        } on DshException catch (error) {
+          // A directory isn't a regular file. Keep the folder browser and its
+          // retry UI for directories and Hosts without a working stat endpoint.
+          if (error is DshRemoteException && error.code == 'workspace-file/not-found') {
+            if (!context.mounted || stillCurrent?.call() == false) return;
+            final message = artifactErrorText(error);
+            issues?.add(NativeIssue('/effects/params/path', message, code: error.code));
+            _toast(context, message);
+            return;
+          }
+        }
+        if (!context.mounted || stillCurrent?.call() == false) return;
+        if (file != null) {
+          final path = file.absolutePath.isEmpty ? relPath : file.absolutePath;
+          await navigator.push(FilePreviewPage.route(sessionId: effectiveSession, path: path, bytes: file.bytes));
+          return;
+        }
+      }
       await navigator.push(WorkspaceFilesPage.route(effectiveSession, initialPath: relPath));
       return;
     case 'artifacts':

@@ -294,7 +294,8 @@ class ShizukuStarter(
 /** Completion belongs to one cleanup attempt, never to a later bind using the same tag. */
 internal class ShizukuCleanup {
     private val done = CountDownLatch(1)
-    private var failure: String? = null
+    @Volatile private var failure: String? = null
+    val failed: Boolean get() = failure != null
 
     fun complete(reasonCode: String?) {
         failure = reasonCode

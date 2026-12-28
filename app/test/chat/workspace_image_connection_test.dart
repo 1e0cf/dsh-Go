@@ -31,6 +31,13 @@ class _Name extends Notifier<String> {
 
 final _name = NotifierProvider<_Name, String>(_Name.new);
 
+class _Account extends RelayAccountController {
+  @override
+  Future<RelayAccountState> build() async => RelayAccountState(
+    hosts: [RelayHost(id: _host.id, name: ref.watch(_name), online: true)],
+  );
+}
+
 class _Relay extends FakeRelayBackend {
   _Relay() : super(user: sampleRelayUser);
   late RelayStateCallback stateChanged;
@@ -95,7 +102,7 @@ class _Scene {
         overrides: [
           activeHostProvider.overrideWith(_SelectedHost.new),
           hostLinkProvider.overrideWith((ref, host) => link),
-          hostNameProvider.overrideWith((ref, host) => ref.watch(_name)),
+          relayAccountProvider.overrideWith(_Account.new),
           workspaceImageReaderProvider.overrideWith((ref) {
             final client = ref.watch(artifactFilesProvider).connection!.client;
             return CachedImageReader(readers.putIfAbsent(client, _Reader.new));

@@ -3,6 +3,7 @@
 // group headings on the 24 line, rows 52 tall, the search capsule over the
 // overview card on the same edges; a group's discs share its hue.
 
+import 'package:dsh_app/desktop/platform.dart';
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
@@ -24,7 +25,7 @@ const _width = 390.0;
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('six groups on one grid', (tester) async {
+  Future<void> showHub(WidgetTester tester) async {
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = const Size(_width * 2, 2600 * 2);
     addTearDown(tester.view.reset);
@@ -43,7 +44,44 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
 
+  testWidgets('chat width is an opt-in desktop appearance setting', (tester) async {
+    final old = debugDesktop;
+    debugDesktop = true;
+    addTearDown(() => debugDesktop = old);
+    await showHub(tester);
+    final text = find.text('对话宽度跟随窗口');
+    final tile = find.ancestor(of: text, matching: find.byType(SettingsSwitchTile));
+    expect(tester.widget<SettingsSwitchTile>(tile).value, isFalse);
+    await tester.ensureVisible(text);
+    await tester.tap(text);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SettingsSwitchTile>(tile).value, isTrue);
+  });
+
+  testWidgets('auto expansion is optional and only offered when completed turns stay unfolded', (tester) async {
+    await showHub(tester);
+    final details = find.text('自动展开思考和工具详情');
+    final fold = find.text('完成后收起过程');
+    expect(details, findsNothing);
+    await tester.tap(fold);
+    await tester.pumpAndSettle();
+    final tile = find.ancestor(of: details, matching: find.byType(SettingsSwitchTile));
+    expect(tester.widget<SettingsSwitchTile>(tile).value, isFalse);
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SettingsSwitchTile>(tile).value, isTrue);
+    await tester.tap(fold);
+    await tester.pumpAndSettle();
+    expect(details, findsNothing);
+    await tester.tap(fold);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SettingsSwitchTile>(tile).value, isTrue);
+  });
+
+  testWidgets('six groups on one grid', (tester) async {
+    await showHub(tester);
     final sections = tester.widgetList<SettingsSection>(find.byType(SettingsSection)).toList();
     expect([for (final s in sections) s.title], ['AI', '能力', '外观', '通用', '主机', '帮助与关于']);
 

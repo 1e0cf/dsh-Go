@@ -64,6 +64,10 @@ Widget scene(
 
 Future<void> openDetails(WidgetTester tester) async {
   await tester.tap(find.byType(ToolRow));
+  await decodeImages(tester);
+}
+
+Future<void> decodeImages(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.runAsync(() async {
     // Image widgets exist before their first decoded frame makes them tappable.
@@ -103,6 +107,24 @@ ImageAttachment imageAt(int i) =>
 
 void main() {
   setUpAll(loadTestFonts);
+
+  testWidgets('#4038 sent attachments are visible inline without exposing paths or gallery search results', (
+    tester,
+  ) async {
+    usePhoneView(tester);
+    final sent = result(name: 'send_meme', arguments: '{"action":"send","path":"/private/meme.jpg"}');
+    await tester.pumpWidget(
+      scene(sent, overrides: [sessionImageProvider(('child-session', imageAt(0))).overrideWith((ref) async => png)]),
+    );
+    await decodeImages(tester);
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.textContaining('/private/'), findsNothing);
+    expect(ToolView.of(result(name: 'send_meme', arguments: '{"action":"search"}')).hasInlineImagePreview, isFalse);
+    expect(ToolView.of(result(name: 'send_meme', arguments: sent.arguments, count: 0)).hasImages, isFalse);
+    await tester.tap(find.byType(Image));
+    await tester.pumpAndSettle();
+    expect(find.byType(ImageViewerPage), findsOneWidget);
+  });
 
   testWidgets('one image loads only on expansion and opens the existing viewer', (tester) async {
     usePhoneView(tester);

@@ -1,5 +1,6 @@
 package io.github.ccch1mneyyy.dsh_app.notify
 
+import io.github.ccch1mneyyy.dsh_app.phone.PhoneControl
 import io.github.ccch1mneyyy.dsh_app.runtime.VendorSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveActivityPolicyTest {
+    @Test fun privatePhoneNoticeKeepsControlsAndApprovalStatusWithoutTheAppOrAction() {
+        val original = PhoneControl.LiveTask(73L, "免确认 · DSH 正在操作 · 输入订单号", "购物", paused = true)
+        val safe = original.redacted("DSH 正在操作手机", "已暂停", "免确认 · %1\$s", "免确认")
+        assertEquals("DSH 正在操作手机 · 已暂停 · 免确认", safe.line)
+        assertNull(safe.app) // No matching label for the cached app icon either.
+        assertEquals(73L, safe.id)
+        assertTrue(safe.paused)
+        assertEquals("购物", original.app)
+        assertEquals("免确认 · DSH 正在操作 · 输入订单号", original.line)
+    }
+
+    @Test fun privatePhoneNoticeDoesNotGuessApprovalFromAnActionOrMissingLine() {
+        for (line in listOf(null, "Tap No approval needed · Pay")) {
+            val task = PhoneControl.LiveTask(28L, line, "Store", paused = false)
+            val safe = task.redacted("Running", "Paused", "No approval needed · %s", "No approval needed")
+            assertEquals(PhoneControl.LiveTask(28L, "Running", null, paused = false), safe)
+        }
+    }
+
     private fun content(kind: LiveContent.Kind) = LiveContent(
         kind = kind,
         title = "Chat",

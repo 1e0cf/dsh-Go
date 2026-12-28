@@ -527,6 +527,7 @@
   "tavernExportChatFailed": "没能导出这段对话",
   "tavernLorebook": "世界书",
   "tavernLorebookSubtitle": "卡里自带的条目",
+  "tavernLorebookSearch": "搜索条目名称、关键词和正文",
   "tavernLorebookEntries": "{count} 条",
   "@tavernLorebookEntries": {
     "placeholders": {
@@ -1127,6 +1128,37 @@
       }
     }
   },
+  "tavernPromptLimit": "自动清理新请求详情",
+  "tavernPromptLimitHint": "开启后，每段对话只保留最近两次成功请求的完整内容。以前保存的内容不受影响。",
+  "tavernPromptCleanup": "清理旧请求详情",
+  "tavernPromptCleanupHint": "保留每段对话最近两次成功请求的详情，压缩数据库",
+  "tavernPromptCleanupConfirm": "每段对话保留最近两次成功请求的详情。更早的完整提示词将永久删除，聊天内容、分支和用量统计都会保留。需要留底的话，请先备份整个酒馆。",
+  "tavernPromptCleaning": "正在清理请求详情并压缩数据库…",
+  "tavernPromptCleaned": "已清理 {count} 条请求详情，释放 {size}",
+  "@tavernPromptCleaned": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "tavernPromptCompactFailed": "已清理 {count} 条请求详情。压缩未完成，腾出空间后可再次清理。",
+  "@tavernPromptCompactFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tavernPromptCleanupBusy": "酒馆正忙，请等生成或备份结束后再清理",
+  "tavernPromptCleanupFailed": "没能清理请求详情，请稍后重试",
+  "tavernPromptMissing": "未保留完整提示词",
+  "tavernCardStorage": "管理角色卡存储",
+  "tavernCardStorageFileFailed": "无法读写角色卡文件。请检查存储空间和权限。若文件损坏或缺失，请先从备份恢复。",
+  "tavernCardStorageHint": "按占用空间从大到小排列，无需打开角色卡就能删除",
   "tavernStorage": "存储占用",
   "tavernStorageCounting": "正在计算…",
   "tavernStorageCharacters": "角色卡",
@@ -1311,6 +1343,8 @@
   "tavernDirectorAutoNote": "只对这段对话。每隔几个回合多请求一次模型，会多用一些额度。",
   "tavernDirectorRun": "让导演想一想",
   "tavernDirectorRunning": "导演在想…",
+  "tavernDirectorInjectBeat": "让下一拍影响回复",
+  "tavernDirectorInjectBeatNote": "关闭后仍可查看下一拍、选用建议。自动和手动生成的下一拍都不会加入提示词。",
   "tavernDirectorBeat": "下一拍",
   "tavernDirectorSuggestions": "你可以…",
   "tavernDirectorSuggestionsNote": "点一条放进输入框",

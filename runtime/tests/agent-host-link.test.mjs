@@ -106,7 +106,6 @@ for (const [name, Hub, serve] of [['host', HostHub, serveHost], ['bridge', Bridg
     const sub = c.node.subscribe(result.feed, {}, () => {}); await settle();
     await f.hub.settings({ idleMinutes: 0 });
     assert.equal(f.hub.liveSessions().length, 1);
-    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60_000 });
     sub.close(); await settle();
     assert.equal(f.hub.liveSessions().length, 0);
   });

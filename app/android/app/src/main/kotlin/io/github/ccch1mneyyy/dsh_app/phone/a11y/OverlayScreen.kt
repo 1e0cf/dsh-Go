@@ -485,13 +485,16 @@ internal class OverlayScreen(
     // ---- content ----------------------------------------------------------------------------------
 
     /** The line under the picture, its second line and the keys, as the capsule shows them. */
-    fun render(s: CapsuleState) {
+    fun render(s: CapsuleState, animated: Boolean = true) {
         val old = state
         state = s
-        if (line.text?.toString() != s.line) {
+        if (!animated || line.text?.toString() != s.line) {
             line.animate().cancel()
-            if (old == null || !OverlayMotion.on()) line.text = s.line
-            else {
+            if (!animated || old == null || !OverlayMotion.on()) {
+                line.text = s.line
+                line.alpha = 1f
+                line.translationY = 0f
+            } else {
                 val rise = ctx.dpf(5f)
                 line.animate().alpha(0f).translationY(-rise).setDuration(70).withEndAction {
                     line.text = s.line

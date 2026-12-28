@@ -113,6 +113,32 @@ _Flow _archive(BuildContext context) =>
     _Flow(scheduleArchiveNotice(context, context as WidgetRef, ['s1'], appL10n.shellChatArchived('Archive A')));
 
 void main() {
+  testWidgets('linking a folder starts with future workspace sessions, unlinking keeps its members', (tester) async {
+    final (host, container, context) = await _start(tester);
+    DrawerFolder current() => container.read(drawerViewProvider).byId(_folder.id)!;
+    Future<void> pick(String text) async {
+      final flow = folderActionsFlow(context, context as WidgetRef, current());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('关联工作区'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text).last);
+      await tester.pumpAndSettle();
+      await flow;
+    }
+
+    await pick('code');
+    expect(current().sessionIds, ['s2']);
+    host.seedSession('s3', 'New chat', DateTime.utc(2026, 10, 28, 11));
+    final updated = {...host.workspaces.single, 'sessionIds': ['s1', 's2', 's3']};
+    host.push({'type': 'upsert', 'workspace': updated});
+    await container.read(sessionsProvider.notifier).refresh();
+    await tester.pumpAndSettle();
+    expect(current().sessionIds, ['s3', 's2']);
+    await pick('不自动收纳');
+    expect(current().autoFile, isNull);
+    expect(current().sessionIds, ['s3', 's2']);
+  });
+
   testWidgets('late archive failure ends a replaced folder undo flow', (tester) async {
     final (host, container, context) = await _start(tester);
     final archive = _archive(context);

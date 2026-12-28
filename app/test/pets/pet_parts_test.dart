@@ -6,7 +6,9 @@
 import 'package:dsh_app/pets/pet_prefs.dart';
 import 'package:dsh_app/pets/pet_signals.dart';
 import 'package:dsh_app/pets/pet_state.dart';
+import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/live_activity_state.dart';
 import 'package:dsh_app/state/notify_state.dart';
 import 'package:dsh_app/ui/chat/widgets/activity_strip.dart';
 import 'package:dsh_app/ui/chat/widgets/live_clock.dart';
@@ -21,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/english_preview.dart';
+import 'overlay/fake_overlay_native.dart';
 import 'support.dart';
 
 ChatAlert alert(AlertKind kind, String id) =>
@@ -226,6 +229,42 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       return ProviderScope.containerOf(tester.element(find.byType(PetSettingsPage)));
+    }
+
+    for (final outside in [false, true]) {
+      testWidgets('Android live activity and the overlay stay independent (outside: $outside)', (tester) async {
+        final native = FakeOverlayNative(enabled: outside, permission: outside ? 'granted' : 'denied')..install();
+        usePhoneView(tester);
+        await tester.pumpWidget(
+          testApp(
+            const PetSettingsPage(),
+            overrides: [
+              operatingSystemProvider.overrideWithValue('android'),
+              liveSystemStatusProvider.overrideWith(
+                (ref) async => const LiveSystemStatus(supported: true, allowed: true),
+              ),
+              petPackProvider.overrideWith((ref, id) async => diskPack(id)),
+              petPrefsProvider.overrideWith(() => FixedPetPrefs(const PetPrefs(loaded: true))),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        final scope = ProviderScope.containerOf(tester.element(find.byType(PetSettingsPage)));
+        final tile = find.text('显示实时活动');
+        expect(tile, findsOneWidget);
+        await tester.ensureVisible(tile);
+        await tester.pumpAndSettle();
+        for (final expected in [false, true]) {
+          await tester.tap(tile);
+          await tester.pumpAndSettle();
+          final notifications = scope.read(notifyPrefsProvider);
+          expect(notifications.live, expected);
+          expect(notifications.enabled && notifications.done, isTrue);
+          expect(native.enabled, outside);
+          expect(native.methods, isNot(contains('requestPermission')));
+          expect(native.methods, isNot(contains('setEnabled')));
+        }
+      });
     }
 
     for (final brightness in Brightness.values) {

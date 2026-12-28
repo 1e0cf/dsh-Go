@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../desktop/runner_channel.dart' show runnerChannel;
 import '../l10n/l10n.dart';
 import 'android_features.dart' show operatingSystemProvider;
 import 'artifacts.dart';
@@ -48,7 +49,7 @@ String artifactErrorText(Object error) {
     _ => '',
   };
   return switch (code) {
-    'missing' || 'workspace-file/not-found' => appL10n.stateFileMissing,
+    'missing' || 'not_found' || 'workspace-file/not-found' => appL10n.stateFileMissing,
     'no_app' => appL10n.stateFileNoApp,
     'permission' => appL10n.stateStoragePermission,
     'workspace-file/too-large' => appL10n.stateFileConnectionLimit,
@@ -108,6 +109,25 @@ class ArtifactFiles {
   }
 
   bool get isLocal => connection?.isLocal ?? false;
+
+  // A snapshot or a remote Host's path is not an original file on this PC.
+  bool canReveal(Artifact artifact) {
+    final host = connection;
+    return _operatingSystem == 'windows' &&
+        host != null &&
+        host.isThisComputer &&
+        host.hasDsh &&
+        !artifact.snapshotImage;
+  }
+
+  Future<void> reveal(String sessionId, Artifact artifact) async {
+    if (!canReveal(artifact)) throw const ArtifactError('unsupported');
+    final stat = await connection!.client.statFile(sessionId, artifact.path);
+    final path = stat.absolutePath.replaceAll('/', r'\');
+    if (!RegExp(r'^[A-Za-z]:\\').hasMatch(path)) throw const ArtifactError('unsupported');
+    final ok = await runnerChannel.invokeMethod<bool>('revealInExplorer', {'path': path});
+    if (ok != true) throw const ArtifactError('open_failed');
+  }
 
   /// Whether open / share / save can get at the file at all.
   bool get canFetch {

@@ -45,24 +45,25 @@ function fullCapabilities(calls) {
   };
 }
 
-function fixture(t, Hub, commands, run) {
+function fixture(t, Hub, commands, run, catalog, codex = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-session-ops-'));
   const calls = [];
+  const state = { status: 'idle' };
   const backend = (id, capabilities) => ({ id, descriptor: { label: id }, detect: async () => ({ installed: true }), async open(target) {
     return {
-      ref: { backendId: id, sessionId: target.sessionId }, cwd: root, status: 'idle', capabilities,
+      ref: { backendId: id, sessionId: target.sessionId }, cwd: root, get status() { return state.status; }, capabilities,
       history: async () => [], subscribe: () => () => {}, dispose: async () => {},
     };
   } });
   const hub = new Hub({ dataRoot: root, maxLive: 8, load: async () => ({
     claudeBackend: backend('claude', fullCapabilities(calls)),
     // Codex reloads every MCP server at once and cannot turn one off.
-    codexBackend: backend('codex', { mcp: { status: async () => [], reconnect: async () => {} } }),
+    codexBackend: { ...backend('codex', { ...codex, mcp: { status: async () => [], reconnect: async () => {} } }), catalog },
     ACP_PRESETS: [],
   }) });
   const ops = commands(hub);
   t.after(async () => { await hub.dispose(); rmSync(root, { recursive: true, force: true }); });
-  return { hub, calls, call: message => run(ops, message),
+  return { hub, calls, state, call: message => run(ops, message),
     async open(backendId) {
       const key = await hub.start({ backendId, target: { kind: 'resume', sessionId: 's1', cwd: root } });
       calls.length = 0; // opening reads the context once by itself
@@ -71,6 +72,40 @@ function fixture(t, Hub, commands, run) {
 }
 
 for (const [name, Hub, commands, run] of [['host', HostHub, hostCommands, hostRun], ['bridge', BridgeHub, bridgeCommands, bridgeRun]]) {
+  test(`${name}: Codex archives a stored thread and refreshes cached catalogs in every scope`, async t => {
+    const rows = new Set(['s1', 's2']);
+    const calls = [];
+    const catalog = {
+      deleteAction: 'archive',
+      async list() { return [...rows].map(id => ({ id, title: { text: id }, cwd: '/work' })); },
+      async delete(id, cwd) { calls.push([id, cwd]); rows.delete(id); },
+    };
+    const f = fixture(t, Hub, commands, run, catalog);
+    const info = await f.hub.list({ only: [] });
+    assert.equal(info.find(b => b.id === 'codex').canArchiveSessions, true);
+    assert.equal(info.find(b => b.id === 'claude').canArchiveSessions, undefined);
+    for (const cwd of [undefined, '/work']) await f.hub.sessions('codex', { cwd });
+    const archive = { op: 'session-archive', backend: 'codex', sessionId: 's2', cwd: '/work' };
+    failed(await f.call({ ...archive, sessionId: '' }), 'bad-request');
+    failed(await f.call({ ...archive, backend: 'claude' }), 'unsupported');
+    ok(await f.call(archive));
+    assert.deepEqual(calls, [['s2', '/work']]);
+    for (const cwd of [undefined, '/work']) {
+      const after = await f.hub.sessions('codex', { cwd, cached: true });
+      assert.deepEqual(after.map(s => s.id), ['s1']);
+    }
+    await f.open('codex');
+    failed(await f.call({ ...archive, sessionId: 's1' }), 'session-live');
+    assert.equal(calls.length, 1);
+  });
+
+  test(`${name}: an unmarked delete method never qualifies for archiving`, async t => {
+    let deleted = false;
+    const f = fixture(t, Hub, commands, run, { async delete() { deleted = true; } });
+    failed(await f.call({ op: 'session-archive', backend: 'codex', sessionId: 's1' }), 'unsupported');
+    assert.equal(deleted, false);
+  });
+
   test(`${name}: capabilities flag each op where it works and only there`, async t => {
     const f = fixture(t, Hub, commands, run);
     const flags = ['goals', 'subagents', 'subagentHistory', 'mcpReconnect', 'mcpToggle', 'rename', 'fork', 'rewind'];
@@ -79,6 +114,38 @@ for (const [name, Hub, commands, run] of [['host', HostHub, hostCommands, hostRu
     assert.deepEqual(pick(ok(await f.call({ op: 'capabilities', key: await f.open('codex') }))), {
       goals: false, subagents: false, subagentHistory: false, mcpReconnect: true, mcpToggle: false, rename: false, fork: false, rewind: false,
     });
+  });
+
+  test(`${name}: fork copies only idle sessions, refreshes the catalog and leaves the original open`, async t => {
+    const rows = ['s1'];
+    const f = fixture(t, Hub, commands, run, {
+      async list() { return rows.map(id => ({ id, title: { text: id }, cwd: '/work' })); },
+    }, {
+      fork: { async fork(...args) {
+        assert.deepEqual(args, []);
+        rows.push('s2');
+        return { backendId: 'codex', sessionId: 's2' };
+      } },
+    });
+    const key = await f.open('codex');
+    assert.equal(ok(await f.call({ op: 'capabilities', key })).sessionFork, true);
+    const fork = { op: 'session-fork', key };
+    for (const status of ['running', 'requires-action']) {
+      f.state.status = status;
+      failed(await f.call(fork), 'busy');
+    }
+    f.state.status = 'idle';
+    const list = async cached => (await f.hub.sessions('codex', { cached })).map(s => s.id);
+    assert.deepEqual(await list(false), ['s1']);
+    assert.deepEqual(ok(await f.call(fork)), { backendId: 'codex', sessionId: 's2' });
+    assert.deepEqual(await list(true), ['s1', 's2']);
+    assert.deepEqual(f.hub.liveSessions().map(row => row.key), [key]);
+    const claude = await f.open('claude');
+    assert.deepEqual(ok(await f.call({ op: 'session-fork', key: claude })), { backendId: 'claude', sessionId: 'copy' });
+    const old = fixture(t, Hub, commands, run);
+    const unsupported = await old.open('codex');
+    assert.equal(ok(await old.call({ op: 'capabilities', key: unsupported })).sessionFork, false);
+    failed(await old.call({ op: 'session-fork', key: unsupported }), 'unsupported');
   });
 
   test(`${name}: goals are set with an objective and budget, paused, resumed and cleared`, async t => {

@@ -582,18 +582,25 @@ class TavernModelClient {
     }
   }
 
-  /// Generic services supply their own API prefix (for example /v1). A full
-  /// /chat/completions URL is accepted. DeepSeek roots and /v1 become /beta.
+  /// Resolve both the model list and chat relative to the same API root.
+  /// Google's native v1beta prefix needs its OpenAI compatibility subpath.
+  static Uri apiRoot(String baseUrl) {
+    final uri = Uri.parse(baseUrl.trim()).removeFragment();
+    var path = uri.path.replaceFirst(RegExp(r'/+$'), '');
+    if (path.endsWith('/chat/completions')) {
+      path = path.substring(0, path.length - '/chat/completions'.length);
+    }
+    if (uri.host == 'generativelanguage.googleapis.com' && path == '/v1beta') path += '/openai';
+    return uri.replace(path: path);
+  }
+
+  /// DeepSeek roots and /v1 become /beta.
   static Uri endpoint(TavernModelConfig config) {
-    final uri = Uri.parse(config.baseUrl).removeFragment();
+    final uri = apiRoot(config.baseUrl);
     if (!uri.hasAuthority || (uri.scheme != 'https' && uri.scheme != 'http')) {
       throw const TavernModelException(TavernFailure.network, 'invalid_base_url');
     }
-    var path = uri.path.replaceFirst(RegExp(r'/+$'), '');
-    if (path.endsWith('/chat/completions')) {
-      if (!config.deepseek) return uri.replace(path: path);
-      path = path.substring(0, path.length - '/chat/completions'.length);
-    }
+    var path = uri.path;
     if (config.deepseek && !path.endsWith('/beta')) {
       if (path.endsWith('/v1')) path = path.substring(0, path.length - 3);
       path += '/beta';
@@ -866,6 +873,14 @@ Map<String, Object?> prepareModelRequestBody(TavernModelConfig config, Map<Strin
     payload.putIfAbsent('thinking', () => {'type': config.thinking ? 'enabled' : 'disabled'});
   } else {
     final host = Uri.tryParse(config.baseUrl)?.host.toLowerCase() ?? '';
+    if (host == 'api.openai.com' && payload.containsKey('max_tokens')) {
+      final limit = payload.remove('max_tokens');
+      payload.putIfAbsent('max_completion_tokens', () => limit);
+    }
+    if (host == 'generativelanguage.googleapis.com') {
+      if (payload['frequency_penalty'] == 0) payload.remove('frequency_penalty');
+      if (payload['presence_penalty'] == 0) payload.remove('presence_penalty');
+    }
     _normalizeOpenAiBody(payload, keepReasoning: host == 'openrouter.ai' || host.endsWith('.openrouter.ai'));
   }
   return payload;

@@ -5,12 +5,16 @@
 // switch sheet, and every view laid out without overflow on a 375 phone and
 // a 1280 window, light and dark.
 
+import 'dart:async';
+
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/agent_backend_state.dart';
 import 'package:dsh_app/state/agent_live_state.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/model_channels_state.dart';
 import 'package:dsh_app/ui/remote/channels/agent_channel_sheet.dart';
 import 'package:dsh_app/ui/remote/channels/channel_bits.dart';
+import 'package:dsh_app/ui/remote/channels/channel_draft.dart';
 import 'package:dsh_app/ui/remote/model_channel_page.dart';
 import 'package:dsh_app/ui/remote/model_channels_page.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -83,9 +87,16 @@ class _Host {
   ModelChannels state = _state();
   bool hot = true;
   bool restart = false;
+  bool catalogRestart = false;
+  Map<String, String>? restartInstances;
   final switches = <(String backend, String? channel)>[];
   final saves = <Map<String, Object?>>[];
   final listed = <String?>[];
+  final tested = <String?>[];
+  Completer<List<String>>? pendingModels;
+  Completer<ModelChannel>? pendingSave;
+  final dshLinks = <String>[];
+  final removed = <String>[];
 }
 
 class _FakeActions extends ModelChannelActions {
@@ -100,7 +111,13 @@ class _FakeActions extends ModelChannelActions {
     host.state = _state(claudeOn: channelId);
     // As the real one: the listing is read again after a change.
     ref.invalidate(modelChannelsProvider);
-    return ModelChannelUseResult(state: host.state, hotSwitched: host.hot, restartRequired: host.restart);
+    return ModelChannelUseResult(
+      state: host.state,
+      hotSwitched: host.hot,
+      restartRequired: host.restart,
+      catalogRestartRequired: host.catalogRestart,
+      restartInstances: host.restartInstances,
+    );
   }
 
   @override
@@ -129,8 +146,19 @@ class _FakeActions extends ModelChannelActions {
       'transport': transport,
       'authHeader': authHeader,
       'modelSlots': modelSlots,
+      'extraEnv': extraEnv,
     });
+    if (host.pendingSave case final pending?) return pending.future;
     return ModelChannel(id: id ?? 'new', name: name, endpoints: endpoints, models: models, transport: transport);
+  }
+
+  @override
+  Future<void> remove(ModelChannel channel) async => host.removed.add(channel.id);
+
+  @override
+  Future<ModelChannel> giveToDsh(ModelChannel channel, String key) async {
+    host.dshLinks.add(channel.id);
+    return channel;
   }
 
   @override
@@ -142,6 +170,7 @@ class _FakeActions extends ModelChannelActions {
     Map<String, String>? headers,
   }) async {
     host.listed.add(channelId ?? key);
+    if (host.pendingModels case final pending?) return pending.future;
     return ['deepseek-chat', 'deepseek-reasoner'];
   }
 
@@ -154,7 +183,10 @@ class _FakeActions extends ModelChannelActions {
     String? model,
     String? authHeader,
     Map<String, String>? headers,
-  }) async => const ModelChannelTestResult(ok: true, latencyMs: 128, method: 'models', modelCount: 12);
+  }) async {
+    host.tested.add(model);
+    return const ModelChannelTestResult(ok: true, latencyMs: 128, method: 'models', modelCount: 12);
+  }
 }
 
 List<Override> _overrides(_Host host, {List<AgentLiveSession> live = const []}) => [
@@ -290,6 +322,63 @@ void main() {
       expect(find.descendant(of: official, matching: find.text('使用中')), findsNothing);
     });
 
+    testWidgets('Codex switches the gateway now and reloads model limits only after a restart', (tester) async {
+      final host = _Host()
+        ..hot = false
+        ..restart = true
+        ..catalogRestart = true;
+      await _pump(
+        tester,
+        const ModelChannelsPage(backendId: 'codex'),
+        _overrides(
+          host,
+          live: const [
+            AgentLiveSession(key: 'codex/c1', backendId: 'codex', sessionId: 'c1', cwd: '/work', status: 'idle'),
+          ],
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('channel-row-ds')));
+      await _settle(tester);
+      expect(host.switches, [('codex', 'ds')]);
+      expect(find.text('网关已切换，模型窗口待更新'), findsOneWidget);
+      expect(find.textContaining('网关上的新请求已走「DeepSeek」'), findsOneWidget);
+      expect(find.text('仅新对话生效'), findsNothing);
+      await tester.tap(find.text('稍后'));
+      await _settle(tester);
+      expect(find.text('网关已切换，重启 Codex 对话后更新上下文上限'), findsOneWidget);
+      expect(host.switches, hasLength(1));
+    });
+
+    testWidgets('Codex restart only counts sessions still running with the previous catalog', (tester) async {
+      final host = _Host()
+        ..hot = false
+        ..restart = true
+        ..catalogRestart = true
+        ..restartInstances = {'codex/old': 'first', 'codex/reopened': 'previous'};
+      AgentLiveSession session(String id, String instance) => AgentLiveSession(
+        key: 'codex/$id',
+        instanceId: instance,
+        backendId: 'codex',
+        sessionId: id,
+        cwd: '/work',
+        status: 'running',
+      );
+      await _pump(
+        tester,
+        const ModelChannelsPage(backendId: 'codex'),
+        _overrides(
+          host,
+          live: [session('old', 'first'), session('new', 'second'), session('reopened', 'replacement')],
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('channel-row-ds')));
+      await _settle(tester);
+      await tester.tap(find.text('立即重启当前会话'));
+      await _settle(tester);
+      expect(find.text('结束这个会话？'), findsOneWidget);
+      expect(host.switches, [('codex', 'ds')]);
+    });
+
     testWidgets('back to the official sign-in with sessions running asks about a restart', (tester) async {
       final host = _Host()
         ..state = _state(claudeOn: 'ds')
@@ -376,7 +465,10 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('channel-key')), 'sk-test-1234');
 
       // The relay won't list models: typed by hand instead.
-      await tester.enterText(find.byKey(const ValueKey('channel-model-typed')), 'claude-relay-1');
+      await tester.enterText(
+        find.byKey(const ValueKey('channel-model-typed')),
+        'claude-relay-1, claude-relay-1，claude-relay-1',
+      );
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await _settle(tester);
       expect(find.byKey(const ValueKey('channel-model-claude-relay-1')), findsOneWidget);
@@ -404,13 +496,33 @@ void main() {
       expect(saved['modelSlots'], {'opus': 'claude-relay-opus'});
     });
 
+    testWidgets('a local gateway accepts a LAN URL and its validation explains HTTP support', (tester) async {
+      final host = _Host();
+      await _pump(tester, ModelChannelPage(all: host.state, existing: _deepseek), _overrides(host));
+      final url = find.byKey(const ValueKey('channel-url-anthropic'));
+      final save = find.byKey(const ValueKey('channel-save'));
+      await tester.enterText(url, 'not-an-address');
+      await tester.tap(save);
+      await _settle(tester);
+      expect(find.textContaining('内网 IP 的 HTTP 地址'), findsOneWidget);
+      expect(host.saves, isEmpty);
+      const endpoint = 'http://192.168.1.50:11434/v1';
+      await tester.enterText(url, endpoint);
+      await _settle(tester);
+      expect(find.textContaining('内网 IP 的 HTTP 地址'), findsNothing);
+      await tester.tap(save);
+      await _settle(tester);
+      expect((host.saves.single['endpoints'] as Map)['anthropic'], endpoint);
+      expect(host.saves.single['transport'], 'gateway');
+    });
+
     testWidgets('editing keeps every model tier, fast and ones the form has no field for', (tester) async {
       final host = _Host();
       const tiered = ModelChannel(
         id: 'tiered',
         name: 'Tiered',
         endpoints: {'anthropic': 'https://relay.example.com'},
-        models: ['m'],
+        models: ['m', 'backup', 'm'],
         keyTail: '1111',
         transport: 'gateway',
         modelSlots: {'opus': 'big', 'fast': 'quick', 'future-tier': 'x'},
@@ -419,6 +531,7 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('channel-note')), '改个备注');
       await tester.tap(find.byKey(const ValueKey('channel-save')));
       await _settle(tester);
+      expect(host.saves.single['models'], ['m', 'backup']);
       expect(host.saves.single['modelSlots'], {'future-tier': 'x', 'opus': 'big', 'fast': 'quick'});
       expect(host.saves.single['key'], isNull);
     });
@@ -465,6 +578,199 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('channel-models-fetch')));
       await _settle(tester);
       expect(host.listed, ['ds']);
+    });
+
+    testWidgets('a pending channel deletion only applies to the original host', (tester) async {
+      final host = _Host();
+      await _pump(tester, ModelChannelPage(all: host.state, existing: _deepseek), _overrides(host));
+      final app = ProviderScope.containerOf(tester.element(find.byType(ModelChannelPage)));
+      final remove = find.byKey(const ValueKey('channel-remove'));
+      await _reveal(tester, remove);
+      await tester.tap(remove);
+      await _settle(tester);
+      app.read(activeHostProvider.notifier).select(const HostRef.ssh('other'));
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, appL10n.commonDelete));
+      await _settle(tester);
+      expect(host.removed, isEmpty);
+    });
+
+    testWidgets('a host switch during save never hands the typed key to the next engine', (tester) async {
+      const channel = ModelChannel(
+        id: 'linked',
+        name: 'Linked',
+        endpoints: {'responses': 'https://gw.example.com/v1'},
+        models: ['first'],
+        dsh: 'custom-linked',
+      );
+      final host = _Host()..pendingSave = Completer<ModelChannel>();
+      await _pump(
+        tester,
+        ModelChannelPage(all: host.state, existing: channel),
+        _overrides(host),
+        size: const Size(375, 2200),
+      );
+      final app = ProviderScope.containerOf(tester.element(find.byType(ModelChannelPage)));
+      await tester.enterText(find.byKey(const ValueKey('channel-key')), 'fixture-key');
+      final save = find.byKey(const ValueKey('channel-save'));
+      await tester.tap(save);
+      await tester.pump();
+      expect(host.saves, hasLength(1));
+      final first = app.read(activeHostProvider);
+      app.read(activeHostProvider.notifier).select(const HostRef.ssh('other'));
+      await tester.pump();
+      host.pendingSave!.complete(channel);
+      await _settle(tester);
+      expect(host.dshLinks, isEmpty);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      app.read(activeHostProvider.notifier).select(first);
+      await _settle(tester);
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      expect(find.text('fixture-key'), findsOneWidget);
+    });
+
+    test('clearing a Codex limit restores discovery and preserves unrelated raw settings', () {
+      final draft = ChannelDraft(null);
+      addTearDown(draft.dispose);
+      draft.setCodexWindow('alpha', 128000);
+      draft.setCodexWindow('beta', 1000000);
+      draft.setCodexWindow('alpha', null);
+      expect(draft.codexWindows, {'beta': 1000000});
+      draft.setCodexWindow('beta', null);
+      expect(draft.extraEnv, isEmpty);
+      draft.addPair(draft.extraEnv);
+      draft.extraEnv.single.name.text = 'DSH_GO_CODEX_MODEL_WINDOWS';
+      for (final raw in ['{unfinished', '[]']) {
+        draft.extraEnv.single.value.text = raw;
+        expect(draft.codexWindows, isNull);
+        draft.setCodexWindow('beta', 500000);
+        expect(draft.extraEnv.single.value.text, raw);
+      }
+    });
+
+    testWidgets('editing a Codex limit preserves the model order, other limits and custom environment', (tester) async {
+      const channel = ModelChannel(
+        id: 'custom',
+        name: 'Custom',
+        endpoints: {'responses': 'https://gw.example.com/v1'},
+        models: ['first', 'second'],
+        modelSlots: {'default': 'slot-model'},
+        extraEnv: {'NOTE': 'keep', 'DSH_GO_CODEX_MODEL_WINDOWS': '{"unlisted":500000,"first":128000}'},
+        keyTail: 'abcd',
+      );
+      final host = _Host();
+      await _pump(tester, ModelChannelPage(all: host.state, existing: channel), _overrides(host));
+      final limit = find.byKey(const ValueKey('channel-limit-second'));
+      await _reveal(tester, limit);
+      expect(find.byKey(const ValueKey('channel-limit-slot-model')), findsOneWidget);
+      expect(find.text('first · 128000'), findsOneWidget);
+      await tester.tap(limit);
+      await _settle(tester);
+      final field = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+      final apply = find.descendant(of: find.byType(AlertDialog), matching: find.byType(FilledButton));
+      await tester.enterText(field, '0');
+      await tester.tap(apply);
+      await _settle(tester);
+      expect(find.textContaining('请填写正整数'), findsOneWidget);
+      await tester.enterText(field, '1000000');
+      await tester.tap(apply);
+      await _settle(tester);
+      expect(find.text('second · 1000000'), findsOneWidget);
+      final save = find.byKey(const ValueKey('channel-save'));
+      await _reveal(tester, save);
+      await tester.tap(save);
+      await _settle(tester);
+      expect(host.saves.single['models'], ['first', 'second']);
+      expect(host.saves.single['modelSlots'], {'default': 'slot-model'});
+      expect(host.saves.single['extraEnv'], {
+        'NOTE': 'keep',
+        'DSH_GO_CODEX_MODEL_WINDOWS': '{"unlisted":500000,"first":128000,"second":1000000}',
+      });
+    });
+
+    testWidgets('the selected channel model and probe honor an explicit default slot', (tester) async {
+      const channel = ModelChannel(
+        id: 'custom',
+        name: 'Custom',
+        endpoints: {'responses': 'https://gw.example.com/v1'},
+        models: ['first', 'second'],
+        modelSlots: {'default': 'second'},
+        keyTail: 'abcd',
+      );
+      final host = _Host();
+      await _pump(
+        tester,
+        ModelChannelPage(all: host.state, existing: channel),
+        _overrides(host),
+        size: const Size(375, 2200),
+      );
+      await tester.tap(find.byKey(const ValueKey('channel-probe')));
+      await _settle(tester);
+      expect(host.tested, ['second']);
+      await tester.tap(find.byKey(const ValueKey('channel-model-first')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('channel-probe')));
+      await _settle(tester);
+      expect(host.tested, ['second', 'first']);
+      await tester.tap(find.byKey(const ValueKey('channel-save')));
+      await _settle(tester);
+      expect(host.saves.single['modelSlots'], {'default': 'first'});
+    });
+
+    testWidgets('a listing from before an address round trip cannot replace a newer request', (tester) async {
+      final old = Completer<List<String>>(), fresh = Completer<List<String>>();
+      final host = _Host()..pendingModels = old;
+      await _pump(
+        tester,
+        ModelChannelPage(all: host.state, existing: _deepseek),
+        _overrides(host),
+        size: const Size(375, 2200),
+      );
+      final fetch = find.byKey(const ValueKey('channel-models-fetch'));
+      final url = find.byKey(const ValueKey('channel-url-anthropic'));
+      await tester.tap(fetch);
+      await _settle(tester);
+      await tester.enterText(url, 'https://new.example.com');
+      await _settle(tester);
+      await tester.enterText(url, _deepseek.endpoints['anthropic']!);
+      await _settle(tester);
+      host.pendingModels = fresh;
+      await tester.tap(fetch);
+      await _settle(tester);
+      old.complete(['old-model']);
+      await _settle(tester);
+      expect(find.text('old-model'), findsNothing);
+      fresh.complete(['fresh-model']);
+      await _settle(tester);
+      expect(find.text('fresh-model'), findsOneWidget);
+    });
+
+    testWidgets('changing the channel address discards the previous probe and late model listing', (tester) async {
+      final host = _Host()..pendingModels = Completer<List<String>>();
+      await _pump(
+        tester,
+        ModelChannelPage(all: host.state, existing: _deepseek),
+        _overrides(host),
+        size: const Size(375, 2200),
+      );
+      await tester.tap(find.byKey(const ValueKey('channel-probe')));
+      await _settle(tester);
+      expect(find.text('128 ms · /models 返回 12 个模型'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('channel-models-fetch')));
+      await _settle(tester);
+      expect(host.listed, ['ds']);
+
+      await tester.enterText(find.byKey(const ValueKey('channel-url-anthropic')), 'https://new.example.com');
+      await _settle(tester);
+      host.pendingModels!.complete(['old-model']);
+      await _settle(tester);
+      expect(find.text('old-model'), findsNothing);
+      expect(find.text('128 ms · /models 返回 12 个模型'), findsNothing);
+
+      host.pendingModels = null;
+      await tester.tap(find.byKey(const ValueKey('channel-models-fetch')));
+      await _settle(tester);
+      expect(find.text('deepseek-reasoner'), findsOneWidget);
     });
 
     testWidgets('an address that is not one keeps the form from saving', (tester) async {

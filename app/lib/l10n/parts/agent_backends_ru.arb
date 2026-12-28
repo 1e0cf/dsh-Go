@@ -111,6 +111,7 @@
   "agentSessionEnded": "Сессия на хосте остановлена; следующее сообщение продолжит её",
   "agentOpeningSession": "Открытие сессии",
   "agentAsleep": "В спящем режиме",
+  "agentWake": "Возобновить сеанс",
   "agentWaking": "Пробуждение",
   "agentLoginTitle": "Вход в {name}",
   "agentLoginChecking": "Проверка статуса входа…",

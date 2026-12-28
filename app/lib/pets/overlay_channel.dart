@@ -115,7 +115,7 @@ class PetOverlayStatus {
   /// settings came back without the permission (the row says 「未授权」).
   final bool refused;
 
-  /// The native companion bubble is still attached to its current line.
+  /// The native companion bubble or an overlay input window is still present.
   final bool companionLineVisible;
   final bool companionRendering;
   final bool companionFallback;

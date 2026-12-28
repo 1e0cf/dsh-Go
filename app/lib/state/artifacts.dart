@@ -272,10 +272,34 @@ class PhoneOutput {
   final int? bytes;
 }
 
-/// Markdown link destinations: `](<path with spaces>)` or `](path "title")`.
-final _linkTarget = RegExp(r'\]\(\s*(?:<([^>\n]+)>|([^)\s]+))');
+// Angle brackets and simple destinations need no balancing.
+final _linkTarget = RegExp(r'\]\(\s*(<[^>\n]+>|[^()\s]+(?=\)))?');
+final _linkTitle = RegExp(r'''\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\))\s*\)''');
+
+/// The renderer also accepts `[report](My Report (2).pdf)`. Stop at the
+/// matching parenthesis, not at a space or the end of an inner group.
+String? _balancedTarget(String text, int start) {
+  var depth = 0;
+  for (var end = start; end < text.length; end++) {
+    final c = text.codeUnitAt(end);
+    if (depth == 0 && c <= 32 && _linkTitle.matchAsPrefix(text, end) != null) return text.substring(start, end);
+    switch (c) {
+      case 10 || 13:
+      case 93 when text.startsWith('](', end):
+        return null;
+      case 40:
+        depth++;
+      case 41:
+        if (depth == 0) return text.substring(start, end);
+        depth--;
+    }
+  }
+  return null;
+}
+
 final _scheme = RegExp(r'^[A-Za-z][A-Za-z0-9+.-]*:');
 final _drive = RegExp(r'^[A-Za-z]:[\\/]');
+final _uriDrive = RegExp(r'^/[A-Za-z]:[\\/]');
 
 /// A local Markdown destination, shared by artifact cards and inline links.
 /// Decode the URI path once; query strings and fragments are not filenames.
@@ -288,7 +312,10 @@ String? resolveWorkspaceLink(String url, {String? baseDir}) {
   if (target.isEmpty || target.startsWith('#') || target.startsWith('?') || target.startsWith('//')) return null;
   final uri = Uri.tryParse(target);
   if (uri == null) return null;
-  if (uri.hasScheme) {
+  final sandbox = uri.scheme == 'sandbox';
+  if (sandbox) {
+    if (uri.hasAuthority || !uri.path.startsWith('/mnt/data/')) return null;
+  } else if (uri.hasScheme) {
     if (uri.scheme.toLowerCase() != 'file' ||
         (uri.host.isNotEmpty && uri.host.toLowerCase() != 'localhost') ||
         uri.userInfo.isNotEmpty ||
@@ -307,8 +334,26 @@ String? resolveWorkspaceLink(String url, {String? baseDir}) {
   // resolveSessionPath also accepts file:// input. Do not feed it a decoded
   // scheme and accidentally decode a literal percent escape a second time.
   if (path.isEmpty || _scheme.hasMatch(path)) return null;
+  // sandbox:/mnt/data/... is an alias for a file on this session's Host
+  // (#3850). Check the decoded path too: escaped slashes can introduce '..'.
+  if (sandbox) {
+    final normalized = resolveSessionPath(path);
+    return normalized.startsWith('/mnt/data/') && !path.contains(r'\') ? normalized : null;
+  }
+  // Both file:///D:/... and Codex's /D:/... use a URI-style drive prefix.
+  if (_uriDrive.hasMatch(path)) return path.substring(1);
+  return resolveWorkspacePath(path, baseDir: baseDir);
+}
+
+/// Resolve an already decoded Markdown path without reinterpreting percent escapes.
+String resolveWorkspacePath(String path, {String? baseDir}) {
+  if (_drive.hasMatch(path)) return path;
   if (!path.startsWith('/') && baseDir != null && baseDir.isNotEmpty && !baseDir.startsWith('/')) {
-    return '$baseDir/$path';
+    if (!_drive.hasMatch(baseDir)) return '$baseDir/$path';
+    // Fold . and .. below the drive root, preserving the Host's separator.
+    final folder = baseDir.substring(2).replaceAll(r'\', '/');
+    final absolute = resolveSessionPath(path.replaceAll(r'\', '/'), cwd: folder);
+    return baseDir.substring(0, 2) + absolute.replaceAll('/', baseDir[2]);
   }
   return resolveSessionPath(path, cwd: baseDir);
 }
@@ -340,11 +385,11 @@ final _code = RegExp(r'^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1|(?![\s\S]))|`[^`
 List<String> linkedPaths(String text, {String? cwd}) {
   if (!text.contains('](')) return [];
   final out = <String>{};
-  for (final match in _linkTarget.allMatches(text.replaceAll(_code, ' '))) {
-    final target = (match.group(1) ?? match.group(2) ?? '').trim();
-    final path = _drive.hasMatch(target)
-        ? _drivePath(target, decode: match.group(1) == null, cwd: cwd)
-        : resolveWorkspaceLink(target, baseDir: cwd);
+  final source = text.replaceAll(_code, ' ');
+  for (final match in _linkTarget.allMatches(source)) {
+    final target = match[1] ?? _balancedTarget(source, match.end);
+    if (target == null) continue;
+    final path = resolveWorkspaceLink(target, baseDir: cwd);
     if (path != null) out.add(path);
   }
   return out.toList();
@@ -666,7 +711,7 @@ String? _createdPath(ToolCallEvent call, Object? meta, String? cwd) {
       return null;
   }
   final recorded = meta is Map ? meta['path'] : null;
-  if (recorded is String && recorded.startsWith('/')) {
+  if (recorded is String && (recorded.startsWith('/') || _drive.hasMatch(recorded))) {
     return resolveSessionPath(recorded);
   }
   args ??= call.decodedArguments;

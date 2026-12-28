@@ -60,6 +60,16 @@ Finder _said(String line) =>
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('clock skew must not make completion counts go backwards', () {
+    final model = HiveModel.of(hiveSampleTalk(skew: true));
+    final room = model.room('r4')!;
+    final finished = roomEntries(room, model.events).whereType<RoomFinished>();
+    expect(finished.map((entry) => entry.task.id), ['x1', 'x2']);
+    expect(finished.first.event.time, greaterThan(finished.last.event.time));
+    expect(finished.map((entry) => entry.count), [1, 2]);
+    expect(room.latestTasksFirst.where((task) => task.made.isNotEmpty).map((task) => task.id), ['x2', 'x1']);
+  });
+
   test('who speaks to whom is said again once either changes, and answers keep to what they answer', () {
     final container = ProviderContainer(overrides: [hiveSourcesProvider.overrideWith((ref) => hiveSample())]);
     addTearDown(container.dispose);

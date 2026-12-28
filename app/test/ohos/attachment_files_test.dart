@@ -2,9 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dsh_app/l10n/l10n.dart';
+import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/attachment_files_ohos.dart';
 import 'package:dsh_app/state/attachments.dart';
+import 'package:dsh_app/tavern/tavern_archive.dart';
+import 'package:dsh_app/ui/tavern/tavern_chat_files.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -40,7 +44,7 @@ void main() {
     rawReply = null;
     messenger.setMockMethodCallHandler(OhosAttachmentFiles.channel, (call) async {
       calls.add(call);
-      if (call.method == 'pick') {
+      if (call.method == 'pick' || call.method == 'pickArchive') {
         if (pickError != null) throw pickError!;
         return rawReply ?? selected;
       }
@@ -69,6 +73,71 @@ void main() {
     expect((calls.first.arguments as Map)['owner'], (calls.last.arguments as Map)['owner']);
     expect(await root.list().toList(), isEmpty);
   }
+
+  ProviderContainer tavernOnOhos() => ProviderContainer.test(
+    overrides: [operatingSystemProvider.overrideWithValue('ohos')],
+  );
+
+  test('Tavern loads original PNG and JSON bytes as documents before releasing the OH batch', () async {
+    final png = [137, 80, 78, 71, 13, 10, 26, 10, 0, 1, 2, 3];
+    final json = utf8.encode('{"first_mes":"你好"}');
+    await file('角色.png', png);
+    await file('不同角色.json', json);
+    final picked = await tavernOnOhos().read(tavernChatPickerProvider)();
+    expect(picked.map((file) => file.fileName), ['角色.png', '不同角色.json']);
+    expect(picked.first.bytes, png);
+    expect(picked.last.bytes, json);
+    // Card PNG payloads include metadata. Never transcode them as inline images.
+    expect((calls.first.arguments as Map)['maxImageBytes'], 0);
+    await released();
+  });
+
+  test('Tavern reports a rejected native file and releases sibling copies', () async {
+    await file('ok.json', [32]);
+    selected.add({'name': 'failed', 'size': 0, 'problem': 'unreadable'});
+    await expectLater(tavernOnOhos().read(tavernChatPickerProvider)(), throwsFormatException);
+    await released();
+  });
+
+  test('Tavern archive stays readable through an async import and is released even on error', () async {
+    await file('备份.zip', [80, 75]);
+    final pick = tavernOnOhos().read(tavernArchivePickerProvider);
+    await expectLater(
+      pick((path) async {
+        await Future<void>.delayed(Duration.zero);
+        expect(await File(path).readAsBytes(), [80, 75]);
+        throw const FormatException('bad zip');
+      }),
+      throwsFormatException,
+    );
+    expect(calls.first.method, 'pick');
+    expect((calls.first.arguments as Map)['limit'], 1);
+    expect((calls.first.arguments as Map)['maxFileBytes'], maxFileBytes);
+    await released();
+  });
+
+  test('Tavern hands a large backup to the importer by path and releases it on failure', () async {
+    final entry = await file('备份.zip', [80, 75], reportedSize: maxMessageBytes + 1);
+    final pick = tavernOnOhos().read(tavernBackupPickerProvider);
+    await expectLater(
+      pick((path) async {
+        expect(path, entry['path']);
+        expect(await File(path).readAsBytes(), [80, 75]);
+        expect(calls.single.method, 'pickArchive');
+        throw const FormatException('bad zip');
+      }),
+      throwsFormatException,
+    );
+    expect(calls.first.method, 'pickArchive');
+    await released();
+  });
+
+  test('cancelled archive picker closes the batch without beginning a restore', () async {
+    final pick = tavernOnOhos().read(tavernBackupPickerProvider);
+    await pick((path) async => fail('No archive was selected'));
+    expect(calls.first.method, 'pickArchive');
+    await released();
+  });
 
   test('default factory selects only OH; Android and ordinary platform retain Device picker', () {
     expect(createAttachmentPicker(operatingSystem: 'ohos'), isA<OhosAttachmentPicker>());

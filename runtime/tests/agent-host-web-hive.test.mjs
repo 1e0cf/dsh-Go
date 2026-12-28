@@ -70,7 +70,7 @@ function web(dataRoot, origin, desktop = false) {
     on: (event, callback) => { callbacks[event] = callback; },
     inject: (_, fn) => fn({ effect: setup => { dispose = setup(); } }),
   }, { dataRoot, desktop });
-  return { create, dispose, callbacks, prompts };
+  return { create, dispose, callbacks, prompts, agents };
 }
 
 function backend(id) {
@@ -151,6 +151,20 @@ test('WebDSH joins only invited chats, both sides can ask and wait, ACP returns 
   page.dispose();
   await until(() => !hive.driver.available());
   assert.deepEqual((await available()).filter(id => id.endsWith('dsh')), ['acp:dsh']);
+});
+
+test('a newly created Desktop DSH room member receives peer tools and the full direct message', async t => {
+  const { dataRoot, hive, hub } = await setup(t);
+  const desktop = web(dataRoot, 'http://127.0.0.1:31234', true);
+  t.after(desktop.dispose);
+  await until(async () => (await hive.driver.agents()).some(row => row.id === 'dsh-desktop'));
+  const room = await hub.rooms.open({ title: 'Desktop', members: [{ agent: 'dsh-desktop' }] });
+  const text = 'Check the inputs. '.repeat(16) + 'Send the result to the person.';
+  await hub.rooms.say({ room, text });
+  await until(() => desktop.prompts.length > 0);
+  const agent = desktop.agents.get('new');
+  for (const tool of ['peers', 'peers_send', 'peers_work']) assert.ok(agent.tools.has(tool), tool);
+  assert.ok(desktop.prompts.some(({ content }) => content[0].text.includes(text)));
 });
 
 test('an unauthenticated connection cannot register WebDSH or advertise a login endpoint', async t => {

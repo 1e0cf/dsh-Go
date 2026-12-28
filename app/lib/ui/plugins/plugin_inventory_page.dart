@@ -123,7 +123,8 @@ class _PluginInventoryPageState extends ConsumerState<PluginInventoryPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final connected = ref.watch(activeConnectionProvider).value != null;
+    final connection = ref.watch(activeConnectionProvider).value;
+    final connected = connection != null && (!connection.isThisComputer || connection.hasDsh);
     final async = ref.watch(pluginInventoryProvider);
     final snapshot = async.value;
     final presets = snapshot?.inventory.presets ?? const <PresetPlugins>[];
@@ -186,7 +187,7 @@ class _PluginInventoryPageState extends ConsumerState<PluginInventoryPage> {
         SliverList.list(
           children: [
             if (!connected)
-              const FeatureOffline()
+              const DshFeatureOffline()
             else if (snapshot == null && async.hasError)
               FeatureMessage(
                 icon: AppIcons.error,

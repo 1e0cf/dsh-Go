@@ -75,6 +75,19 @@ class SpeechChannelContract(unittest.TestCase):
         self.assertTrue({'status', 'checkConnection', 'downloadDDI', 'mountDDI'} <= dart_methods)
         self.assertFalse(dart_methods - ios_methods, sorted(dart_methods - ios_methods))
 
+    def test_pairing_files_swipe_dismissal_reuses_current_picker_cancellation(self):
+        swift = (ROOT / 'app/ios/Runner/IOSPhoneLink.swift').read_text()
+        picker = swift.split('private func pickPairing()', 1)[1].split('private func removeLegacy()', 1)[0]
+        self.assertIn('picker.presentationController?.delegate = self', picker)
+        dismissed = picker.split('func presentationControllerDidDismiss(', 1)[1].split('\n  }', 1)[0]
+        self.assertIn('presentationController.presentedViewController as? UIDocumentPickerViewController', dismissed)
+        self.assertIn('documentPickerWasCancelled(picker)', dismissed)
+        # Once a choice was delivered, a late dismissal must not affect its read or a new picker.
+        for method in ('documentPicker', 'documentPickerWasCancelled'):
+            handler = picker.split('func ' + method + '(', 1)[1].split('\n  }', 1)[0]
+            self.assertIn('guard modal === controller else { return }', handler)
+            self.assertLess(handler.index('modal = nil'), handler.index('callback?.resume('))
+
 
 class IOSProjectSourceContract(unittest.TestCase):
     @staticmethod

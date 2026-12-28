@@ -70,6 +70,13 @@ void main() {
       ]);
     });
 
+    test('compact fallback only fills a gap during a context warning', () {
+      const plugin = SlashCommand(name: 'compact', label: 'Mine', description: '', kind: SlashCommandKind.plugin);
+      expect(mergeSlashCommands([]).where((c) => c.name == 'compact'), isEmpty);
+      final commands = mergeSlashCommands([], plugins: [plugin], contextNearlyFull: true);
+      expect(commands.where((c) => c.name == 'compact').single, same(plugin));
+    });
+
     test('palette order: app commands, first-party, then the rest', () {
       final withPlugin = mergeSlashCommands([
         ...parseCommandList([

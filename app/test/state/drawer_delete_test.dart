@@ -2,14 +2,19 @@
 // Never connects to or deletes a user's sessions.
 import 'dart:async';
 
+import 'package:dsh_app/state/agent_backend_state.dart';
+import 'package:dsh_app/state/agent_known_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/drawer_view_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/image_snapshots.dart';
+import 'package:dsh_app/state/read_list_identity.dart';
+import 'package:dsh_app/state/reply_versions_state.dart';
 import 'package:dsh_app/state/session_deletion_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
+import 'package:dsh_app/ui/remote/agent_engine_bar.dart';
 import 'package:dsh_app/ui/shell/drawer/selection_bars.dart';
 import 'package:dsh_app/ui/shell/drawer/session_deletion.dart';
 import 'package:dsh_app/ui/shell/drawer/session_tile.dart';
@@ -23,7 +28,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../drawer/support.dart';
 import '../shell/golden_harness.dart';
 import '../workspace/support.dart';
-import 'read_list_refresh_test.dart' show SwitchConnection, switchConnectionProvider;
+import 'read_list_refresh_test.dart'
+    show SwitchConnection, SwitchIdentity, switchConnectionProvider, switchIdentityProvider;
 
 class _NoSnapshots extends ImageSnapshots {
   @override
@@ -80,6 +86,7 @@ Future<({DrawerHost host, HostConnection connection, ProviderContainer container
   WidgetTester tester, {
   _DeletionBackend? backend,
   bool showChat = false,
+  bool switchIdentity = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final host = _host('A');
@@ -96,6 +103,10 @@ Future<({DrawerHost host, HostConnection connection, ProviderContainer container
         ...workspaceOverrides(host, current: 's1', prefs: const WorkspacePrefs(loaded: true)).skip(1),
         switchConnectionProvider.overrideWith(() => SwitchConnection(connection)),
         activeConnectionProvider.overrideWith((ref) => ref.watch(switchConnectionProvider)),
+        if (switchIdentity) ...[
+          switchIdentityProvider.overrideWith(() => SwitchIdentity(const ReadListIdentity('a'))),
+          readListIdentityProvider.overrideWith((ref) => ref.watch(switchIdentityProvider)),
+        ],
         sessionDeletionBackendProvider.overrideWithValue(fake),
         imageSnapshotsProvider.overrideWithValue(_NoSnapshots()),
       ],
@@ -141,6 +152,150 @@ Future<HostConnection> _switchToB(WidgetTester tester, ProviderContainer contain
 }
 
 void main() {
+  testWidgets('switching engines in the drawer retires DSH selection even after returning', (tester) async {
+    addTearDown(AgentBackendChoiceController.resetPreload);
+    final fixture = await _start(tester);
+    final container = fixture.container;
+    container.read(knownAgentsProvider.notifier).keep(const [
+      AgentBackendInfo(id: 'codex', label: 'Codex', installed: true, acp: false),
+    ]);
+    container.read(drawerSelectionProvider.notifier).start('s1');
+    await _settle(tester);
+    expect(find.byType(SelectionActionBar), findsOneWidget);
+    final engineBar = find.byType(AgentEngineBar);
+    await tester.tap(find.descendant(of: engineBar, matching: find.text('Codex')));
+    await _settle(tester);
+    expect(container.read(activeAgentBackendProvider), 'codex');
+    expect(_tile('A first'), findsNothing);
+    expect(find.byType(SelectionActionBar), findsNothing);
+    expect(find.byType(DrawerSelectionHeader), findsNothing);
+    expect(container.read(drawerSelectionProvider), isNull);
+    await tester.tap(find.descendant(of: engineBar, matching: find.text('DSH')));
+    await _settle(tester);
+    expect(_tile('A first'), findsOneWidget);
+    expect(container.read(drawerSelectionProvider), isNull);
+    expect(fixture.backend.calls, isEmpty);
+  });
+
+  testWidgets('a bulk confirmation loses consent across an engine switch with reused IDs', (tester) async {
+    addTearDown(AgentBackendChoiceController.resetPreload);
+    final fixture = await _start(tester);
+    final container = fixture.container;
+    await _bulkConfirmation(tester, container);
+    final engines = container.read(agentBackendChoiceProvider.notifier);
+    await engines.select('codex');
+    await _settle(tester);
+    expect(container.read(activeAgentBackendProvider), 'codex');
+    expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+    await engines.select(null);
+    await _settle(tester);
+    expect(container.read(drawerSelectionProvider), isNull);
+    container.read(drawerSelectionProvider.notifier).start('s1');
+    container.read(drawerSelectionProvider.notifier).toggle('s2');
+    final replacement = container.read(drawerSelectionProvider);
+    await _settle(tester);
+    expect(tester.widget<FilledButton>(_confirm).onPressed, isNull);
+    await tester.tap(_confirm);
+    await _settle(tester);
+    expect(fixture.backend.calls, isEmpty);
+    expect(container.read(drawerSelectionProvider), same(replacement));
+  });
+
+  testWidgets('a pending bulk move cannot file a replacement selection after changing engine', (tester) async {
+    addTearDown(AgentBackendChoiceController.resetPreload);
+    final fixture = await _start(tester);
+    final container = fixture.container;
+    await container.read(drawerViewProvider.notifier).createFolder('工作');
+    container.read(drawerSelectionProvider.notifier).start('s1');
+    await _settle(tester);
+    await tester.tap(find.descendant(of: find.byType(SelectionActionBar), matching: find.text('移到文件夹')));
+    await _settle(tester);
+    final engines = container.read(agentBackendChoiceProvider.notifier);
+    await engines.select('codex');
+    await _settle(tester);
+    await engines.select(null);
+    await _settle(tester);
+    container.read(drawerSelectionProvider.notifier).start('s1');
+    final replacement = container.read(drawerSelectionProvider);
+    await tester.tap(find.text('工作').last);
+    await _settle(tester);
+    expect(container.read(drawerViewProvider).folderOf, isEmpty);
+    expect(container.read(drawerSelectionProvider), same(replacement));
+  });
+
+  testWidgets('replacing the client under the same host retires selection before bulk delete', (tester) async {
+    final fixture = await _start(tester);
+    final container = fixture.container;
+    final selection = container.read(drawerSelectionProvider.notifier);
+    selection.start('s1');
+    selection.toggle('s2');
+    await _settle(tester);
+    final other = _host('B');
+    final replacement = workspaceHost(other);
+    addTearDown(replacement.client.close);
+    fixture.backend.hosts[replacement.client] = other;
+    container.read(switchConnectionProvider.notifier).set(replacement);
+    await _settle(tester);
+    expect(_tile('B first'), findsOneWidget);
+    expect(container.read(drawerSelectionProvider), isNull);
+    expect(find.byType(SelectionActionBar), findsNothing);
+    expect(fixture.backend.calls, isEmpty);
+  });
+
+  testWidgets('selection survives reconnect and lost proof, not an account change on the same client', (tester) async {
+    final fixture = await _start(tester, switchIdentity: true);
+    final container = fixture.container;
+    final account = container.read(switchIdentityProvider.notifier);
+    container.read(drawerSelectionProvider.notifier).start('s1');
+    final selected = container.read(drawerSelectionProvider);
+    account.set(null);
+    fixture.connection.client.mux.reconnect();
+    await _settle(tester);
+    account.set(const ReadListIdentity('a'));
+    await _settle(tester);
+    expect(container.read(drawerSelectionProvider), same(selected));
+    account.set(const ReadListIdentity('b'));
+    await _settle(tester);
+    expect(container.read(drawerSelectionProvider), isNull);
+    expect(find.byType(SelectionActionBar), findsNothing);
+  });
+
+  testWidgets('the old action sheet cannot archive a different host’s same-ID chat', (tester) async {
+    final fixture = await _start(tester);
+    await tester.longPress(_tile('A first'));
+    await _settle(tester);
+    final other = await _switchToB(tester, fixture.container, fixture.backend);
+    await tester.ensureVisible(find.text('归档'));
+    await tester.tap(find.text('归档'));
+    await _settle(tester);
+    expect(_tile('B first'), findsOneWidget);
+    await tester.pump(SessionsController.archiveUndoWindow);
+    await _settle(tester);
+    expect(fixture.backend.hosts[other.client]!.argsOf('workspace/archiveSession'), isEmpty);
+    expect(fixture.host.argsOf('workspace/archiveSession'), isEmpty);
+  });
+
+  testWidgets('undoing a move never unfiles a different host’s same-ID chat', (tester) async {
+    final fixture = await _start(tester);
+    final container = fixture.container;
+    await container.read(drawerViewProvider.notifier).createFolder('工作');
+    await _settle(tester);
+    await tester.longPress(_tile('A first'));
+    await _settle(tester);
+    await tester.tap(find.text('移到文件夹'));
+    await _settle(tester);
+    await tester.tap(find.text('工作').last);
+    await _settle(tester);
+    expect(find.text('已移到「工作」'), findsOneWidget);
+    await _switchToB(tester, container, fixture.backend);
+    final folder = await container.read(drawerViewProvider.notifier).createFolder('B own folder', sessionIds: ['s1']);
+    await _settle(tester);
+    expect(container.read(drawerViewProvider).folderOf, {'s1': folder});
+    await tester.tap(find.text('撤销'));
+    await _settle(tester);
+    expect(container.read(drawerViewProvider).folderOf, {'s1': folder});
+  });
+
   testWidgets('long press keeps archive, names chat, warns about retained data, and cancel sends nothing', (
     tester,
   ) async {
@@ -159,6 +314,21 @@ void main() {
     expect(fixture.backend.calls, isEmpty);
     expect(fixture.host.argsOf('workspace/archiveSession'), isEmpty);
     expect(_tile('A first'), findsOneWidget);
+  });
+
+  testWidgets('deleting a folded row explains that other versions remain', (tester) async {
+    final fixture = await _start(tester);
+    await fixture.container
+        .read(replyVersionsProvider.notifier)
+        .recordFork(HostRef.local, parentSessionId: 's1', parentPromptSeq: 1, childSessionId: 's2', childPromptSeq: 2);
+    await _settle(tester);
+    expect(_tile('A second'), findsNothing);
+    await _singleConfirmation(tester);
+    expect(find.textContaining('只删除所选版本'), findsOneWidget);
+    await tester.tap(_confirm);
+    await _settle(tester);
+    expect(fixture.backend.calls.map((call) => call.id), ['s1']);
+    expect(_tile('A second'), findsOneWidget);
   });
 
   testWidgets('confirmed single deletion removes only acknowledged row, never archives', (tester) async {

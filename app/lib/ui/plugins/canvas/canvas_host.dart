@@ -113,6 +113,8 @@ class CanvasHost extends ChangeNotifier {
        _clock = clock ?? DateTime.now {
     _events = _platform.events.listen(_onPlatformEvent);
     if (observeLifecycle) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      _background = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
       _lifecycle = AppLifecycleListener(onHide: () => setBackground(true), onShow: () => setBackground(false));
     }
   }
@@ -217,10 +219,7 @@ class CanvasHost extends ChangeNotifier {
     _awaitingPong = false;
     _missedPongs = 0;
     _cancelTimers();
-    _readyTimer = Timer(readyTimeout, () => _onReadyTimeout(lease));
-    if (_background) {
-      _startBackgroundTimer(lease);
-    }
+    _syncRunningState(lease);
     _notify();
     return lease;
   }
@@ -247,7 +246,7 @@ class CanvasHost extends ChangeNotifier {
   }
 
   /// Updates whether [lease] is currently visible on screen. Hidden canvases pause
-  /// heartbeats and auto-release after [backgroundGrace] (15 s).
+  /// startup checks and heartbeats, then auto-release after [backgroundGrace] (15 s).
   void setVisible(CanvasLease lease, bool visible) {
     if (!_isCurrent(lease) || lease._visible == visible) return;
     lease._visible = visible;
@@ -274,10 +273,15 @@ class CanvasHost extends ChangeNotifier {
     if (activeVisible) {
       _backgroundTimer?.cancel();
       _backgroundTimer = null;
-      if (lease._ready && _heartbeatTimer == null) {
+      if (!lease._ready) {
+        _readyTimer ??= Timer(readyTimeout, () => _onReadyTimeout(lease));
+      } else if (_heartbeatTimer == null) {
         _startHeartbeat(lease);
       }
     } else {
+      // A hidden WebView may suspend JS before it can report ready.
+      _readyTimer?.cancel();
+      _readyTimer = null;
       _heartbeatTimer?.cancel();
       _heartbeatTimer = null;
       _awaitingPong = false;

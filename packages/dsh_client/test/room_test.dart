@@ -52,6 +52,30 @@ void main() {
     });
   }
 
+  test('a replay cut cannot reveal a fast reply before its question on another clock', () {
+    final log = RoomLog();
+    for (final (clock, host, time, say) in [
+      (3, 'phone', 46000, 'answer'),
+      (1, 'pc', 40000, 'open'),
+      (2, 'pc', 47000, 'question'),
+      (4, 'phone', 46001, 'follow up'),
+    ]) {
+      log.know(
+        RoomRecord.fromJson({
+          'id': '$clock.$host',
+          'at': [clock, host],
+          'time': time,
+          'by': host,
+          'say': say,
+        })!,
+      );
+    }
+    expect(log.view(until: 46001).records.map((r) => r.say), ['open']);
+    expect(log.view(until: 47000).records.map((r) => r.say), ['open', 'question', 'answer', 'follow up']);
+    expect(log.view().records.map((r) => r.time), [40000, 47000, 46000, 46001]);
+    expect(log.view().records.map(log.view().replayTime), [40000, 47000, 47000, 47000]);
+  });
+
   test('a reported file or check is distinct from files found by the Host', () {
     final log = RoomLog();
     final report = {

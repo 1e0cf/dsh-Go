@@ -181,7 +181,10 @@ bool _hiddenOnDesktop(SettingSpot spot) {
       spot.id == Spots.webPhoneLayout.id ||
       spot.id == Spots.feelHaptics.id ||
       spot.id == Spots.feelStreamHaptics.id ||
+      spot.id == Spots.feelLaunchHaptics.id ||
       spot.id == Spots.quickPanel.id ||
+      spot.id == Spots.drawerFeaturesButton.id ||
+      spot.id == Spots.drawerSmallGroupIcons.id ||
       spot.id == Spots.petOutsideApp.id ||
       spot.id == Spots.petDisplayWhen.id ||
       spot.id == Spots.petOverlayFade.id ||
@@ -211,6 +214,7 @@ class SettingsSearchIndex {
     ];
     for (final spot in spots) {
       if (desktop && _hiddenOnDesktop(spot)) continue;
+      if (!desktop && spot.id == Spots.chatFollowWindow.id) continue;
       if (!desktop && !androidFeatures && SettingsIndex.androidOnly(spot) && !(ios && spot.iosToo)) continue;
       if ((desktop || androidFeatures || ios) && spot.ohosOnly) continue;
       if (ios && spot.iosLacks) continue;

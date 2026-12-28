@@ -29,6 +29,7 @@ final _connectionProvider = NotifierProvider<_Connection, HostConnection?>(() =>
 
 class _PendingPicker extends FakePicker {
   final result = Completer<List<DraftAttachment>>();
+  PlatformException? galleryError;
   @override
   Future<PickedAttachments> pickFiles({int limit = maxAttachments, int heldBytes = 0}) {
     calls.add('files');
@@ -38,6 +39,7 @@ class _PendingPicker extends FakePicker {
   @override
   Future<List<DraftAttachment>> pickImages({required int limit}) {
     calls.add('images:$limit');
+    if (galleryError case final error?) return Future.error(error);
     return result.future;
   }
 
@@ -398,6 +400,46 @@ void main() {
     await rig.finish(tester);
     expect(find.text('private-selection.txt'), findsOneWidget);
     expect(rig.container.read(draftStoreProvider).drafts['A']!.text, 'still the same draft');
+  });
+
+  for (final code in ['missing_valid_image_uri', 'no_valid_image_uri']) {
+    testWidgets('an unreadable gallery selection offers a file pick on demand: $code', (tester) async {
+      final rig = _Rig();
+      rig.picker.galleryError = PlatformException(code: code);
+      await rig.pump(tester);
+      await rig.choose(tester, '相册');
+      expect(find.text('没能读取图片'), findsOneWidget);
+      expect(rig.picker.calls, ['images:$maxAttachments']);
+      await tester.tap(find.widgetWithText(FilledButton, '文件'));
+      await pumpFrames(tester);
+      expect(rig.picker.calls, ['images:$maxAttachments', 'files']);
+      await rig.finish(tester);
+      expect(_containerDraft(rig).single.name, 'private-selection.txt');
+      expect(rig.ui.controllers['A']!.sent, isEmpty);
+    });
+  }
+
+  testWidgets('a different chat cannot launch a fallback file picker', (tester) async {
+    final rig = _Rig();
+    rig.picker.galleryError = PlatformException(code: 'missing_valid_image_uri');
+    await rig.pump(tester);
+    await rig.choose(tester, '相册');
+    await rig.session(tester, 'B');
+    await rig.session(tester, 'A');
+    await tester.tap(find.widgetWithText(FilledButton, '文件'));
+    await pumpFrames(tester);
+    expect(rig.picker.calls, ['images:$maxAttachments']);
+    rig.noAttachment();
+  });
+
+  testWidgets('a gallery permission refusal never offers another picker', (tester) async {
+    final rig = _Rig();
+    rig.picker.galleryError = PlatformException(code: 'permission_denied');
+    await rig.pump(tester);
+    await rig.choose(tester, '相册');
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(rig.picker.calls, ['images:$maxAttachments']);
   });
 
   testWidgets('a failure still shows feedback for the current selection', (tester) async {

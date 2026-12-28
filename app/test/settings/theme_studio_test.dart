@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/themes/theme_library.dart';
 import 'package:dsh_app/ui/chat/empty_state.dart';
 import 'package:dsh_app/ui/chat/render/code_block.dart';
@@ -19,8 +20,9 @@ import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../chat/support/harness.dart' show tinyPng;
+import '../chat/support/harness.dart' show TestSettings, tinyPng;
 import '../wallpaper/support.dart' show pngFixture;
 
 Widget _app(Widget body) => MaterialApp(
@@ -177,6 +179,43 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     c.dispose();
     expect(Directory(staged.folderPath!).existsSync(), isFalse);
+  });
+
+  testWidgets('the device slider resizes only the assistant in preview and leaves the theme unchanged', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = ThemeStudioController(initial: ThemePack.paper);
+    addTearDown(c.dispose);
+    c.useImage(ThemeImageSlot.assistantAvatar, tinyPng);
+    c.useImage(ThemeImageSlot.userAvatar, tinyPng);
+    final staged = c.previewPack;
+    final before = jsonEncode(c.pack.toJson());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [settingsProvider.overrideWith(TestSettings.new)],
+        child: _app(
+          Column(
+            children: [
+              ThemeStudioPreview(
+                theme: buildLightTheme(accent: AppAccent.fromThemePack(staged), themePack: staged),
+                page: StudioPreviewPage.chat,
+              ),
+              const AssistantAvatarSizePicker(),
+            ],
+          ),
+        ),
+      ),
+    );
+    List<double?> widths() => tester.widgetList<Image>(find.byType(Image)).map((i) => i.width).toList();
+    expect(widths(), [24, 24]);
+    await tester.tap(find.byType(Slider));
+    await tester.pump();
+    expect((await SharedPreferences.getInstance()).getDouble('assistant_avatar_size'), 40);
+    expect(widths(), [40, 24]);
+    expect(jsonEncode(c.pack.toJson()), before);
+    await tester.tap(find.text('恢复默认'));
+    await tester.pump();
+    expect(widths(), [24, 24]);
+    await tester.pumpWidget(const SizedBox());
   });
 
   test('two different fonts picked under one file name stay two files', () async {

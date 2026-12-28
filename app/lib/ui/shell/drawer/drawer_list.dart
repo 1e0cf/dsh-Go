@@ -29,6 +29,7 @@ class DrawerConversationList extends ConsumerWidget {
     required this.onOpen,
     required this.onLongPress,
     this.onNewChat,
+    this.onProjectChat,
     this.leading,
     this.now,
     this.readOnly = false,
@@ -39,6 +40,7 @@ class DrawerConversationList extends ConsumerWidget {
 
   /// Closes the drawer after choosing a folder for a new conversation.
   final VoidCallback? onNewChat;
+  final VoidCallback? onProjectChat;
 
   /// A conversation's actions.
   final void Function(SessionSummary session) onLongPress;
@@ -129,8 +131,46 @@ class DrawerConversationList extends ConsumerWidget {
           addSessions(items);
         case PinnedBlock(:final items):
           const key = ValueKey('pinned-label');
-          add(key, (_) => DrawerEyebrow(l10n.commonPin, key: key));
-          addSessions(items);
+          add(
+            key,
+            (_) => DrawerPinnedHeader(
+              key: key,
+              block: block,
+              onTap: () {
+                Feel.tick();
+                if (!block.collapsed) selectionNotifier.deselect(items);
+                ref.read(drawerViewProvider.notifier).togglePinnedCollapsed();
+              },
+            ),
+          );
+          // Keep pinned rows lazy and keyed individually when moving into or out of the section.
+          if (!block.collapsed) addSessions(items);
+        case ProjectBlock(:final workspace, :final items, :final collapsed, :final pinnedIds):
+          if (workspace == null) {
+            const key = ValueKey('project-unmatched');
+            add(key, (_) => DrawerEyebrow(l10n.featuresOtherChats, key: key));
+          } else {
+            final key = ValueKey('project-header-${workspace.workspaceId}');
+            add(
+              key,
+              (_) => DrawerProjectHeader(
+                key: key,
+                workspace: workspace,
+                count: items.length,
+                collapsed: collapsed,
+                onNewChat: readOnly || selecting ? null : onProjectChat,
+                onCollapse: () => selectionNotifier.deselect(items),
+              ),
+            );
+          }
+          if (!collapsed) {
+            for (final s in items) {
+              add(
+                ValueKey('session-${rowId(s.sessionId)}'),
+                (_) => tile(s, inFolder: workspace != null, pinned: pinnedIds.contains(s.sessionId)),
+              );
+            }
+          }
         case FolderBlock(:final folder, :final items, :final pinnedIds):
           if (!foldersLabelled) {
             foldersLabelled = true;
@@ -146,6 +186,7 @@ class DrawerConversationList extends ConsumerWidget {
               count: items.length,
               onTap: () {
                 Feel.tick();
+                if (!folder.collapsed) selectionNotifier.deselect(items);
                 ref.read(drawerViewProvider.notifier).toggleCollapsed(folder.id);
               },
               onLongPress: () {
@@ -197,6 +238,7 @@ class _FilterEmpty extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final (icon, title) = switch (filter) {
+      DrawerFilter.completed => (AppIcons.done, l10n.shellNoCompletedChats),
       DrawerFilter.running => (AppIcons.running, l10n.shellNoRunningChats),
       DrawerFilter.pending => (AppIcons.toConfirm, l10n.shellNoPendingChats),
       DrawerFilter.unread => (AppIcons.allRead, l10n.shellNoUnreadChats),

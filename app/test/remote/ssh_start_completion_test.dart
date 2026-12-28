@@ -11,6 +11,7 @@ import 'package:dartssh2/src/message/msg_channel.dart';
 // ignore: implementation_imports
 import 'package:dartssh2/src/ssh_channel.dart';
 import 'package:dsh_app/remote/link_status.dart';
+import 'package:dsh_app/remote/ssh/agent_host_link.dart';
 import 'package:dsh_app/remote/ssh/remote_bootstrap.dart';
 import 'package:dsh_app/remote/ssh/remote_shell.dart';
 import 'package:dsh_app/remote/ssh/ssh_transport.dart';
@@ -145,7 +146,7 @@ class _Client extends SSHClient {
 
   @override
   Future<SSHSession> execute(String command, {SSHPtyConfig? pty, SSHX11Config? x11, Map<String, String>? environment}) {
-    expect(pty, isNull);
+    expectSync(pty, isNull);
     final execution = _Execution(command);
     executions.add(execution);
     if (!holdExecute) execution.pending.complete(execution.channel.session);
@@ -398,6 +399,52 @@ void main() {
       await tester.pump();
       expect(result.error, isA<HostLinkError>());
       expect((result.error! as HostLinkError).detail, contains('buffered final failure'));
+    });
+  });
+
+  testWidgets('agent host skips a broken login profile before the script starts (#4345)', (tester) async {
+    await _using(tester, (h) async {
+      final link = AgentHostLink(() async => h.transport);
+      final first = _Outcome(link.find());
+      await tester.pump();
+      expect(first.error, isNull);
+      expect(h.execution.command, startsWith('sh -lc '));
+      h.execution.channel.text('sh: 31: Bad substitution\n', stderr: true);
+      h.execution.channel.finish(2);
+      await tester.pump();
+      expect(h.client.executions, hasLength(2));
+      final retry = h.client.executions.last;
+      expect(retry.command, startsWith('sh -c '));
+      retry.channel.text('DSHAPP ready\n');
+      retry.frames();
+      await tester.pump();
+      expect(first.value, (installed: null, service: null));
+
+      final second = _Outcome(link.find());
+      await tester.pump();
+      final next = h.client.executions.last;
+      expect(next.command, startsWith('sh -c '));
+      next.channel.text('DSHAPP ready\n');
+      next.frames();
+      await tester.pump();
+      expect(second.value, (installed: null, service: null));
+      await link.close();
+    });
+  });
+
+  testWidgets('agent host never reruns a script that already started (#4345)', (tester) async {
+    await _using(tester, (h) async {
+      final link = AgentHostLink(() async => h.transport);
+      final result = _Outcome(link.start('test'));
+      await tester.pump();
+      expect(result.error, isNull);
+      h.execution.channel.text('DSHAPP ready\nDSHAPP failed\n');
+      h.execution.channel.text('sh: 31: Bad substitution\n', stderr: true);
+      h.execution.frames(status: 1);
+      await tester.pump();
+      expect((result.error! as AgentHostException).kind, AgentHostFailure.failed);
+      expect(h.client.executions, hasLength(1));
+      await link.close();
     });
   });
 

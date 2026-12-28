@@ -2,11 +2,15 @@
 // beside them, the shortcuts at its foot.
 // Everything else about a conversation is on the page behind its title.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../state/host_display_order.dart';
+import '../../state/hosts_state.dart';
 import '../../state/quick_panel_state.dart';
 import '../common/segmented_pill.dart';
 import '../shell/drawer/drawer_destination.dart';
@@ -36,6 +40,10 @@ class ConversationPluginController extends Notifier<String?> {
 
 final conversationPluginProvider = NotifierProvider<ConversationPluginController, String?>(
   ConversationPluginController.new,
+);
+
+final conversationPluginOrderProvider = NotifierProvider<HostDisplayOrder, List<String>>(
+  () => HostDisplayOrder('plugin_panel_order', keepMissing: true),
 );
 
 class ConversationPanel extends ConsumerWidget {
@@ -86,6 +94,8 @@ class ConversationPanel extends ConsumerWidget {
           // Not the chat's scroll controller, which a tap on the status bar goes to.
           child: PrimaryScrollController.none(
             child: AnimatedSwitcher(
+              // Stop exposing the old conversation's plugin actions immediately.
+              key: ValueKey((ref.watch(activeHostProvider), sessionId)),
               duration: AppMotion.of(context, AppMotion.quick),
               child: KeyedSubtree(
                 key: ValueKey('$sessionId/$section'),
@@ -143,7 +153,8 @@ class _Plugins extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final panes = ConversationPane.pluginsFor(ref, sessionId);
+    final available = ConversationPane.pluginsFor(ref, sessionId);
+    final panes = inDisplayOrder(available, ref.watch(conversationPluginOrderProvider), (p) => p.id);
     if (panes.isEmpty) {
       return Center(
         child: Padding(
@@ -172,31 +183,53 @@ class _Plugins extends ConsumerWidget {
     final picked = ref.watch(conversationPluginProvider);
     final pane = panes.where((p) => p.id == picked).firstOrNull ?? panes.first;
     final body = KeyedSubtree(key: ValueKey('$sessionId/${pane.id}'), child: pane.build(sessionId));
-    if (panes.length == 1) return body;
+    // Adding the status chip must not remount a form in the existing panel.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Row(
-            children: [
-              for (final p in panes) ...[
-                PanelChip(
-                  key: ValueKey('pane-${p.id}'),
-                  icon: p.icon,
-                  label: p.label(),
-                  selected: p.id == pane.id,
-                  onTap: () {
-                    Feel.tick();
-                    ref.read(conversationPluginProvider.notifier).select(p.id);
-                  },
-                ),
-                if (p != panes.last) const SizedBox(width: 6),
-              ],
-            ],
+        if (panes.length > 1)
+          SizedBox(
+            height: 40,
+            child: ReorderableListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 0, 10, 8),
+              buildDefaultDragHandles: false,
+              itemCount: panes.length,
+              onReorderStart: (_) => Feel.press(),
+              onReorderItem: (from, to) {
+                if (from == to) return;
+                // The default first panel can move without switching its body.
+                ref.read(conversationPluginProvider.notifier).select(pane.id);
+                final ids = panes.map((p) => p.id).toList();
+                ids.insert(to, ids.removeAt(from));
+                unawaited(ref.read(conversationPluginOrderProvider.notifier).save(ids));
+              },
+              itemBuilder: (context, i) {
+                final p = panes[i];
+                return ReorderableDelayedDragStartListener(
+                  key: ValueKey('panel-chip|${p.id}'),
+                  index: i,
+                  child: Tooltip(
+                    message: l10n.shellDragToReorder,
+                    triggerMode: TooltipTriggerMode.manual,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: PanelChip(
+                        key: ValueKey('pane-${p.id}'),
+                        icon: p.icon,
+                        label: p.label(),
+                        selected: p.id == pane.id,
+                        onTap: () {
+                          Feel.tick();
+                          ref.read(conversationPluginProvider.notifier).select(p.id);
+                        },
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
-        ),
         Expanded(child: body),
       ],
     );

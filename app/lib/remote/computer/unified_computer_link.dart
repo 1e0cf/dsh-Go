@@ -347,8 +347,13 @@ class UnifiedComputerLink implements HostLink, NetworkInspectableHostLink {
       _delay.skip();
       return;
     }
-    if (_usingFallback && _status.phase == HostLinkPhase.reconnecting) {
-      _fallback?.retry();
+    // After the first connection the active transport owns its own backoff.
+    if (_status.phase == HostLinkPhase.reconnecting) {
+      if (_usingFallback) {
+        _fallback?.retry();
+      } else {
+        primary.retry();
+      }
       return;
     }
     if (_status.isBusy) return;

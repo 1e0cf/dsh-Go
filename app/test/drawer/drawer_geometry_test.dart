@@ -7,6 +7,7 @@
 
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/drawer_view_state.dart';
+import 'package:dsh_app/state/quick_panel_state.dart';
 import 'package:dsh_app/state/session_attention_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
@@ -22,7 +23,7 @@ import 'package:dsh_app/ui/shell/sessions_drawer.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:dsh_app/ui/workspace/workspace_switcher.dart';
-import 'package:dsh_client/dsh_client.dart' show SessionSummary;
+import 'package:dsh_client/dsh_client.dart' show SessionSummary, Workspace;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +72,59 @@ Rect _rect(WidgetTester tester, Finder finder) => tester.getRect(finder);
 
 void main() {
   group('folders', () {
+    testWidgets('small group icons preserve the leading slot, row height, text and tap target', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      usePhoneSurface(tester);
+      var taps = 0;
+      await tester.pumpWidget(
+        goldenApp(
+          brightness: Brightness.light,
+          overrides: workspaceOverrides(DrawerHost()),
+          home: Scaffold(
+            body: Column(
+              children: [
+                DrawerPinnedHeader(block: const PinnedBlock([]), onTap: () {}),
+                DrawerProjectHeader(
+                  workspace: const Workspace(workspaceId: 'project', path: '/test', title: 'Project', sessionIds: []),
+                  count: 1,
+                  collapsed: false,
+                  onNewChat: null,
+                ),
+                DrawerFolderHeader(
+                  folder: const DrawerFolder(id: 'books', name: '学习', emoji: '📚'),
+                  count: 1,
+                  onTap: () => taps++,
+                  onLongPress: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final header = find.byType(DrawerFolderHeader);
+      final scope = ProviderScope.containerOf(tester.element(header));
+      addTearDown(scope.read(activeConnectionProvider).value!.client.close);
+      final title = _rect(tester, find.text('学习'));
+      final row = _rect(tester, header);
+      final glyphs = [find.byType(FolderMarkGlyph), find.byIcon(AppIcons.pin), find.byIcon(AppIcons.workspace)];
+      final centers = glyphs.map(tester.getCenter).toList();
+      for (final glyph in glyphs) {
+        expect(tester.getSize(glyph), const Size.square(20));
+      }
+      await scope.read(quickPanelProvider.notifier).setSmallGroupIcons(true);
+      await tester.pump();
+      for (final glyph in glyphs) {
+        expect(tester.getSize(glyph), const Size.square(16));
+      }
+      expect(glyphs.map(tester.getCenter), centers);
+      expect(_rect(tester, header), row);
+      expect(_rect(tester, find.text('学习')), title);
+      await tester.tapAt(row.centerLeft + const Offset(2, 0));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+    });
+
     testWidgets('header on the row grid; members line up with the folder name', (tester) async {
       await _pump(tester);
       final drawer = _rect(tester, find.byType(SessionsDrawer));

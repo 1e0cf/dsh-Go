@@ -32,6 +32,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/harness.dart';
 import 'support/sample_chat.dart';
@@ -176,6 +177,7 @@ Future<void> _openUsageSheet(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   setUpAll(() async {
     await loadTestFonts();
     await WhaleSprites.load();
@@ -393,6 +395,64 @@ void main() {
       expect(harness.controllers['fresh']!.commandLines, ['/compact']);
     });
 
+    ChatHarness fullContext() => ChatHarness(
+      session: 's1',
+      hostCommands: const [],
+      usage: const {
+        's1': SessionUsage(
+          uncachedInput: 800,
+          cacheRead: 0,
+          cacheWrite: 0,
+          output: 90,
+          pressureTokens: 800,
+          projectedTokens: 890,
+          contextWindow: 1000,
+        ),
+      },
+    );
+
+    testWidgets('usage sheet follows the context warning while the sheet stays open', (tester) async {
+      final harness = ChatHarness(session: 's1', hostCommands: const [], usage: const {'s1': _usage});
+      await pumpChat(tester, harness);
+      final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+      final source = container.read(sessionUsageProvider('s1').notifier) as FakeUsage;
+      await _openUsageSheet(tester);
+      final button = find.byKey(const ValueKey('usage-compact'));
+      expect(button, findsNothing);
+      source.updateUsage(fullContext().usage['s1']!);
+      await pumpFrames(tester, 3);
+      expect(button, findsOneWidget);
+      source.updateUsage(_usage);
+      await pumpFrames(tester, 3);
+      expect(button, findsNothing);
+      expect(harness.controllers['s1']!.commandLines, isEmpty);
+    });
+
+    testWidgets('full context keeps /compact executable when commands/list omits it', (tester) async {
+      final harness = fullContext();
+      await pumpChat(tester, harness);
+      await tester.enterText(find.byType(TextField), '/comp');
+      await pumpFrames(tester, 3);
+      await tester.tap(find.descendant(of: find.byType(SlashPalette), matching: find.textContaining('/compact')).first);
+      await pumpFrames(tester, 3);
+      final chat = harness.controllers['s1']!;
+      expect(chat.commandLines, ['/compact']);
+      expect(chat.sent, isEmpty);
+    });
+
+    testWidgets('full context can compact from usage without losing a draft', (tester) async {
+      final harness = fullContext();
+      await pumpChat(tester, harness);
+      final field = find.byType(TextField);
+      await tester.enterText(field, '继续这一段');
+      await _openUsageSheet(tester);
+      await tester.tap(find.byKey(const ValueKey('usage-compact')));
+      await pumpFrames(tester, 8);
+      expect(harness.controllers['s1']!.commandLines, ['/compact']);
+      expect(harness.controllers['s1']!.sent, isEmpty);
+      expect(tester.widget<TextField>(field).controller!.text, '继续这一段');
+    });
+
     testWidgets('the ring on ＋ shows the context; its panel opens the usage sheet with the balance', (tester) async {
       final harness = _changesHarness();
       await pumpChat(tester, harness);
@@ -401,6 +461,7 @@ void main() {
       await _openUsageSheet(tester);
       expect(find.text('用量'), findsOneWidget);
       expect(find.text('6%'), findsOneWidget);
+      expect(find.byKey(const ValueKey('usage-compact')), findsNothing);
       expect(find.text('71K'), findsOneWidget); // input incl. cache
       expect(find.text('74%'), findsOneWidget); // cache hit rate
       expect(find.text('¥110.00'), findsOneWidget);

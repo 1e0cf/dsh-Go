@@ -68,6 +68,28 @@ class RuntimeUpgradeIntegrationTest {
         }
     }
 
+    @Test fun sameVersionRepairRestoresBundledLauncherAndKeepsUserFiles() {
+        installed(layered = true)
+        write("rootfs.version", "new")
+        write("rootfs/etc/dsh-app/runtime.json", next.toString())
+        val config = write("rootfs/root/.dsh/profiles/web/cordis.patch.yml", "user config")
+        val plugin = write("rootfs/root/.dsh/profiles/web/node_modules/user/index.js", "user plugin")
+        val launcher = write("rootfs/usr/local/bin/dsh", "damaged launcher")
+        val executable = java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE
+        assertFalse(executable in Files.getPosixFilePermissions(launcher.toPath()))
+        stage()
+        val bundled = File(base, "staging/usr/local/bin/dsh").toPath()
+        Files.setPosixFilePermissions(bundled, Files.getPosixFilePermissions(bundled) + executable)
+        assertFalse(resumeRootfsInstall(base, "new", "arm64-v8a", next, sync = {}))
+        activate()
+        assertEquals("new engine", launcher.readText())
+        assertTrue(executable in Files.getPosixFilePermissions(launcher.toPath()))
+        assertEquals("user config", config.readText())
+        assertEquals("user plugin", plugin.readText())
+        assertEquals("user work", File(base, "rootfs/root/workspace/project").readText())
+        assertEquals("user npm package", File(base, "rootfs/usr/local/lib/node_modules/user/index.js").readText())
+    }
+
     @Test fun incompleteLegacySwapStillBlocksBeforeChangingAnyTree() {
         for (state in listOf("missing-marker", "empty-marker", "torn-marker", "different-marker", "carry", "missing-root")) {
             base.deleteRecursively(); base.mkdirs()

@@ -280,6 +280,9 @@ test('room mode keeps its pointer handlers, pause/resume and context restore beh
   s.command({ type: 'pause' }); assert.equal(s.frames.size, 0);
   assert.equal(s.counts().releases, 0);
   s.command({ type: 'resume' }); assert.equal(s.frames.size, 1);
+  s.canvasEvents.get('webglcontextlost')({ preventDefault() {} });
+  assert.equal(s.frames.size, 0);
+  assert.deepEqual(s.posts.filter(p => p.type === 'contextLost'), [{ type: 'contextLost' }]);
   s.canvasEvents.get('webglcontextrestored')(); assert.equal(s.counts().reloads, 1);
 });
 

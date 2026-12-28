@@ -87,7 +87,7 @@ App                                   dsh-go-bridge（宿主）                 
 |---|---|---|---|---|
 | `composer.actions` | 输入框上方胶囊行（与 ui.json `quickActions` 合并；ui.json 的排序、隐藏优先；总计显示 ≤ 8 个由 App 管） | `id`、`label`（必填）、`icon`、`effect` | 2 | `label` ≤ 10 |
 | `message.actions` | 助手/用户消息菜单与消息选词工具栏，按插件分组，组名 = 插件 `title` | `id`、`label`（必填）、`icon`、`effect` | 2 | `label` ≤ 12 |
-| `composer.strip` | 输入框上方一行（与活动条互斥，生成中让位；多插件轮流，同时 1 条，App 管） | `id`、`icon`、`text`（静态兜底）、`panel` | 1 | `text` ≤ 24 |
+| `composer.strip` | 输入框上方一行（与活动条互斥，生成中让位；多插件轮流，同时 1 条，App 管） | `id`、`icon`、`text`（静态兜底）、`panel` | 1 | `text` ≤ 60 |
 | `panels` | 对话详情页「插件」页签、全部功能、聊天页面板 | `id`、`title`（必填）、`icon`、`placement`、`view` | 4 | `title` ≤ 16 |
 
 条目字段说明：
@@ -441,7 +441,7 @@ HTTP 错误（守卫的 401/403/503 除外）的正文：
 
 | 字段 | 规则 |
 |---|---|
-| `text` | ≤ 24 字，超长截断；空字符串或 `null` = 这条暂不显示 |
+| `text` | ≤ 60 字，超长截断；空字符串或 `null` = 这条暂不显示 |
 | `icon` | IconName，覆盖清单里的 `icon` |
 | `tone` | `good` \| `warn` \| `bad` \| `info` \| `muted`，缺省 `muted` |
 
@@ -515,7 +515,7 @@ handler 在 3 秒内返回 `{ pending, result }`（§2.2），桥接立即回：
 |---|---|---|---|
 | `dshGo` 清单 | 16 KiB | 桥接 | 整份作废（`invalid`） |
 | 条目数（每插件） | actions 2 + 2、strip 1、panels 4 | 桥接 | 截断（warn） |
-| 文字 | 插件名 24、胶囊 10、菜单项 12、面板标题 16、状态条 24、toast 40 | 桥接 | 截断（warn） |
+| 文字 | 插件名 24、胶囊 10、菜单项 12、面板标题 16、状态条 60、toast 40 | 桥接 | 截断（warn） |
 | 视图 | 32 KiB | 桥接 | 500 `invalid-view`，违规 |
 | 视图节点 / 层数 | 120 / 8 | App（桥接只报 `stats`） | App 截断并标注 |
 | 工具卡视图（第 0 期） | 8 KiB、40 节点 | App | 降级成通用工具行 |
@@ -778,6 +778,7 @@ const dispose = ctx.dshGo.mcpServer(id, {
 
 - **`attach`**：需声明且协商 `"attach"`，禁用于 `fileResult`；`src` 为 `asset:<rel>`（需声明 `assets` 目录且解析在目录内）或 `stage:<32位token>`（仅即时 `userGesture: true` 或延后结果）。宿主提供 `ctx.dshGo.stageAttachment({ name, body, mediaType? })`（1 B..8 MiB，每插件 4 句柄，全桥 32 MiB 池，TTL 60 s），客户端经 `GET /dsh-go/v1/attachments/<pkg>/<token>?stream=<conn>` 单次消费读取，断流或重载即焚。
 - **带参 `open`**：支持 `canvas:<id>`（App 未协商 `canvas` 且声明了 `fallbackPanel` 时自动退化为 `panel:<fallbackPanel>`，否则作为未协商效果丢弃）及可选平铺 `params`（≤ 2048 B，下发前须 App 协商 `"open-params"`，未协商时剥离 `params` 并记 `unknown-effect`，其中 `open(session)` 整条丢弃），按 `page` 白名单逐键校验：`terminal`（`cwd?`、`initialInput?` 硬禁 `\r`/`\n`/`\x03`/`\x04`/`\x1b` 等控制符防自动执行）、`session`（必填 `sessionId`、`messageId?`）、`session-detail`（`sessionId?`、`tab?`）、`files`/`artifacts`（`sessionId?`、`path?` 禁 `..`）、`settings`（`section?`）、`panel:<id>`/`canvas:<id>`（最多 8 个标量键、≤ 1 KiB）。
+  - `effects.open("files", { path: "clips/demo.mp4" })` 按会话工作区的相对路径打开文件预览。目录仍打开文件列表，省略 `path` 进入工作区根目录。文件不存在时，App 提示用户并写入插件诊断。`effects.open("artifacts", { path })` 保持在产物列表中定位文件。
 - **`prompt`**：仅限即时 `userGesture: true` 调用，每次最多 1 个，≤ 4 KiB，1–3 个字段（封闭类型 `text|number|toggle|select`，禁密码框）。桥接复用调用快照签发 32 字符单次 `promptId`（TTL 5 min，每连接 1 个、全桥 8 个）；用户提交或取消后通过 `POST /dsh-go/v1/invoke` 附带 `promptId`、`action` 与 `value: { submitted, values? }` 续调原注册，续调结果置 `promptResult: true` 禁止嵌套返回 `prompt`。
 
 ### 14.3 声明式生命周期钩子

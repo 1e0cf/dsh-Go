@@ -62,6 +62,10 @@ internal data class TalkPlace(val left: Int, val width: Int, val bottom: Int, va
     }
 }
 
+/** Let the opening bubble fly in, but never draw history over the transparent part of the window. */
+internal fun allowTalkOverflow(opening: Boolean, historyRows: Int, rowCount: Int): Boolean =
+    opening && historyRows == 0 && rowCount == 1
+
 /**
  * Talking with her over another app. Her words are bubbles beside her, the person's come up out of
  * the line they write in, newest at the bottom, with nothing behind them but the app. It opens on
@@ -546,7 +550,7 @@ internal class TalkView(
 
         /** Nothing shows above the talk; below, a bubble comes out from behind the line. */
         override fun draw(canvas: Canvas) {
-            if (opening) return super.draw(canvas)
+            if (allowTalkOverflow(opening, start, log.childCount)) return super.draw(canvas)
             val save = canvas.save()
             // While it glides up to make room, so does the edge: what came before doesn't flash past.
             val slip = if (pulled == 0f) log.translationY.toInt() else 0

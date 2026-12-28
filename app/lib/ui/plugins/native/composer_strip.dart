@@ -110,18 +110,22 @@ class ComposerStrip extends ConsumerWidget {
                 ),
                 const SizedBox(width: StripMetrics.iconGap),
                 Expanded(
-                  child: AnimatedSwitcher(
-                    duration: AppMotion.of(context, AppMotion.quick),
-                    layoutBuilder: (current, previous) =>
-                        Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                    child: Text(
-                      text,
-                      key: ValueKey(text),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.tabular(
-                        theme.textTheme.labelMedium!.copyWith(color: color, fontWeight: FontWeight.w500),
+                  child: Tooltip(
+                    message: text,
+                    excludeFromSemantics: true,
+                    child: AnimatedSwitcher(
+                      duration: AppMotion.of(context, AppMotion.quick),
+                      layoutBuilder: (current, previous) =>
+                          Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+                      child: Text(
+                        text,
+                        key: ValueKey(text),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.tabular(
+                          theme.textTheme.labelMedium!.copyWith(color: color, fontWeight: FontWeight.w500),
+                        ),
                       ),
                     ),
                   ),
@@ -136,7 +140,7 @@ class ComposerStrip extends ConsumerWidget {
 }
 
 /// What [strip] shows now: the plugin's data (`{text, icon, tone}`), else
-/// its static text; the text cut to 24 characters, empty when there is
+/// its static text; the text cut to 60 characters, empty when there is
 /// nothing to say.
 ({String text, String? icon, String? tone}) nativeStripLine(NativeStrip strip, NativeSurfaceState state) {
   final data = state.data;
@@ -151,6 +155,93 @@ class ComposerStrip extends ConsumerWidget {
     text: cut,
     icon: map?['icon'] is String ? map!['icon'] as String : strip.icon,
     tone: map?['tone'] is String ? map!['tone'] as String : null,
+  );
+}
+
+typedef _StripLine = ({NativeStrip strip, String text, String? icon, String? tone});
+
+// The composer and the side panel share the same subscriptions and live limit.
+final _stripLinesProvider = Provider.autoDispose.family<List<_StripLine>, String?>((ref, sessionId) {
+  final strips = ref.watch(nativeStripsProvider).take(StripMetrics.live).toList();
+  final scope = DshGoScope(sessionId: sessionId);
+  // Every line is live (one subscription each); the ones with something
+  // to say take turns.
+  final ready = <_StripLine>[];
+  for (final strip in strips) {
+    final state = ref.watch(
+      nativeSurfaceProvider(
+        NativeSurfaceKey(
+          package: strip.package,
+          surface: NativeSurface.composerStrip,
+          id: strip.id,
+          scope: scope,
+          live: strip.live,
+        ),
+      ),
+    );
+    final line = nativeStripLine(strip, state);
+    if (line.text.isNotEmpty) ready.add((strip: strip, text: line.text, icon: line.icon, tone: line.tone));
+  }
+  return ready;
+});
+
+Widget _buildStrip(BuildContext context, WidgetRef ref, String? sessionId, _StripLine line) {
+  final strip = line.strip;
+  final package = strip.package;
+  final plugin = ref.watch(nativeContributionsProvider.select((c) => c.plugin(package)));
+  final bundle = ref.watch(
+    installedPluginsProvider.select((s) => s.value?.where((b) => b.name == package).firstOrNull),
+  );
+  final panel = plugin?.panels.where((p) => p.id == strip.panel).firstOrNull;
+  void tap() {
+    if (panel != null) {
+      unawaited(openNativePanel(context, panel, sessionId: sessionId));
+    } else if (strip.tappable) {
+      unawaited(
+        runNativeTap(
+          context,
+          ref,
+          package: package,
+          surface: NativeSurface.composerStrip,
+          id: strip.id,
+          scope: DshGoScope(sessionId: sessionId),
+        ),
+      );
+    }
+  }
+
+  return ComposerStrip(
+    key: ValueKey('${strip.package}#${strip.id}'),
+    package: package,
+    title: ref.watch(nativePluginTitleProvider(package)),
+    icon: line.icon ?? plugin?.icon,
+    avatar: bundle?.meta?.icon,
+    tone: line.tone,
+    text: line.text,
+    onTap: panel != null || strip.tappable ? tap : null,
+  );
+}
+
+/// The side panel lists all ready lines while the activity strip occupies
+/// their usual space. No rotation timer, pet perch or extra stream.
+class ComposerStripPane extends ConsumerWidget {
+  const ComposerStripPane({super.key, required this.sessionId});
+
+  final String sessionId;
+
+  static bool hasLines(WidgetRef ref, String sessionId) =>
+      ref.watch(_stripLinesProvider(sessionId).select((lines) => lines.isNotEmpty));
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ListView(
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+    children: [
+      for (final line in ref.watch(_stripLinesProvider(sessionId)))
+        Padding(
+          padding: const EdgeInsets.only(bottom: StripMetrics.below),
+          child: _buildStrip(context, ref, sessionId, line),
+        ),
+    ],
   );
 }
 
@@ -182,7 +273,7 @@ class _ComposerStripSlotState extends ConsumerState<ComposerStripSlot> with Widg
   }
 
   /// The last line shown: it stays while the strip sinks.
-  ({NativeStrip strip, String text, String? icon, String? tone})? _last;
+  _StripLine? _last;
 
   @override
   void initState() {
@@ -201,6 +292,7 @@ class _ComposerStripSlotState extends ConsumerState<ComposerStripSlot> with Widg
   @override
   void didUpdateWidget(ComposerStripSlot oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.sessionId != widget.sessionId) _last = null;
     if (oldWidget.visible != widget.visible) _schedule(_readyCount);
   }
 
@@ -226,59 +318,15 @@ class _ComposerStripSlotState extends ConsumerState<ComposerStripSlot> with Widg
     });
   }
 
-  void _tap(NativeStrip strip) {
-    final plugin = ref.read(nativeContributionsProvider).plugin(strip.package);
-    final panel = plugin?.panels.where((p) => p.id == strip.panel).firstOrNull;
-    if (panel != null) {
-      unawaited(openNativePanel(context, panel, sessionId: widget.sessionId));
-    } else if (strip.tappable) {
-      unawaited(
-        runNativeTap(
-          context,
-          ref,
-          package: strip.package,
-          surface: NativeSurface.composerStrip,
-          id: strip.id,
-          scope: DshGoScope(sessionId: widget.sessionId),
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final strips = ref.watch(nativeStripsProvider).take(StripMetrics.live).toList();
-    final scope = DshGoScope(sessionId: widget.sessionId);
-    // Every line is live (one subscription each); the ones with something
-    // to say take turns.
-    final ready = <({NativeStrip strip, String text, String? icon, String? tone})>[];
-    for (final strip in strips) {
-      final state = ref.watch(
-        nativeSurfaceProvider(
-          NativeSurfaceKey(
-            package: strip.package,
-            surface: NativeSurface.composerStrip,
-            id: strip.id,
-            scope: scope,
-            live: strip.live,
-          ),
-        ),
-      );
-      final line = nativeStripLine(strip, state);
-      if (line.text.isNotEmpty) ready.add((strip: strip, text: line.text, icon: line.icon, tone: line.tone));
-    }
+    final ready = ref.watch(_stripLinesProvider(widget.sessionId));
     _schedule(ready.length);
     final shown = ready.isEmpty ? null : ready[_index % ready.length];
     if (shown != null) _last = shown;
     final last = _last;
     Widget? strip;
     if (last != null) {
-      final package = last.strip.package;
-      final plugin = ref.watch(nativeContributionsProvider.select((c) => c.plugin(package)));
-      final bundle = ref.watch(
-        installedPluginsProvider.select((s) => s.value?.where((b) => b.name == package).firstOrNull),
-      );
-      final opens = plugin?.panels.any((p) => p.id == last.strip.panel) ?? false;
       strip = Padding(
         padding: const EdgeInsets.only(bottom: StripMetrics.below),
         // The chat page's pet stands on the strip while it is up.
@@ -287,16 +335,7 @@ class _ComposerStripSlotState extends ConsumerState<ComposerStripSlot> with Widg
           active: widget.visible && shown != null,
           child: AnimatedSwitcher(
             duration: AppMotion.of(context, AppMotion.standard),
-            child: ComposerStrip(
-              key: ValueKey('${last.strip.package}#${last.strip.id}'),
-              package: package,
-              title: ref.watch(nativePluginTitleProvider(package)),
-              icon: last.icon ?? plugin?.icon,
-              avatar: bundle?.meta?.icon,
-              tone: last.tone,
-              text: last.text,
-              onTap: opens || last.strip.tappable ? () => _tap(last.strip) : null,
-            ),
+            child: _buildStrip(context, ref, widget.sessionId, last),
           ),
         ),
       );

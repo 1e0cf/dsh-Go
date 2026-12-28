@@ -52,8 +52,10 @@ object ResultSilence {
         petSpeaks: Boolean,
         kind: String = "",
         petFeedbackEnabled: Boolean = true,
+        locked: Boolean = false,
     ): Boolean {
-        if (attention) return false
+        // The keyguard may already be up before the overlay handles SCREEN_OFF.
+        if (locked || attention) return false
         if (kind == KIND_FAILED || kind == KIND_TEST) return false
         return petSpeaks && petFeedbackEnabled
     }
@@ -77,6 +79,7 @@ object ResultSilence {
     fun apply(
         builder: Notification.Builder,
         group: String,
+        locked: Boolean,
         attention: Boolean,
         sessionId: String,
         kind: String = "",
@@ -84,7 +87,7 @@ object ResultSilence {
         channelId: String? = null,
     ) {
         val feedbackEnabled = if (context != null) readPetFeedbackEnabled(context, channelId) else true
-        if (!silenced(attention, PetOverlay.speaksForResults, kind = kind, petFeedbackEnabled = feedbackEnabled)) {
+        if (!silenced(attention, PetOverlay.speaksForResults, kind, feedbackEnabled, locked)) {
             if (!attention) {
                 val now = SystemClock.uptimeMillis()
                 audible.entries.removeIf { now - it.value > 60_000 }

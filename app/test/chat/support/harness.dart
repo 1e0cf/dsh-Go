@@ -388,6 +388,8 @@ class FakeUsage extends SessionUsageController {
 
   @override
   SessionUsage build() => usage;
+
+  void updateUsage(SessionUsage next) => state = next;
 }
 
 /// `commands/list` as DSH 0.2.x returns it (descriptor JSON).
@@ -436,6 +438,7 @@ class ChatHarness {
     this.connected = true,
     String created = 'new-session',
     this.usage = const {},
+    this.hostCommands,
     this.balance = healthyBalance,
     this.settings = const AppSettings(loaded: true, apiKey: testKey),
     this.catalog,
@@ -448,6 +451,7 @@ class ChatHarness {
 
   final String? session;
   final Map<String, ChatState> states;
+  final List<SlashCommand>? hostCommands;
   final bool connected;
   final FakeSessions sessions;
   final Map<String, SessionUsage> usage;
@@ -474,7 +478,9 @@ class ChatHarness {
   Completer<void>? catalogHold;
 
   List<Override> get overrides => [
-    activeConnectionProvider.overrideWithValue(AsyncData<HostConnection?>(connected ? fakeConnection : null)),
+    // Loopback tests filter this override out inside RealSyncHttp. Only build
+    // the shared fake client when a widget actually reads the fake provider.
+    activeConnectionProvider.overrideWith((_) => AsyncData<HostConnection?>(connected ? fakeConnection : null)),
     // Local-engine features (account sign-in) read the on-device engine
     // directly; there is no native runtime in tests.
     localConnectionProvider.overrideWith(NoLocalEngine.new),
@@ -495,7 +501,7 @@ class ChatHarness {
       balanceRequests.add(key);
       return balance;
     }),
-    hostCommandsProvider.overrideWith((ref, sessionId) async => testHostCommands),
+    hostCommandsProvider.overrideWith((ref, sessionId) async => hostCommands ?? testHostCommands),
     if (!newChatCatalogs) ...[
       agentPresetsProvider.overrideWith((ref) async => null),
       permissionStateProvider.overrideWith((ref, sessionId) async => null),

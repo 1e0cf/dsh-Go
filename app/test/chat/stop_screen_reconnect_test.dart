@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:dsh_app/state/chat_state.dart';
+import 'package:dsh_app/state/composer_quote.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/draft_store.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
+import 'package:dsh_app/ui/chat/composer.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +28,13 @@ final _host = NotifierProvider<_Host, AsyncValue<HostConnection?>>(_Host.new);
 class _LateChat extends FakeChatController {
   _LateChat(super.sessionId, super.initial);
   final lost = Completer<List<PendingPrompt>>();
+  final answering = Completer<bool>();
+
+  @override
+  Future<bool> answer(UserQuestionRequest request, List<QuestionAnswer> values) {
+    answers.add((request, values));
+    return answering.future;
+  }
 
   @override
   Future<List<PendingPrompt>> cancel() {
@@ -84,6 +94,56 @@ Future<void> _dispose(WidgetTester tester) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final (edited, retarget) in [(false, false), (true, false), (false, true)]) {
+    testWidgets('failed typed answer after reconnect (edited: $edited, switched: $retarget)', (tester) async {
+      const question = UserQuestionRequest(
+        eventId: 'question',
+        sessionId: 'same-id',
+        waitCallId: 'wait',
+        questions: [UserQuestion(id: 'name', question: '怎么称呼你？')],
+      );
+      final chat = _LateChat('same-id', const ChatState(loading: false, running: true, questions: [question]));
+      final container = await _screen(tester, chat);
+      final field = find.descendant(of: find.byType(Composer), matching: find.byType(TextField));
+      await tester.enterText(field, '原回答');
+      await tester.pump();
+      tester.widget<Composer>(find.byType(Composer)).onSend();
+      await pumpFrames(tester);
+      expect(chat.answers, hasLength(1));
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      if (retarget) container.read(activeHostProvider.notifier).select(const HostRef.ssh('another'));
+      await _replace(tester, container);
+      if (edited) await tester.enterText(field, '新的草稿');
+      chat.answering.complete(false);
+      await pumpFrames(tester);
+      final expected = retarget ? '' : (edited ? '新的草稿' : '原回答');
+      expect(tester.widget<TextField>(field).controller!.text, expected);
+      if (retarget) expect(container.read(draftStoreProvider).drafts.values.map((d) => d.text), isNot(contains('原回答')));
+      expect(chat.sent, isEmpty);
+      expect(chat.answers, hasLength(1));
+      await _dispose(tester);
+    });
+  }
+
+  testWidgets('a late failure cannot add the old quote to the next message', (tester) async {
+    final chat = _LateChat('same-id', const ChatState(loading: false));
+    final result = Completer<bool>();
+    chat.sendResult = result.future;
+    final container = await _screen(tester, chat);
+    container.read(composerQuoteProvider.notifier).set('same-id', 'old quote');
+    await tester.enterText(find.byType(TextField), _text);
+    await tester.pump();
+    await tester.tap(find.byIcon(AppIcons.send));
+    await tester.pump();
+    expect(chat.sent, [withQuote('old quote', _text)]);
+    await tester.enterText(find.byType(TextField), 'new input');
+    result.complete(false);
+    await pumpFrames(tester);
+    expect(_composer(tester), 'new input');
+    expect(container.read(composerQuoteProvider)['same-id'], isNull);
+    await _dispose(tester);
+  });
 
   for (final replace in [false, true]) {
     testWidgets('late failed send restores only its connection: replace=$replace', (tester) async {

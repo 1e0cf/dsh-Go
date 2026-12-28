@@ -27,6 +27,7 @@ import io.github.ccch1mneyyy.dsh_app.notify.LiveActivity
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.A11yKeeper
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.MlKitLocalOcr
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.PhoneA11yService
+import io.github.ccch1mneyyy.dsh_app.phone.a11y.StatusLines
 import io.github.ccch1mneyyy.dsh_app.phone.background.HandoffMoveState
 import io.github.ccch1mneyyy.dsh_app.phone.background.BackgroundControl
 import io.github.ccch1mneyyy.dsh_app.phone.background.BackgroundPreview
@@ -243,6 +244,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     private val sessions: PhoneTaskSessions = PhoneTaskSessions(SystemClock::elapsedRealtime, taskIds::incrementAndGet, ::createSessionCore, tasks, core, ::emitStatus,
         { task ->
             if (task.sessionId != null) onSessionTask(task.tasks, task.tasks.snapshot())
+            PhoneRegistry.overlayGate?.refreshExecution()
             refreshScreenOff()
         },
         settleResources = { taskId -> background.endTask(taskId) },
@@ -271,10 +273,10 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         diagnostics = { args, caller -> trace.call(null, caller, DiagnosticsTool.NAME, SystemClock.elapsedRealtime()) {
             RuntimeController.get(app).diagnosticsTool.call(args, caller)
         } }, unavailableTool = ::unavailableTool)
-    private val bridge = PhoneBridge(server, { line -> logger(line) }, { call ->
+    private val bridge = PhoneBridge(server, { line -> logger(line) }, { call, relay ->
         if (call.name == DiagnosticsTool.NAME) PhoneCallWork({ call.run() })
         else if (call.name == PhoneToolCatalog.TASK) operatorBridge.admit(call, sessions)
-        else if (call.name == PhoneCore.REPLAY) replayWork(call) else sessions.nativeToolWork(call)
+        else if (call.name == PhoneCore.REPLAY) replayWork(call) else sessions.nativeToolWork(call, relay = relay)
     }, { end ->
         try {
             operatorBridge.endRun(end.sessionId, end.runId)
@@ -285,7 +287,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         } catch (_: PhoneTaskSessions.CapacityExceeded) {
             PhoneBridge.EndWork(McpServer.error(end.id, -32000, PhoneTaskSessions.CAPACITY_MESSAGE)) {}
         }
-    }, ::prepareSkillRpc)
+    }, ::prepareSkillRpc, sessions::relayClosed)
 
     /** Independent of companion admission: the normal master switch, owner and user gate apply. */
     internal fun newDebugProbeRun(): PhoneProbeRun {
@@ -915,6 +917,12 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     fun taskState(taskId: Long): PhoneTasks? = sessions.task(taskId)?.tasks
     fun taskBusy(taskId: Long): Boolean = sessions.task(taskId)?.let(sessions::isBusy) == true
     fun taskSession(taskId: Long): String? = sessions.task(taskId)?.sessionId
+
+    /** An admitted or queued call alone does not mean that the phone is in use. */
+    internal fun displayedActionRunning(): Boolean {
+        val task = displaySelection.view()?.task ?: return false
+        return sessions.all().any { it.tasks === task && it.activeWorker != null }
+    }
     fun completedTask(taskId: Long, runId: String, generation: Long): PhoneTasks.Owner? = sessions.completed(taskId, runId, generation)
     fun taskOwnerCurrent(taskId: Long, owner: PhoneTasks.Owner): Boolean = sessions.ownerCurrent(taskId, owner)
 
@@ -1011,7 +1019,23 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         LiveTask(it.state.id, it.line, it.state.app, it.state.paused)
     }
 
-    data class LiveTask(val id: Long, val line: String?, val app: String?, val paused: Boolean)
+    data class LiveTask(val id: Long, val line: String?, val app: String?, val paused: Boolean) {
+        internal fun redacted(running: String, pausedLabel: String, waivedFormat: String, waivedLabel: String): LiveTask {
+            val waived = StatusLines.prefixOf(waivedFormat)?.let { line?.trim()?.startsWith(it) } == true
+            val status = listOfNotNull(running, pausedLabel.takeIf { paused }, waivedLabel.takeIf { waived })
+            return copy(line = status.joinToString(" · "), app = null)
+        }
+    }
+
+    /** Only the foreground and live notifications use this view. Keep the task and its controls intact. */
+    internal fun notificationTask(): LiveTask? {
+        val task = liveTask() ?: return null
+        if (!LiveActivity.hidePhoneDetails(app)) return task
+        return task.redacted(
+            AppStrings.get(app, R.string.phone_running), AppStrings.get(app, R.string.live_chip_paused),
+            AppStrings.get(app, R.string.phone_waived_status), AppStrings.get(app, R.string.overlay_waived),
+        )
+    }
 
     fun takeOverCandidate(takeover: HandoffTakeover?): HandoffTakeover? =
         takeover?.takeIf { background.ownsTask(it.owner) }

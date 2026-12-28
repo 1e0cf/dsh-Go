@@ -295,6 +295,7 @@ class SkydiveController extends Notifier<SkydiveState> {
   Future<void>? _initialLoad;
   bool _startingSession = false;
   int _messageSeq = 0;
+  int _voiceRevision = 0;
 
   SkydiveAuthService get _auth => ref.read(skydiveAuthServiceProvider);
   SkydiveChannel get _channel => ref.read(skydiveChannelProvider);
@@ -385,23 +386,24 @@ class SkydiveController extends Notifier<SkydiveState> {
 
   Future<void> refreshStatus() async {
     await ensureLoaded();
+    final before = _voiceRevision;
     final native = await _channel.status();
     if (!ref.mounted) return;
-    final keepStarting = _startingSession;
+    final keepSession = _startingSession || before != _voiceRevision;
     state = state.copyWith(
       nativeStatus: native,
-      sessionActive: keepStarting ? state.sessionActive : native.active,
-      phase: keepStarting
+      sessionActive: keepSession ? state.sessionActive : native.active,
+      phase: keepSession
           ? state.phase
           : (native.active ? native.phase : (state.sessionActive ? 'idle' : state.phase)),
-      activeVoiceEnabled: keepStarting
+      activeVoiceEnabled: keepSession
           ? state.activeVoiceEnabled
           : (native.active ? native.voiceEnabled : false),
-      micMuted: keepStarting ? state.micMuted : (native.active ? native.micMuted : false),
-      speakerMuted: keepStarting
+      micMuted: keepSession ? state.micMuted : (native.active ? native.micMuted : false),
+      speakerMuted: keepSession
           ? state.speakerMuted
           : (native.active ? native.speakerMuted : !state.voicePlayback),
-      drawingCount: keepStarting ? state.drawingCount : (native.active ? native.drawingCount : 0),
+      drawingCount: keepSession ? state.drawingCount : (native.active ? native.drawingCount : 0),
       micPermissionBlocked: native.micPermissionGranted ? false : state.micPermissionBlocked,
       voiceNotice: native.micPermissionGranted ? null : state.voiceNotice,
     );
@@ -471,6 +473,7 @@ class SkydiveController extends Notifier<SkydiveState> {
           phase: event.paused ? 'paused_safety' : state.phase,
         );
       case SkydiveVoiceStateEvent(:final voiceEnabled, :final micMuted, :final speakerMuted):
+        _voiceRevision++;
         state = state.copyWith(
           activeVoiceEnabled: voiceEnabled,
           micMuted: micMuted,
@@ -534,6 +537,7 @@ class SkydiveController extends Notifier<SkydiveState> {
       case SkydiveErrorEvent(:final code, :final message):
         state = state.copyWith(lastError: '$code: $message');
       case SkydiveStoppedEvent(:final reason, :final topPackage):
+        _voiceRevision++;
         state = state.copyWith(
           sessionActive: false,
           activeVoiceEnabled: false,
@@ -830,17 +834,21 @@ class SkydiveController extends Notifier<SkydiveState> {
     await _savePref((prefs) => prefs.setBool(_prefVoicePlayback, enabled));
   }
 
+  // A successful method reply is a fallback for channels without a voice event.
+  // A more recent native state (including a HUD toggle) takes priority.
   Future<bool> setMicMuted(bool muted) async {
+    final before = _voiceRevision;
     final ok = await _channel.setMicMuted(muted);
-    if (ok && ref.mounted) {
+    if (ok && ref.mounted && state.activeVoiceEnabled && before == _voiceRevision) {
       state = state.copyWith(micMuted: muted);
     }
     return ok;
   }
 
   Future<bool> setSpeakerMuted(bool muted) async {
+    final before = _voiceRevision;
     final ok = await _channel.setSpeakerMuted(muted);
-    if (ok && ref.mounted) {
+    if (ok && ref.mounted && state.activeVoiceEnabled && before == _voiceRevision) {
       state = state.copyWith(speakerMuted: muted);
     }
     return ok;
@@ -927,6 +935,7 @@ class SkydiveController extends Notifier<SkydiveState> {
       return false;
     }
     _startingSession = true;
+    _voiceRevision++;
     try {
       final creds = await _auth.ensureFreshCredentials();
       if (!ref.mounted) return false;
@@ -1069,6 +1078,7 @@ class SkydiveController extends Notifier<SkydiveState> {
     if (ref.mounted && !ok) {
       state = state.copyWith(lastError: 'skydive_stop_failed');
     } else if (ref.mounted) {
+      _voiceRevision++;
       state = state.copyWith(
         lastError: null,
         sessionActive: false,

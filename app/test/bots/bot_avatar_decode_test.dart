@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -57,6 +58,43 @@ Future<Size> _decodedSize(WidgetTester tester) async {
 
 void main() {
   setUpAll(loadTestFonts);
+
+  testWidgets('an older host can supply the portrait inline and replace it without an avatar endpoint', (tester) async {
+    _view(tester, 1);
+    final photoCalls = <String>[];
+    Future<void> show(Map<String, Object?> avatar) async {
+      final bot = DsBot.fromJson({'id': 'chief', 'name': 'Chief', 'avatar': avatar});
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: Center(child: BotAvatar(bot: bot)),
+          ),
+          overrides: [
+            dsBotPhotoProvider.overrideWith((ref, key) async {
+              photoCalls.add(key.ref);
+              return null;
+            }),
+          ],
+        ),
+      );
+      await pumpFrames(tester, 2);
+    }
+
+    for (final (width, height) in [(80, 40), (40, 80)]) {
+      final data = (await tester.runAsync(() => _png(width, height)))!;
+      await show({'shape': 'whale', 'image': 'data:image/png;base64,${base64Encode(data)}'});
+      expect(photoCalls, isEmpty);
+      expect(find.byType(Image), findsOneWidget);
+      expect(await _decodedSize(tester), Size(width.toDouble(), height.toDouble()));
+    }
+    await show({'shape': 'whale', 'image': 'data:image/png;base64,!'});
+    expect(find.byType(Image), findsNothing);
+    expect(find.byType(fx.BotAvatar), findsOneWidget);
+    expect(photoCalls, isEmpty);
+
+    await show({'imageRef': 'new-photo'});
+    expect(photoCalls, ['new-photo']);
+  });
 
   for (final (width, height, size, dpr, expected) in <(int, int, double, double, Size)>[
     (2400, 1600, 24, 1, const Size(36, 24)),

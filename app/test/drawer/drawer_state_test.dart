@@ -6,11 +6,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dsh_app/state/agent_backend_state.dart' show activeAgentBackendProvider;
 import 'package:dsh_app/state/drawer_view_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/read_list_identity.dart';
 import 'package:dsh_app/state/session_attention_state.dart';
 import 'package:dsh_app/state/session_created_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
+import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,6 +81,18 @@ class _Sessions extends SessionsController {
     state = AsyncData(next);
   }
 }
+
+class _Registry extends WorkspacesController {
+  _Registry(this.initial);
+  final Workspace initial;
+
+  @override
+  WorkspacesState build() => WorkspacesState(status: WorkspacesStatus.ready, workspaces: [initial]);
+
+  void send(Workspace workspace) => state = state.copyWith(workspaces: [workspace]);
+}
+
+Workspace _workspace(List<String> ids) => Workspace(workspaceId: 'ws', title: 'A', path: '/a', sessionIds: ids);
 
 Future<void> _settle() async {
   for (var i = 0; i < 6; i++) {
@@ -169,6 +184,36 @@ void main() {
       expect(empty.items, isEmpty);
     });
 
+    test('completed excludes running, blank and unanswered chats regardless of unread status', () {
+      final result = _blocks(
+        sessions: [..._sample(), _s('blank', _now).copyWith(blank: true)],
+        filter: DrawerFilter.completed,
+        pending: {'b': PendingKind.question, 'c': PendingKind.approval},
+        unread: {'e'},
+      );
+      expect(_ids(result.single), ['d', 'e']);
+    });
+
+    test('pins follow sort and collapse independently from folder pins and status filters', () {
+      const view = DrawerView(
+        folders: [
+          DrawerFolder(id: 'f', name: 'Work', sessionIds: ['c']),
+        ],
+        pinnedCollapsed: true,
+      );
+      const pins = ['b', 'a', 'c'];
+      final blocks = _blocks(pinned: pins, view: view);
+      expect(_ids(blocks.first), ['a', 'b']);
+      expect(drawerSelectableIds(blocks), ['c', 'd', 'e']);
+      expect(_ids(_blocks(pinned: pins, view: view, filter: DrawerFilter.running).single), ['a']);
+      final byCreation = _blocks(
+        pinned: pins,
+        view: view.copyWith(sort: DrawerSort.created),
+        created: {'a': _now.subtract(const Duration(days: 30))},
+      );
+      expect(_ids(byCreation.first), ['b', 'a']);
+    });
+
     test('创建时间 sorts and groups by creation, falling back to activity', () {
       final blocks = _blocks(
         view: const DrawerView(loaded: true, sort: DrawerSort.created),
@@ -251,6 +296,112 @@ void main() {
       expect(c.read(drawerViewProvider).folders.map((f) => f.name), ['工作', '阅读']);
     });
 
+    test('two rapid folder taps toggle from the state at each update', () async {
+      final c = container();
+      final view = c.read(drawerViewProvider.notifier);
+      final id = (await view.createFolder('Work'))!;
+      await Future.wait([view.toggleCollapsed(id), view.toggleCollapsed(id)]);
+      expect(c.read(drawerViewProvider).byId(id)!.collapsed, isFalse);
+    });
+
+    test('overlapping moves and removals return the undo data of the change that landed', () async {
+      final c = container();
+      final view = c.read(drawerViewProvider.notifier);
+      final a = (await view.createFolder('A'))!;
+      final b = (await view.createFolder('B'))!;
+      final moves = await Future.wait([
+        view.moveSessions(['x'], a),
+        view.moveSessions(['x'], b),
+      ]);
+      expect(moves.last['x'], a);
+      await view.restoreAssignments(moves.last);
+      expect(c.read(drawerViewProvider).folderOf['x'], a);
+      final removed = await Future.wait([view.deleteFolder(a), view.deleteFolder(a)]);
+      expect(removed.first?.$1.id, a);
+      expect(removed.last, isNull);
+    });
+
+    test('a linked folder waits for both lists and leaves existing and manually moved chats where they are', () async {
+      final existing = _workspace(['a']);
+      final registry = _Registry(existing);
+      final sessions = _Sessions([_s('a', _now), _s('manual', _now)]);
+      final c = ProviderContainer.test(
+        overrides: [
+          readListIdentityProvider.overrideWithValue(null),
+          readListLiveConnectionProvider.overrideWithValue(null),
+          workspacesProvider.overrideWith(() => registry),
+          sessionsProvider.overrideWith(() => sessions),
+        ],
+      );
+      final view = c.read(drawerViewProvider.notifier);
+      final folder = (await view.createFolder('Linked', sessionIds: ['old']))!;
+      final other = (await view.createFolder('Other', sessionIds: ['manual']))!;
+      c.listen(drawerWorkspaceFilingProvider, (_, _) {});
+      await view.linkWorkspace(folder, existing);
+      await _settle();
+      DrawerFolder linked() => c.read(drawerViewProvider).byId(folder)!;
+      registry.send(_workspace(['a', 'b', 'manual']));
+      await _settle();
+      expect(linked().sessionIds, ['old']);
+      sessions.set([_s('a', _now), _s('b', _now), _s('c', _now), _s('manual', _now)]);
+      await _settle();
+      expect(linked().sessionIds, ['b', 'old']);
+      expect(c.read(drawerViewProvider).byId(other)!.sessionIds, ['manual']);
+
+      await view.moveSessions(['b'], null);
+      registry.send(_workspace(['c', 'a', 'b', 'manual']));
+      await _settle();
+      expect(linked().sessionIds, ['c', 'old']);
+      final prefs = await SharedPreferences.getInstance();
+      final stored = DrawerView.fromJson(jsonDecode(prefs.getString('drawer.view.local.local')!));
+      expect(stored.byId(folder)!.autoFile!.seen, {'a', 'b', 'c', 'manual'});
+      expect(stored.byId(folder)!.sessionIds, ['c', 'old']);
+      await view.linkWorkspace(folder, null);
+      expect(linked().toJson(), isNot(contains('autoFile')));
+      expect(linked().sessionIds, ['c', 'old']);
+    });
+
+    test('workspace links collect offline arrivals and remain unique after undoing a folder deletion', () async {
+      final initial = _workspace(['existing']);
+      final c = ProviderContainer.test(
+        overrides: [
+          readListIdentityProvider.overrideWithValue(null),
+          readListLiveConnectionProvider.overrideWithValue(null),
+          workspacesProvider.overrideWith(() => _Registry(_workspace(['existing', 'new']))),
+          sessionsProvider.overrideWith(() => _Sessions([_s('existing', _now), _s('new', _now)])),
+        ],
+      );
+      final view = c.read(drawerViewProvider.notifier);
+      final folder = (await view.createFolder('Linked'))!;
+      final other = (await view.createFolder('Other'))!;
+      await view.linkWorkspace(folder, initial);
+      c.listen(drawerWorkspaceFilingProvider, (_, _) {});
+      await _settle();
+      final removed = (await view.deleteFolder(folder))!;
+      expect(removed.$1.sessionIds, ['new']);
+      await view.linkWorkspace(other, _workspace(['existing', 'new']));
+      await view.restoreFolder(removed.$1, removed.$2);
+      expect(c.read(drawerViewProvider).byId(folder)!.autoFile, isNull);
+      expect(c.read(drawerViewProvider).byId(other)!.autoFile?.id, 'ws');
+      expect(c.read(drawerViewProvider).folderOf['new'], folder);
+    });
+
+    test('an early collapse keeps the stored sort and persists for this host only', () async {
+      SharedPreferences.setMockInitialValues({'drawer.view.local.local': '{"sort":"created"}'});
+      final c = container();
+      await c.read(drawerViewProvider.notifier).togglePinnedCollapsed();
+      expect(c.read(drawerViewProvider).sort, DrawerSort.created);
+      expect(c.read(drawerViewProvider).pinnedCollapsed, isTrue);
+      c.read(activeHostProvider.notifier).select(const HostRef.ssh('pc'));
+      await c.read(drawerViewProvider.notifier).ready();
+      expect(c.read(drawerViewProvider).pinnedCollapsed, isFalse);
+      c.read(activeHostProvider.notifier).select(HostRef.local);
+      await c.read(drawerViewProvider.notifier).ready();
+      expect(c.read(drawerViewProvider).pinnedCollapsed, isTrue);
+      await c.read(drawerViewProvider.notifier).togglePinnedCollapsed();
+      expect(c.read(drawerViewProvider).toJson(), isNot(contains('pinnedCollapsed')));
+    });
+
     test('a damaged entry starts empty; forgetMissing prunes members', () async {
       SharedPreferences.setMockInitialValues({'drawer.view.local.local': '{"folders": [{"id": 1}, '});
       final c = container();
@@ -263,7 +414,14 @@ void main() {
     });
 
     test('selection: start, toggle, select all, end', () {
-      final c = container();
+      final c = ProviderContainer(
+        overrides: [
+          activeAgentBackendProvider.overrideWithValue(null),
+          readListIdentityProvider.overrideWithValue(null),
+          readListLiveConnectionProvider.overrideWithValue(null),
+        ],
+      );
+      addTearDown(c.dispose);
       final selection = c.read(drawerSelectionProvider.notifier);
       expect(c.read(drawerSelectionProvider), isNull);
       selection.start('a');

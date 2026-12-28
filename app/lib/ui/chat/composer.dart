@@ -31,6 +31,15 @@ import 'voice/voice_controller.dart';
 import 'voice/voice_widgets.dart';
 import 'widgets/quote_chip.dart' show ClosingTrayChild;
 
+/// Starter cards can still be tapped while a draft is in the composer.
+void appendChatSuggestion(TextEditingController input, FocusNode focus, String prompt) {
+  final draft = input.text;
+  final separator = draft.isEmpty || draft.endsWith('\n') ? '' : '\n';
+  final text = '$draft$separator$prompt';
+  input.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  focus.requestFocus();
+}
+
 /// The editor's line height, as a multiple of its font size.
 const _lineHeight = 1.45;
 
@@ -78,6 +87,7 @@ class Composer extends StatefulWidget {
     this.hasDesktopClipboardAttachment,
     this.maxLines = 6,
     this.hardwareEnterSends = false,
+    this.holdEmptyFieldToTalk = true,
     this.sendWhenEmpty = false,
     this.emptySendLabel,
     this.sendSound = true,
@@ -169,6 +179,7 @@ class Composer extends StatefulWidget {
 
   /// Opt-in physical Enter-to-send; never changes the software IME action.
   final bool hardwareEnterSends;
+  final bool holdEmptyFieldToTalk;
 
   /// An empty box sends too (the tavern: the character speaks next). The key
   /// is drawn quietly then, and labelled [emptySendLabel]; the mic, when
@@ -228,6 +239,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
   bool _pasting = false;
   // Keep the editor and its input connection when the footer changes the layout.
   final _fieldKey = GlobalKey();
+  final _undo = UndoHistoryController();
   late final _draftEmpty = ValueNotifier(widget.controller.text.trim().isEmpty);
 
   void _draftChanged() {
@@ -506,6 +518,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
   void dispose() {
     widget.controller.removeListener(_draftChanged);
     _draftEmpty.dispose();
+    _undo.dispose();
     widget.focusNode?.removeListener(_focusChanged);
     _footerFade.dispose();
     _open.dispose();
@@ -619,7 +632,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                 phase == VoicePhase.transcribing ||
                 phase == VoicePhase.starting;
             // Keep the same recognizer until release, even after partial text arrives.
-            final holdTarget = voice?.holding == true || (_draftEmpty.value && micAvailable && !keyBusy);
+            final holdTarget = voice?.holding == true || (widget.holdEmptyFieldToTalk && _draftEmpty.value && micAvailable && !keyBusy);
 
             final leadingKey = leading == null
                 ? null
@@ -649,6 +662,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                   child: TextField(
                     groupId: widget.groupId,
                     controller: widget.controller,
+                    undoController: _undo,
                     focusNode: widget.focusNode,
                     contentInsertionConfiguration: switch (widget.onContentInserted) {
                       final onInserted? => ContentInsertionConfiguration(
@@ -667,7 +681,22 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                           hasAttachment: widget.hasDesktopClipboardAttachment,
                         );
                       }
-                      return AdaptiveTextSelectionToolbar.editableText(editableTextState: editableTextState);
+                      ContextMenuButtonItem history(String label, VoidCallback apply) => ContextMenuButtonItem(
+                        label: label,
+                        onPressed: () {
+                          editableTextState.hideToolbar();
+                          apply();
+                        },
+                      );
+                      final editable = !editableTextState.widget.readOnly;
+                      return AdaptiveTextSelectionToolbar.buttonItems(
+                        anchors: editableTextState.contextMenuAnchors,
+                        buttonItems: [
+                          ...editableTextState.contextMenuButtonItems,
+                          if (editable && _undo.value.canUndo) history(l10n.macMenuUndo, _undo.undo),
+                          if (editable && _undo.value.canRedo) history(l10n.macMenuRedo, _undo.redo),
+                        ],
+                      );
                     },
                     readOnly: dictating || phase == VoicePhase.starting,
                     expands: fullscreen,
@@ -703,6 +732,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
               // Reparent the keyed editor in this frame: no second input connection or draft.
               return FullscreenDraft(
                 groupId: widget.groupId,
+                undo: _undo,
                 onDone: () => widget.onFullscreenChanged!(false),
                 child: field,
               );
@@ -740,6 +770,14 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                 duration: AppMotion.of(context, AppMotion.quick),
                 switchInCurve: AppMotion.std,
                 switchOutCurve: AppMotion.std,
+                // A shortcut leaving for dictation (or a different host) is no longer actionable.
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    for (final old in previous) IgnorePointer(child: old),
+                    ?current,
+                  ],
+                ),
                 transitionBuilder: (child, anim) => FadeTransition(
                   opacity: anim,
                   child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(anim), child: child),

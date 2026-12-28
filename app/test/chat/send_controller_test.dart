@@ -6,12 +6,27 @@ import 'package:dsh_app/state/attachments.dart';
 import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/harness.dart';
+
+class _SelectedSshHost extends ActiveHostController {
+  @override
+  HostRef build() => const HostRef.ssh('pc');
+}
+
+class _EditableHosts extends HostsController {
+  static const pc = SshHostConfig(id: 'pc', name: 'Work', host: 'alpha.test', user: 'me', hostKeyFingerprint: 'first');
+
+  @override
+  HostsState build() => const HostsState(loaded: true, ssh: [pc]);
+
+  void replace(SshHostConfig host) => state = HostsState(loaded: true, ssh: [host]);
+}
 
 /// A [DshClient] that records the calls [ChatController.send] and the queue
 /// actions make, and plays back a scripted event stream.
@@ -41,6 +56,7 @@ class _FakeClient extends DshClient {
   Object? cancelError;
   Completer<void>? cancelResult;
   Object? responseError;
+  Completer<void>? answerGate;
 
   /// Holds the prompt's result until completed.
   Completer<String>? promptResult;
@@ -110,6 +126,7 @@ class _FakeClient extends DshClient {
 
   @override
   Future<void> answerQuestion(UserQuestionRequest request, List<QuestionAnswer> answers) async {
+    await answerGate?.future;
     if (responseError case final e?) throw e;
   }
 
@@ -433,14 +450,683 @@ void main() {
 
   test('approval and answer failures never show an unknown reason', () async {
     client.responseError = const DshRemoteException('x', 'boom');
-    await chat().respond(
-      const ApprovalRequest(eventId: 'a', sessionId: 's1', toolName: 'bash'),
-      ApprovalDecision.allowOnce,
-    );
+    const approval = ApprovalRequest(eventId: 'a', sessionId: 's1', toolName: 'bash');
+    client.events.add(const ApprovalRequestedEvent(approval));
+    await container.pump();
+    await chat().respond(approval, ApprovalDecision.allowOnce);
     expect(state().error, '审批提交失败');
     const question = UserQuestionRequest(eventId: 'q', sessionId: 's1', questions: []);
+    client.events.add(const UserQuestionRequestedEvent(question));
+    await container.pump();
     expect(await chat().answer(question, const []), isFalse);
     expect(state().error, '回答提交失败');
+  });
+
+  group('interrupted question answers', () {
+    const request = UserQuestionRequest(
+      eventId: 'q',
+      sessionId: 's1',
+      questions: [UserQuestion(id: 'target', question: 'Deploy where?')],
+    );
+    const answers = [
+      QuestionAnswer('target', selected: ['staging'], custom: 'after tests'),
+    ];
+    const unknown = 'TOOL_OUTCOME_UNKNOWN';
+
+    Map<String, Object?> event(int seq, String type, Map<String, Object?> data) => {
+      'seq': seq,
+      'time': 1792700000000,
+      'type': type,
+      'data': data,
+    };
+
+    void emit(Map<String, Object?> data) => client.events.add(SessionLogEvent.fromJson(data));
+
+    Map<String, Object?> call(int seq, {String question = 'Deploy where?', String? option}) => event(seq, 'tool/call', {
+      'turn': seq == 2 ? 1 : 2,
+      'step': 1,
+      'callId': 'reused',
+      'name': 'ask_user_question',
+      'arguments': jsonEncode({
+        'questions': [
+          {
+            'id': 'target',
+            'question': question,
+            if (option != null)
+              'options': [
+                {'label': option},
+              ],
+          },
+        ],
+      }),
+    });
+
+    Map<String, Object?> result(int seq, {String? error, Object? value, int? turn}) => {
+      ...event(seq, 'tool/result', {
+        'turn': turn ?? (seq == 3 ? 1 : 2),
+        'step': 1,
+        'message': {
+          'role': 'tool',
+          'toolCallId': 'reused',
+          'isError': error != null,
+          if (value != null)
+            'content': [
+              {'type': 'text', 'text': jsonEncode(value)},
+            ],
+        },
+        if (error != null) 'error': {'code': error},
+      }),
+      'sourceEventSeqs': [seq - 1],
+      'surfaceOp': 'append',
+    };
+
+    Map<String, Object?> end(int seq) => event(seq, 'turn/end', {
+      'turn': seq == 4 ? 1 : 2,
+      'reason': {'kind': 'interrupted'},
+    });
+
+    for (final order in ['live', 'before RPC ack', 'resync']) {
+      test('only an interrupted tool result keeps an editable copy ($order)', () async {
+        emit(event(1, 'turn/start', {'turn': 1}));
+        emit(call(2));
+        await settle();
+        if (order == 'before RPC ack') client.answerGate = Completer<void>();
+        final submission = chat().answer(request, answers);
+        if (client.answerGate == null) expect(await submission, isTrue);
+        expect(state().pending, isEmpty);
+        final closers = [result(3, error: unknown), end(4)];
+        if (order == 'resync') {
+          client.events.add(
+            SessionSnapshotEvent.fromJson('s1', {
+              'cursor': 4,
+              'records': [
+                for (final e in closers) {'type': 'event', 'event': e},
+              ],
+            }, isResync: true),
+          );
+        } else {
+          closers.forEach(emit);
+        }
+        await settle();
+        if (client.answerGate case final gate?) {
+          gate.complete();
+          expect(await submission, isTrue);
+          await settle();
+        }
+        expect(state().running, isFalse);
+        expect(state().items.whereType<ToolChatItem>().single.failure?.code, unknown);
+        final copy = state().pending.single;
+        expect(copy.failed, isTrue);
+        expect(copy.inboxId, isNull);
+        expect(copy.text, contains('staging'));
+        expect(copy.text, contains('after tests'));
+        expect(client.calls, isEmpty);
+      });
+    }
+
+    for (final scenario in ['lost HTTP reply', 'lost carrier', 'saved', 'refused']) {
+      test('an interrupted question keeps input only for an uncertain delivery ($scenario)', () async {
+        emit(event(1, 'turn/start', {'turn': 1}));
+        emit(call(2));
+        await settle();
+        client.responseError = switch (scenario) {
+          'lost carrier' => const DshCarrierLostException('lost during reply'),
+          'refused' => const DshRemoteException('gateway/interactions-forbidden', 'not allowed'),
+          _ => const DshTransportException('lost during reply'),
+        };
+        client.answerGate = Completer<void>();
+        final submission = chat().answer(request, answers);
+        final lostAfterResult = scenario == 'lost HTTP reply';
+        if (!lostAfterResult) {
+          client.answerGate!.complete();
+          expect(await submission, isFalse);
+        }
+        emit(result(3, error: scenario == 'saved' ? null : unknown));
+        emit(end(4));
+        await settle();
+        if (lostAfterResult) {
+          client.answerGate!.complete();
+          expect(await submission, isFalse);
+          await settle();
+        }
+        if (scenario == 'saved' || scenario == 'refused') {
+          expect(state().pending, isEmpty);
+        } else {
+          expect(state().pending.single.text, 'staging\nafter tests');
+          expect(state().pending.single.failed, isTrue);
+        }
+        expect(client.calls, isEmpty);
+      });
+    }
+
+    test('reused event IDs do not alias two interrupted replies during explicit recovery', () async {
+      for (final turn in [1, 2]) {
+        final seq = (turn - 1) * 4;
+        emit(event(seq + 1, 'turn/start', {'turn': turn}));
+        emit(call(seq + 2));
+        await settle();
+        expect(await chat().answer(request, [QuestionAnswer('target', custom: 'reply $turn')]), isTrue);
+        emit(result(seq + 3, error: unknown));
+        emit(end(seq + 4));
+        await settle();
+      }
+      expect(state().pending.map((p) => p.text), ['reply 1', 'reply 2']);
+      expect(client.calls, isEmpty);
+      expect(await chat().retryFailed(state().pending.last, 'edited second'), isTrue);
+      expect(state().pending.where((p) => p.failed).single.text, 'reply 1');
+    });
+
+    const early = UserQuestionRequest(
+      eventId: 'early',
+      sessionId: 's1',
+      waitCallId: 'reused',
+      questions: [UserQuestion(id: 'target', question: 'Deploy where?')],
+    );
+
+    const timed = UserQuestionRequest(
+      eventId: 'timed',
+      sessionId: 's1',
+      waitCallId: 'reused',
+      timed: true,
+      questions: [
+        UserQuestion(id: 'target', question: 'Deploy where?', options: [QuestionOption('staging', null)]),
+      ],
+    );
+    const timeout = {'pending': true, 'callId': 'reused', 'message': 'No reply yet'};
+
+    for (final scenario in ['other device', 'same answer', 'unreadable', 'different form']) {
+      test('only a conflicting saved answer keeps a copy after a successful RPC ($scenario)', () async {
+        emit(event(1, 'turn/start', {'turn': 1}));
+        emit(call(2, option: scenario == 'different form' ? 'other' : 'staging'));
+        await settle();
+        client.answerGate = Completer<void>();
+        final submission = chat().answer(timed, answers);
+        final saved = switch (scenario) {
+          'same answer' => answers.single.toJson(),
+          'unreadable' => {'id': 'target'},
+          _ => const QuestionAnswer('target', custom: 'from PC').toJson(),
+        };
+        emit(
+          result(
+            3,
+            value: {
+              'answers': [saved],
+            },
+          ),
+        );
+        await settle();
+        client.answerGate!.complete();
+        expect(await submission, isTrue);
+        await settle();
+        if (scenario == 'other device') {
+          expect(state().pending.single.failed, isTrue);
+          expect(state().pending.single.text, 'staging\nafter tests');
+        } else {
+          expect(state().pending, isEmpty);
+        }
+        expect(client.calls, isEmpty);
+      });
+    }
+
+    Map<String, Object?> receipt(int seq, {String change = 'none'}) => event(seq, 'user/message', {
+      'role': 'user',
+      'source': {'kind': 'user-question-reply', 'callId': 'reused', 'outcome': 'answered'},
+      'content': [
+        {
+          'type': 'text',
+          'text': jsonEncode({
+            'kind': 'answer_to_pending_question',
+            'tool': 'ask_user_question',
+            'callId': change == 'id' ? 'other' : 'reused',
+            'questions': [
+              {
+                'id': 'target',
+                'question': change == 'form' ? 'Restore where?' : 'Deploy where?',
+                'options': [
+                  {'label': 'staging'},
+                ],
+              },
+            ],
+            'answers': [
+              {
+                'id': 'target',
+                'selected': [change == 'option' ? 'production' : 'staging'],
+                'custom': change == 'text' ? 'now' : 'after tests',
+              },
+            ],
+          }),
+        },
+      ],
+    });
+
+    for (final late in [false, true]) {
+      for (final change in ['none', 'form', 'option', 'text', 'id']) {
+        test('continued receipt clears only the matching answer (late=$late, change=$change)', () async {
+          emit(event(1, 'turn/start', {'turn': 1}));
+          emit(call(2, option: 'staging'));
+          await settle();
+          if (!late) client.answerGate = Completer<void>();
+          final submission = chat().answer(timed, answers);
+          emit(result(3, value: timeout));
+          await settle();
+          if (late) expect(state().pending.single.failed, isTrue);
+          emit(receipt(4, change: change));
+          await settle();
+          client.answerGate?.complete();
+          expect(await submission, isTrue);
+          await settle();
+          expect(state().pending.map((p) => p.text), [if (change != 'none') 'staging\nafter tests']);
+          expect(client.calls, isEmpty);
+        });
+      }
+    }
+
+    for (final body in ['source only', 'malformed', 'saved']) {
+      test('a resync needs a complete continued receipt to retract a displayed copy ($body)', () async {
+        final records = [
+          event(1, 'turn/start', {'turn': 1}),
+          call(2, option: 'staging'),
+          result(3, value: timeout),
+        ];
+        records.take(2).forEach(emit);
+        await settle();
+        final frame = receipt(4);
+        final data = frame['data']! as Map<String, Object?>;
+        final request = UserQuestionRequest.fromWaterfall('timed', 's1', {
+          'wait': {'callId': 'reused', 'timed': true},
+          'questions': [
+            {
+              'id': 'target',
+              'question': 'Deploy where?',
+              'options': [
+                {'label': 'staging'},
+              ],
+            },
+          ],
+        });
+        expect(await chat().answer(request, answers), isTrue);
+        emit(records.last);
+        await settle();
+        expect(state().pending.single.failed, isTrue);
+        if (body == 'source only') data.remove('content');
+        if (body == 'malformed') {
+          data['content'] = [
+            {'type': 'text', 'text': '{broken'},
+          ];
+        }
+        client.events.add(
+          SessionSnapshotEvent.fromJson('s1', {
+            'cursor': 4,
+            'records': [
+              for (final e in [...records, frame]) {'type': 'event', 'event': e},
+            ],
+          }, isResync: true),
+        );
+        await settle();
+        expect(state().pending, hasLength(body == 'saved' ? 0 : 1));
+        expect(client.calls, isEmpty);
+      });
+    }
+
+    test('a later call with identical questions and answers cannot retire the first recovery', () async {
+      emit(event(1, 'turn/start', {'turn': 1}));
+      emit(call(2, option: 'staging'));
+      await settle();
+      expect(await chat().answer(timed, answers), isTrue);
+      emit(result(3, value: timeout));
+      emit(end(4));
+      await settle();
+      final first = state().pending.single;
+      emit(event(5, 'turn/start', {'turn': 2}));
+      emit(call(6, option: 'staging'));
+      await settle();
+      expect(await chat().answer(timed, answers), isTrue);
+      emit(result(7, error: unknown));
+      await settle();
+      expect(state().pending, hasLength(2));
+      emit(receipt(8));
+      await settle();
+      expect(state().pending, [first]);
+      expect(client.calls, isEmpty);
+    });
+
+    test('a receipt cannot discard an edited recovery after the explicit retry failed', () async {
+      emit(event(1, 'turn/start', {'turn': 1}));
+      emit(call(2, option: 'staging'));
+      await settle();
+      expect(await chat().answer(timed, answers), isTrue);
+      emit(result(3, value: timeout));
+      emit(end(4));
+      await settle();
+      client.promptError = const DshRemoteException('session/agent-busy', 'busy');
+      expect(await chat().retryFailed(state().pending.single, 'edited here'), isFalse);
+      emit(receipt(5));
+      await settle();
+      expect(state().pending.single.text, 'edited here');
+    });
+
+    for (final lateAck in [false, true]) {
+      test('a timed answer that lost to the host deadline stays editable (late ack: $lateAck)', () async {
+        emit(event(1, 'turn/start', {'turn': 1}));
+        emit(call(2, option: 'staging'));
+        client.events.add(const UserQuestionRequestedEvent(timed));
+        await settle();
+        if (lateAck) client.answerGate = Completer<void>();
+        final submission = chat().answer(state().questions.single, answers);
+        if (!lateAck) expect(await submission, isTrue);
+        client.events.add(const HostRequestCancelledEvent('timed'));
+        emit(result(3, value: timeout));
+        await settle();
+        if (lateAck) {
+          client.answerGate!.complete();
+          expect(await submission, isTrue);
+          await settle();
+        }
+        expect(state().questions, isEmpty);
+        final copy = state().pending.single;
+        expect(copy.text, 'staging\nafter tests');
+        expect(copy.failed, isTrue);
+        expect(client.calls, isEmpty);
+      });
+    }
+
+    for (final scenario in [
+      'unanswered',
+      'untimed',
+      'different turn',
+      'different call',
+      'different question',
+      'different option',
+      'answered',
+      'continued reply',
+    ]) {
+      test('a pending question does not fabricate a retry ($scenario)', () async {
+        emit(event(1, 'turn/start', {'turn': 1}));
+        emit(
+          call(
+            2,
+            question: scenario == 'different question' ? 'Rollback?' : 'Deploy where?',
+            option: scenario == 'different option' ? 'other' : 'staging',
+          ),
+        );
+        await settle();
+        client.answerGate = Completer<void>();
+        final submission = scenario == 'unanswered'
+            ? null
+            : chat().answer(scenario == 'untimed' ? early : timed, answers);
+        emit(
+          result(
+            3,
+            turn: scenario == 'different turn' ? 2 : 1,
+            value: switch (scenario) {
+              'different call' => {...timeout, 'callId': 'another'},
+              'answered' => {
+                'answers': [answers.single.toJson()],
+              },
+              _ => timeout,
+            },
+          ),
+        );
+        if (scenario == 'continued reply') {
+          emit(
+            event(4, 'user/message', {
+              'role': 'user',
+              'source': {'kind': 'user-question-reply', 'callId': 'reused', 'outcome': 'answered'},
+            }),
+          );
+        }
+        await settle();
+        client.answerGate!.complete();
+        if (submission != null) expect(await submission, isTrue);
+        await settle();
+        expect(state().pending, isEmpty);
+        expect(client.calls, isEmpty);
+      });
+    }
+
+    test('a question delivered before its tool log keeps an interrupted answer on late acknowledgement', () async {
+      emit(event(1, 'turn/start', {'turn': 1}));
+      await settle();
+      client.answerGate = Completer<void>();
+      final submission = chat().answer(early, answers);
+      emit(call(2));
+      emit(result(3, error: unknown));
+      emit(end(4));
+      await settle();
+      expect(state().items.whereType<ToolChatItem>().single.failure?.code, unknown);
+      client.answerGate!.complete();
+      expect(await submission, isTrue);
+      await settle();
+      expect(state().pending.map((p) => p.text), ['staging\nafter tests']);
+      expect(client.calls, isEmpty);
+    });
+
+    test('a tool log that arrives after an early answer acknowledgement still owns its copy', () async {
+      emit(event(1, 'turn/start', {'turn': 1}));
+      await settle();
+      expect(await chat().answer(early, answers), isTrue);
+      await settle();
+      expect(state().pending, isEmpty);
+      emit(call(2));
+      emit(result(3, error: unknown));
+      emit(end(4));
+      await settle();
+      expect(state().pending.map((p) => p.text), ['staging\nafter tests']);
+    });
+
+    for (final scenario in ['next turn', 'different wording', 'legacy', 'already saved']) {
+      test('an early answer never attaches to a different call on a late ack ($scenario)', () async {
+        emit(event(1, 'turn/start', {'turn': 1}));
+        await settle();
+        client.answerGate = Completer<void>();
+        final submission = chat().answer(scenario == 'legacy' ? request : early, answers);
+        if (scenario != 'next turn') {
+          emit(call(2, question: scenario == 'different wording' ? 'Remove what?' : 'Deploy where?'));
+          emit(result(3, error: scenario == 'already saved' ? null : unknown));
+        }
+        emit(end(4));
+        emit(event(5, 'turn/start', {'turn': 2}));
+        emit(call(6));
+        emit(result(7, error: unknown));
+        emit(end(8));
+        await settle();
+        client.answerGate!.complete();
+        expect(await submission, isTrue);
+        await settle();
+        expect(state().pending, isEmpty);
+      });
+    }
+
+    test('timed answers stay with their call and preserve question and option labels', () async {
+      const timed = UserQuestionRequest(
+        eventId: 'timed',
+        sessionId: 's1',
+        waitCallId: 'reused',
+        timed: true,
+        questions: [
+          UserQuestion(id: 'target', question: 'Deploy where?'),
+          UserQuestion(id: 'when', question: 'When?'),
+        ],
+      );
+      emit(event(1, 'turn/start', {'turn': 1}));
+      emit(call(2));
+      await settle();
+      expect(
+        await chat().answer(timed, const [
+          QuestionAnswer('target', selected: ['staging', 'test']),
+          QuestionAnswer('when', custom: 'later'),
+        ]),
+        isTrue,
+      );
+      emit(result(3, error: unknown));
+      emit(end(4));
+      await settle();
+      expect(state().pending.single.text, 'Deploy where?\nstaging\ntest\nWhen?\nlater');
+      expect(client.calls, isEmpty);
+    });
+
+    for (final lateAck in [false, true]) {
+      test('a copied session on another host never inherits an answer (late ack: $lateAck)', () async {
+        final start = event(1, 'turn/start', {'turn': 1});
+        emit(start);
+        emit(call(2));
+        await settle();
+        if (lateAck) client.answerGate = Completer<void>();
+        final submission = chat().answer(request, answers);
+        if (!lateAck) expect(await submission, isTrue);
+
+        container.read(activeHostProvider.notifier).select(const HostRef.ssh('different'));
+        await container.pump();
+        expect(state().items, isEmpty);
+        client.events.add(
+          SessionSnapshotEvent.fromJson('s1', {
+            'cursor': 4,
+            'records': [
+              for (final e in [start, call(2), result(3, error: unknown), end(4)]) {'type': 'event', 'event': e},
+            ],
+          }),
+        );
+        if (lateAck) {
+          client.answerGate!.complete();
+          await submission;
+        }
+        await settle();
+        expect(state().items.whereType<ToolChatItem>().single.failure?.code, unknown);
+        expect(state().pending, isEmpty);
+        expect(client.calls, isEmpty);
+      });
+    }
+
+    for (final change in ['rename', 'address', 'account', 'host key']) {
+      test('SSH endpoint $change keeps delayed answers and consent only on the same host', () async {
+        container.dispose();
+        HostConnection connection() => HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc');
+        FutureOr<HostConnection?> active = connection();
+        final transport = FutureProvider<HostConnection?>((ref) => active);
+        container = ProviderContainer(
+          overrides: [
+            operatingSystemProvider.overrideWithValue('ios'),
+            activeHostProvider.overrideWith(_SelectedSshHost.new),
+            hostsProvider.overrideWith(_EditableHosts.new),
+            activeConnectionProvider.overrideWith((ref) => ref.watch(transport)),
+          ],
+        );
+        container.listen(chatProvider('s1'), (_, _) {});
+        final hosts = container.read(hostsProvider.notifier) as _EditableHosts;
+        final first = client;
+        UserQuestionRequest form() => UserQuestionRequest.fromWaterfall('pending', 's1', {
+          'questions': [
+            {'id': 'another', 'question': 'Also restart?'},
+          ],
+        });
+        final draft = form();
+        client.events.add(UserQuestionRequestedEvent(draft));
+        final records = [
+          event(1, 'turn/start', {'turn': 1}),
+          call(2),
+        ];
+        void replay() => client.events.add(
+          SessionSnapshotEvent.fromJson('s1', {
+            'cursor': records.length,
+            'records': [
+              for (final e in records) {'type': 'event', 'event': e},
+            ],
+          }),
+        );
+        replay();
+        await settle();
+        chat().setAutoApprove(true);
+        final gate = client.answerGate = Completer<void>();
+        final submission = chat().answer(request, answers);
+        const pc = _EditableHosts.pc;
+        final sameEndpoint = change == 'rename';
+        final connecting = Completer<HostConnection?>();
+        active = connecting.future;
+        container.invalidate(transport);
+        hosts.replace(switch (change) {
+          'address' => pc.copyWith(host: 'beta.test'),
+          'account' => pc.copyWith(user: 'other'),
+          'host key' => pc.copyWith(hostKeyFingerprint: () => 'second'),
+          _ => pc.copyWith(name: 'Office'),
+        });
+        await container.pump();
+        if (change == 'account') {
+          final failed = expectLater(container.read(transport.future), throwsStateError);
+          connecting.completeError(StateError('offline'));
+          await failed;
+          await container.pump();
+        }
+        final retained = container.read(activeConnectionProvider);
+        expect(retained.value?.client, same(first));
+        expect(retained.isLoading || retained.hasError, isTrue);
+        expect(state().autoApprove, sameEndpoint);
+        if (!sameEndpoint) {
+          expect(state().items, isEmpty);
+          first.events.add(const UserQuestionRequestedEvent(request));
+          await settle();
+          expect(state().questions, isEmpty, reason: 'a pending or failed connection still carries the old client');
+          first.answerGate = null;
+          expect(await chat().answer(request, answers), isFalse);
+        }
+        client = _FakeClient();
+        addTearDown(first.events.close);
+        if (connecting.isCompleted) {
+          active = connection();
+          container.invalidate(transport);
+        } else {
+          connecting.complete(connection());
+        }
+        await container.read(transport.future);
+        await container.pump();
+        expect(client.events.hasListener, isTrue);
+        final replayed = form();
+        client.events.add(UserQuestionRequestedEvent(replayed));
+        records.addAll([result(3, error: unknown), end(4)]);
+        replay();
+        await settle();
+        gate.complete();
+        await submission;
+        await settle();
+        expect(state().items.whereType<ToolChatItem>().single.failure?.code, unknown);
+        expect(state().autoApprove, sameEndpoint);
+        expect(state().questions.single, same(sameEndpoint ? draft : replayed));
+        if (sameEndpoint) {
+          expect(state().pending.single.text, contains('after tests'));
+        } else {
+          expect(state().pending, isEmpty);
+        }
+        expect(client.calls, isEmpty);
+      });
+    }
+
+    for (final outcome in ['saved', 'declined', 'other question', 'no result']) {
+      test('no stale answer after $outcome even if the next turn reuses its call ID', () async {
+        emit(event(1, 'turn/start', {'turn': 1}));
+        emit(call(2, question: outcome == 'other question' ? 'Remove what?' : 'Deploy where?'));
+        await settle();
+        expect(await chat().answer(request, answers), isTrue);
+        if (outcome != 'no result') {
+          emit(
+            result(
+              3,
+              error: switch (outcome) {
+                'declined' => 'ASK_CANCELLED',
+                'other question' => unknown,
+                _ => null,
+              },
+            ),
+          );
+        }
+        emit(end(4));
+        emit(event(5, 'turn/start', {'turn': 2}));
+        emit(call(6));
+        emit(result(7, error: unknown));
+        emit(end(8));
+        await settle();
+        expect(state().pending, isEmpty);
+        expect(client.calls, isEmpty);
+      });
+    }
   });
 
   group('stopping', () {
@@ -949,6 +1635,8 @@ void main() {
           expect(state().pending.single.failed, isFalse);
           expect(state().running, ending == 'running');
           expect(client.prompts, hasLength(14), reason: 'Echo reconciliation must never resend a request.');
+          // Close the outstanding fourteenth prompt's echo check within the test clock.
+          container.dispose();
         });
       }
     }
@@ -1038,6 +1726,8 @@ void main() {
       expect(await chat().send('read', attachments: [file]), isTrue);
       expect(client.uploads, ['notes.md', 'notes.md']);
       expect(client.prompts.last.requestId, isNot(id));
+      // The second prompt is deliberately left unacknowledged.
+      container.dispose();
     });
 
     testWidgets('an idempotent retry reconciles an echo received while no pending input existed', (tester) async {

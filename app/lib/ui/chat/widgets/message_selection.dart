@@ -147,7 +147,7 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
               onMore();
             },
           );
-    return glassSelectionToolbar(context, region.contextMenuAnchors, [
+    final toolbar = glassSelectionToolbar(context, region.contextMenuAnchors, [
       if (onEdit != null)
         ContextMenuButtonItem(
           label: MessageAction.edit.label,
@@ -183,6 +183,9 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
       ?item(ContextMenuButtonType.selectAll),
       ...system.where((i) => !ours.contains(i.type)),
     ]);
+    // Tapping a non-focusable control such as Thinking doesn't blur the region.
+    // Hide only the toolbar so selection handles can still start a drag.
+    return TapRegion(onTapOutside: (_) => region.hideToolbar(false), child: toolbar);
   }
 
   @override

@@ -401,6 +401,7 @@
   "pluginsMarketTitle": "插件市场",
   "pluginsConnectToManage": "连上引擎后管理插件",
   "pluginsSafeModeOperationsBlocked": "安全模式下不能安装或卸载插件",
+  "pluginsRemoteNativeHint": "通过 DSH Remote 连接时，聊天里不显示主机插件的原生按钮和子代理状态。可在主机上打开桌面版查看。",
   "pluginsRelayToggleOnly": "{host} · 经中转只能开关，安装请在那台电脑上进行",
   "@pluginsRelayToggleOnly": {
     "placeholders": {

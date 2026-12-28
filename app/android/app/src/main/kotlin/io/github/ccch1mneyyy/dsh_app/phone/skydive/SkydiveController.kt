@@ -175,6 +175,7 @@ class SkydiveController(
 
     private val sessionLock = Any()
     @Volatile private var active: ActiveSession? = null
+    private val voiceQueue = SkydiveVoiceQueue { active?.takeUnless { it.stopping.get() } }
 
     private val a11yExecutor = SkydiveA11yExecutor(appContext)
     private val overlayHost = SkydiveOverlayHost(appContext)
@@ -182,11 +183,8 @@ class SkydiveController(
         host = overlayHost,
         callbacks = object : SkydiveHudOverlay.Callbacks {
             override fun onToggleMicMute() {
-                asyncExecutor.execute {
-                    val cur = active ?: return@execute
-                    if (!cur.stopping.get() && cur.params.voiceEnabled) {
-                        setMicMuted(!cur.micMuted)
-                    }
+                voiceQueue.execute { owner ->
+                    if (owner != null) updateMute(owner, microphone = true, muted = !owner.micMuted)
                 }
             }
 
@@ -712,44 +710,31 @@ class SkydiveController(
         )
     }
 
-    fun setMicMuted(muted: Boolean): Map<String, Any?> {
-        val session = active
-        if (session == null || session.stopping.get()) {
-            return mapOf("ok" to false, "errorCode" to "not_active", "errorMessage" to "当前没有运行中的 Skydive 会话")
+    private fun voiceControl(reply: (Result<Any?>) -> Unit, action: (ActiveSession) -> Map<String, Any?>) {
+        voiceQueue.execute { session ->
+            reply(runCatching {
+                if (session == null) mapOf("ok" to false, "errorCode" to "not_active", "errorMessage" to "当前没有运行中的 Skydive 会话")
+                else action(session)
+            })
         }
-        if (!session.params.voiceEnabled) {
-            return mapOf("ok" to false, "errorCode" to "voice_not_enabled", "errorMessage" to "当前会话未开启原生实时语音")
-        }
-        val webrtc = session.transport.currentActive()?.first
-            ?: return mapOf("ok" to false, "errorCode" to "not_connected", "errorMessage" to "WebRTC 尚未连接")
-        val ok = webrtc.setMicMuted(muted)
-        if (ok) {
-            session.micMuted = muted
-            emitVoiceState(session)
-        }
-        return linkedMapOf(
-            "ok" to ok,
-            "voiceEnabled" to true,
-            "micMuted" to session.micMuted,
-            "speakerMuted" to session.speakerMuted,
-            "errorCode" to if (ok) null else "voice_control_failed",
-            "errorMessage" to if (ok) null else "切换麦克风静音失败",
-        )
     }
 
-    fun setSpeakerMuted(muted: Boolean): Map<String, Any?> {
-        val session = active
-        if (session == null || session.stopping.get()) {
-            return mapOf("ok" to false, "errorCode" to "not_active", "errorMessage" to "当前没有运行中的 Skydive 会话")
-        }
+    fun setMicMuted(muted: Boolean, reply: (Result<Any?>) -> Unit) =
+        voiceControl(reply) { updateMute(it, microphone = true, muted = muted) }
+
+    fun setSpeakerMuted(muted: Boolean, reply: (Result<Any?>) -> Unit) =
+        voiceControl(reply) { updateMute(it, microphone = false, muted = muted) }
+
+    private fun updateMute(session: ActiveSession, microphone: Boolean, muted: Boolean): Map<String, Any?> {
         if (!session.params.voiceEnabled) {
             return mapOf("ok" to false, "errorCode" to "voice_not_enabled", "errorMessage" to "当前会话未开启原生实时语音")
         }
         val webrtc = session.transport.currentActive()?.first
             ?: return mapOf("ok" to false, "errorCode" to "not_connected", "errorMessage" to "WebRTC 尚未连接")
-        val ok = webrtc.setSpeakerMuted(muted)
+        val applied = if (microphone) webrtc.setMicMuted(muted) else webrtc.setSpeakerMuted(muted)
+        val ok = applied && active === session && !session.stopping.get()
         if (ok) {
-            session.speakerMuted = muted
+            if (microphone) session.micMuted = muted else session.speakerMuted = muted
             emitVoiceState(session)
         }
         return linkedMapOf(
@@ -758,7 +743,7 @@ class SkydiveController(
             "micMuted" to session.micMuted,
             "speakerMuted" to session.speakerMuted,
             "errorCode" to if (ok) null else "voice_control_failed",
-            "errorMessage" to if (ok) null else "切换扬声器静音失败",
+            "errorMessage" to if (ok) null else if (microphone) "切换麦克风静音失败" else "切换扬声器静音失败",
         )
     }
 
@@ -782,16 +767,19 @@ class SkydiveController(
         }
     }
 
-    fun sendAudioClear(): Map<String, Any?> {
-        val session = active
-        if (session == null || session.stopping.get()) {
-            return mapOf("ok" to false, "errorCode" to "not_active", "errorMessage" to "当前没有运行中的 Skydive 会话")
+    private fun clearVoicePlayout(session: ActiveSession, webrtc: SkydiveWebRtcSession) {
+        if (session.params.voiceEnabled && !webrtc.clearAudioPlayout() &&
+            session.transport.currentActive()?.first === webrtc && !session.stopping.get()) {
+            emitError("voice_control_failed", "Audio playout reset failed", fatal = false)
         }
+    }
+
+    fun sendAudioClear(reply: (Result<Any?>) -> Unit) = voiceControl(reply) { session ->
         val webrtc = session.transport.currentActive()?.first
-            ?: return mapOf("ok" to false, "errorCode" to "not_connected", "errorMessage" to "WebRTC 尚未连接")
-        webrtc.clearAudioPlayout()
+            ?: return@voiceControl mapOf("ok" to false, "errorCode" to "not_connected", "errorMessage" to "WebRTC 尚未连接")
+        clearVoicePlayout(session, webrtc)
         val sent = webrtc.sendDataChannelText(SkydiveEvents.buildAudioClear())
-        return linkedMapOf(
+        linkedMapOf(
             "ok" to sent,
             "errorCode" to if (sent) null else "datachannel_unavailable",
             "errorMessage" to if (sent) null else "DataChannel 尚未就绪",
@@ -843,6 +831,7 @@ class SkydiveController(
 
     fun shutdown() {
         stopSession("plugin_detached")
+        voiceQueue.shutdown()
         annotationOverlay.detach()
         hudOverlay.detach()
         a11yExecutor.close()
@@ -1145,12 +1134,13 @@ class SkydiveController(
         transportGenRef.set(transportGen)
 
         try {
+            val (micMuted, speakerMuted) = voiceQueue.snapshot { session.micMuted to session.speakerMuted }
             val offerSdp = webrtc.createGatheredOfferSdp(
                 iceGatherTimeoutMs = ICE_GATHER_TIMEOUT_MS,
                 voiceEnabled = params.voiceEnabled,
-                voicePlayback = !session.speakerMuted,
+                voicePlayback = !speakerMuted,
             )
-            if (params.voiceEnabled && session.micMuted) {
+            if (params.voiceEnabled && micMuted) {
                 webrtc.setMicMuted(true)
             }
             if (session.stopping.get()) {
@@ -1499,9 +1489,9 @@ class SkydiveController(
             }
             SkydiveServerEvent.AudioClear -> {
                 // Never call clearAudioPlayout() synchronously on signaling_thread (R1).
-                asyncExecutor.execute {
-                    if (session.transport.isCurrent(originTransport, originGen)) {
-                        originTransport.clearAudioPlayout()
+                voiceQueue.execute { owner ->
+                    if (owner === session && session.transport.isCurrent(originTransport, originGen)) {
+                        clearVoicePlayout(session, originTransport)
                     }
                 }
             }

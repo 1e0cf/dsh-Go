@@ -10,7 +10,7 @@ import '../../../speech/voice_cloud.dart';
 import '../../../state/account_state.dart';
 import '../../../state/android_features.dart';
 import '../../../state/connection_state.dart';
-import '../../../state/hosts_state.dart' show HostKind, activeHostProvider;
+import '../../../state/hosts_state.dart' show activeHostProvider;
 import '../../../state/streaming_asr_state.dart';
 import '../../../state/streaming_pcm_state.dart';
 import '../../../state/voice_model_state.dart';
@@ -74,7 +74,7 @@ VoiceInputController chatVoiceInput(WidgetRef ref, TextEditingController input, 
   });
   // Opting into a Remote recognizer can make the microphone available.
   ref.listenManual(voiceSettingsProvider, (_, _) {
-    if (mounted() && ref.read(passiveActiveConnectionProvider)?.kind == HostKind.relay) {
+    if (mounted() && usesRemoteSpeech(ref.read(passiveActiveConnectionProvider)?.kind)) {
       unawaited(voice.refreshAfterModelChange());
     }
   });

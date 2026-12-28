@@ -90,8 +90,8 @@ class _SlimStepPageState extends ConsumerState<SlimStepPage> {
           const Spacer(flex: 2),
           const SizedBox(height: 24),
           AccessActions(
-            primary: l10n.slimPickConfirm,
-            onPrimary: _away.isEmpty ? null : _putAway,
+            primary: _away.isEmpty ? l10n.commonContinue : l10n.slimPickConfirm,
+            onPrimary: _putAway,
             secondary: [(l10n.commonBack, () => setState(() => _picking = false))],
           ),
         ],

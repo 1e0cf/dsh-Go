@@ -5,6 +5,10 @@ import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/plugins/native/native_state.dart';
 import 'package:dsh_app/plugins/seams/seat_state.dart';
 import 'package:dsh_app/state/chat_state.dart';
+import 'package:dsh_app/state/commands_state.dart';
+import 'package:dsh_app/state/draft_store.dart';
+import 'package:dsh_app/state/exec_host_state.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/engine_settings_state.dart';
 import 'package:dsh_app/state/features_state.dart';
 import 'package:dsh_app/state/header_schedule_state.dart';
@@ -12,6 +16,7 @@ import 'package:dsh_app/state/plugins_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
+import 'package:dsh_app/ui/chat/widgets/notice_row.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -99,6 +104,58 @@ Future<void> _close(WidgetTester tester, SyncHarness h) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('opening unassigned history defers agent lookups until an explicit slash', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      DraftStore.preferenceKey: '{"S":{"t":"/saved","at":1}}',
+      HostsController.prefsKey: '[{"id":"ssh-test","name":"fixture","host":"example.invalid","user":"fixture"}]',
+    });
+    final h = await _start(tester, runtime: _RuntimeSpy(), initialSnapshot: false);
+    try {
+      void expectPassive() {
+        expect(h.container.exists(hostCommandsProvider('S')), isFalse);
+        expect(h.container.exists(execHostStateProvider('S')), isFalse);
+        expect(_writes(h), isEmpty);
+      }
+
+      expect(h.container.read(hostsProvider).ssh, hasLength(1));
+      expectPassive();
+      final main = h.follows.single;
+      await tester.runAsync(() async => main.socket.item(main.id, idleSnapshot()));
+      await _pumpUntil(tester, () => h.state.controlReady);
+      await pumpFrames(tester);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '/saved');
+      expectPassive();
+      await tester.enterText(find.byType(TextField), 'ordinary draft');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await pumpFrames(tester);
+      expectPassive();
+      await tester.enterText(find.byType(TextField), '/comp');
+      await pumpFrames(tester);
+      expect(h.container.exists(hostCommandsProvider('S')), isTrue);
+      expect(find.textContaining('/compact'), findsWidgets);
+      expect(h.container.exists(execHostStateProvider('S')), isFalse);
+      expect(_writes(h), isEmpty);
+
+      // A real turn has taken over. Its header and command palette work as usual.
+      h.host.handlers['execHostOption/state'] = (_) => {
+        'ok': true,
+        'value': {'hosts': [], 'selection': null},
+      };
+      await tester.enterText(find.byType(TextField), '');
+      await tester.runAsync(() async => main.socket.item(main.id, syncEvent('turn/start', 2, 2)));
+      await _pumpUntil(tester, () => h.state.running);
+      await pumpFrames(tester);
+      expect(h.container.exists(hostCommandsProvider('S')), isTrue);
+      final execHost = execHostStateProvider('S');
+      expect(h.container.exists(execHost), isTrue);
+      await _pumpUntil(tester, () => !h.container.read(execHost).isLoading);
+      expect(h.container.read(execHost).requireValue?.hosts, isEmpty);
+      expect(h.methods.where((m) => m == 'execHostOption/state'), hasLength(1));
+    } finally {
+      await _close(tester, h);
+    }
+  });
+
   for (final scenario in [
     (phase: 'terminal-follow-error', input: 'button'),
     (phase: 'new-mux-ready-snapshot-held', input: 'button'),
@@ -182,7 +239,8 @@ void main() {
         await tester.tap(retryButton);
         await _pumpUntil(tester, () => h.follows.length == 2);
         await pumpFrames(tester);
-        expect(find.text(appL10n.stateChatSyncInterrupted), findsOneWidget);
+        expect(find.widgetWithText(ErrorBanner, appL10n.stateChatSynchronizing), findsOneWidget);
+        expect(find.text(appL10n.stateChatSyncInterrupted), findsNothing);
         expect(find.text(reason), findsNothing, reason: 'a new follow no longer claims the old failure');
         expect(tester.takeException(), isNull, reason: 'waiting for the replacement snapshot remains laid out');
         await tester.runAsync(() async {

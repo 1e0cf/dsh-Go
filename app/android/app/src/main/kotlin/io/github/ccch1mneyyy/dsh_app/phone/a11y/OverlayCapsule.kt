@@ -667,10 +667,16 @@ internal class OverlayCapsule(
         if (words == null) {
             thought.alpha = 1f
             thought.text = ""
+            thought.contentDescription = null
             thought.visibility = View.GONE
             return
         }
-        val fitted = fitTail(words, cardW - column - ctx.dp(16))
+        val width = cardW - column - ctx.dp(16)
+        val split = words.indexOf('\n')
+        // Reserve one of the existing three lines for the previous step.
+        val fitted = if (split < 0) fitTail(words, width, THOUGHT_LINES) else
+            fitTail(words.substring(0, split), width, 1) + "\n" +
+                fitTail(words.substring(split + 1), width, THOUGHT_LINES - 1)
         thought.contentDescription = strings.thought + strings.separator + words
         val old = thought.text?.toString().orEmpty()
         if (fitted == old && thought.visibility == View.VISIBLE) {
@@ -696,17 +702,17 @@ internal class OverlayCapsule(
         return k > 0 && a.take(k) == b.take(k)
     }
 
-    /** [text] if it fits [THOUGHT_LINES] lines [width] px wide, else 「…」 and as much of its end as fits. */
-    private fun fitTail(text: String, width: Int): String {
+    /** [text] if it fits [limit] lines [width] px wide, else 「…」 and as much of its end as fits. */
+    private fun fitTail(text: String, width: Int, limit: Int): String {
         if (width <= 0) return text
         fun lines(t: CharSequence) = StaticLayout.Builder.obtain(t, 0, t.length, thought.paint, width)
             .setLineSpacing(0f, THOUGHT_SPACING).setIncludePad(false).build().lineCount
-        if (lines(text) <= THOUGHT_LINES) return text
+        if (lines(text) <= limit) return text
         var lo = 0
         var hi = text.length
         while (lo < hi) {
             val mid = (lo + hi) / 2
-            if (lines(ELLIPSIS + text.substring(mid)) <= THOUGHT_LINES) hi = mid else lo = mid + 1
+            if (lines(ELLIPSIS + text.substring(mid)) <= limit) hi = mid else lo = mid + 1
         }
         if (lo < text.length && Character.isLowSurrogate(text[lo])) lo++
         return ELLIPSIS + text.substring(lo).trimStart()
@@ -950,7 +956,7 @@ internal class OverlayCapsule(
      * into its place (220 ms, glide) — the island's text change.
      */
     private fun setLine(line: String, animated: Boolean) {
-        if (text.text?.toString() == line) return
+        if (animated && text.text?.toString() == line) return
         text.animate().cancel()
         if (!animated) {
             text.text = line

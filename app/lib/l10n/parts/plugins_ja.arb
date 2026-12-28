@@ -169,6 +169,7 @@
   "pluginsMarketTitle": "プラグインマーケット",
   "pluginsConnectToManage": "エンジンに接続するとプラグインを管理できます",
   "pluginsSafeModeOperationsBlocked": "セーフモードではプラグインのインストールやアンインストールはできません",
+  "pluginsRemoteNativeHint": "DSH Remote のチャットには、プラグインのネイティブボタンやサブエージェントの状態は表示されません。ホストのデスクトップアプリで確認できます。",
   "pluginsRelayToggleOnly": "{host} · 中継経由ではオン／オフのみ可能です。インストールはそのパソコン上で行ってください",
   "pluginsInstallThisPhone": "インストール先：この端末",
   "pluginsInstallHost": "インストール先：{host}",

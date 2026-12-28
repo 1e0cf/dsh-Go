@@ -29,6 +29,7 @@ import '../theme/theme.dart';
 import 'new_chat_defaults_card.dart';
 import 'provider_detail_page.dart';
 import 'provider_form_page.dart';
+import 'provider_order_list.dart';
 import 'provider_widgets.dart';
 import 'subscription_page.dart';
 import 'subscription_sheet.dart';
@@ -366,11 +367,14 @@ class _CustomCard extends StatelessWidget {
         ListPageCard(
           title: l10n.engineProvidersCustom,
           children: [
-            for (final (i, p) in providers.indexed)
-              FadeSlideIn(
-                key: ValueKey(p.id),
-                index: i,
-                child: _ProviderRow(provider: p, onTap: readOnly ? null : () => onOpen(p.id)),
+            if (providers.isNotEmpty)
+              ProviderOrderList<CachedProvider>(
+                items: providers,
+                id: (p) => p.id,
+                row: (i, p) => FadeSlideIn(
+                  index: i,
+                  child: _ProviderRow(provider: p, onTap: readOnly ? null : () => onOpen(p.id)),
+                ),
               ),
             ListPageRow(
               icon: AppIcons.add,

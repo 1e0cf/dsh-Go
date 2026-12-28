@@ -35,6 +35,16 @@
   "agentSettingsUpdateHint": "This version is too old; update to the one DSH Go supports",
   "agentSettingsUpdating": "Updating…",
   "agentSettingsInstall": "Install",
+  "agentCodexPackageMissing": "Codex is missing the package for this platform. Check that your npm registry has the package, then rescan in Agent settings or set a custom CLI path to a working copy of Codex.",
+  "agentCodexReinstall": "Reinstall Codex",
+  "agentCodexReinstallConfirm": "npm will install @openai/codex@{version} globally on this device, replacing the current global version. Codex may still fail to start if the registry lacks the platform package.",
+  "@agentCodexReinstallConfirm": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "agentSettingsUpdateUnsupported": "{name} can't be updated automatically on this host",
   "@agentSettingsUpdateUnsupported": {
     "placeholders": {

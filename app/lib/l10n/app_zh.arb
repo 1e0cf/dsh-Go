@@ -426,6 +426,7 @@
   "activitySlashEnterArgs": "输入参数后发送",
   "activitySlashRunIntent": "命令 · 执行",
   "activitySlashInsertIntent": "命令 · 填入",
+  "activitySlashSkillsAfterCreate": "会话创建后会读取技能列表。也可直接输入 /技能名 和任务。",
   "activitySlashSkillIntent": "技能 · 填入",
   "activityStepTitle": "步骤详情",
   "activityStepMissing": "这一步不在已加载的记录里",
@@ -1001,7 +1002,7 @@
   "activityTipArchiveRestore": "已归档对话能在搜索里找回",
   "activityTipWebMode": "可随时切到完整 DSH 网页模式",
   "activityTipRemoteHosts": "能连电脑 DSH Remote 或 SSH",
-  "activityTipAllFeatures": "对话列表底部圆键直达全部功能",
+  "activityTipAllFeatures": "在设置里搜「全部功能」可直达",
   "activityTipPetDrag": "宠物能左右拖动，长按可换宠",
   "activityTipCompanionPat": "去伙伴小屋摸头互动，不花 token",
   "activityTipTavern": "酒馆可导入角色卡，直接用 Key 聊",
@@ -1375,6 +1376,7 @@
   "agentSessionEnded": "这个会话在主机上停了，再发消息会接着它继续",
   "agentOpeningSession": "正在打开会话",
   "agentAsleep": "已休眠",
+  "agentWake": "唤醒会话",
   "agentWaking": "正在唤醒",
   "agentLoginTitle": "登录 {name}",
   "@agentLoginTitle": {
@@ -1474,6 +1476,7 @@
   "channelTransportGateway": "网关",
   "channelTransportGatewayLong": "本地网关（推荐）",
   "channelTransportDirect": "直连",
+  "channelGatewayUrlInvalid": "请填写 HTTPS 地址。本地网关也支持本机和内网 IP 的 HTTP 地址。请勿在地址中填写账号、查询参数或密钥。",
   "channelTransportGatewayHint": "经主机本地网关转发：能跨协议互转、切换不用重启、可设故障转移",
   "channelTransportDirectHint": "把地址和 Key 直接写进 Agent 配置；只给协议对得上的 Agent 用，切换要重启会话",
   "channelTranslated": "协议转译",
@@ -1568,6 +1571,20 @@
       }
     }
   },
+  "channelCodexWindow": "Codex 输入上限（token）",
+  "channelCodexWindowHint": "点选自定义模型，填写服务商确认的可用输入量。留空自动读取，重启对话后生效。",
+  "channelCodexWindowInvalid": "请填写正整数，留空可恢复自动读取",
+  "channelCodexWindowRaw": "请先检查下方附加环境变量中的 DSH_GO_CODEX_MODEL_WINDOWS，值应为 JSON 对象。",
+  "channelCatalogRestartTitle": "网关已切换，模型窗口待更新",
+  "channelCatalogRestartBody": "网关上的新请求已走「{name}」。运行中的 Codex 仍使用启动时的上下文上限。重启后会重新读取模型目录，保留对话记录和工作目录。",
+  "@channelCatalogRestartBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "channelCatalogRestartHint": "网关已切换，重启 Codex 对话后更新上下文上限",
   "channelRestartTitle": "正在进行的会话还走旧的路",
   "channelRestartBody": "{agent} 有会话正在运行。现在重启，它们会改走「{name}」，对话记录和工作目录都保留；也可以只让新对话生效。",
   "@channelRestartBody": {
@@ -1803,6 +1820,8 @@
   "agentHandoffAsk": "先看看现在的状态，再告诉我你打算怎么继续。",
   "agentAlreadyAllowed": "已经在另一台设备上允许了",
   "agentAlreadyRefused": "已经在另一台设备上拒绝了",
+  "agentForkSession": "分叉会话",
+  "agentForkCreated": "已创建分叉，可在历史会话中查看。",
   "agentControlModel": "模型",
   "agentControlMode": "权限模式",
   "agentControlModeSemantics": "权限模式：{mode}",
@@ -1942,6 +1961,12 @@
     }
   },
   "agentModelDefault": "默认模型",
+  "agentModelsRefresh": "刷新可用模型",
+  "agentModelsRefreshed": "已读取当前会话提供的模型列表",
+  "agentModelsRefreshFailed": "未能刷新模型，已保留原列表",
+  "agentModelsRefreshEmpty": "当前会话没有返回可选模型",
+  "agentModelStartEmpty": "启动空会话并读取模型",
+  "agentModelStartHint": "发消息前就能选择主机提供的模型和思考深度。启动会话不会发送草稿或附件。",
   "agentModelLater": "开一次对话后，这里会列出 {name} 能用的模型和思考深度。在那之前，新对话用它自己的默认设置。",
   "@agentModelLater": {
     "placeholders": {
@@ -1958,6 +1983,9 @@
       }
     }
   },
+  "agentPiChannelModels": "Pi 目前只列出了 DSH Go 渠道模型。若要使用 Pi 原生模型，请检查主机上 Pi 的登录状态和 API 密钥配置。",
+  "agentDshAcpModels": "此会话使用主机上的 DSH acp 配置方案。网页模型设置通常只修改 web 配置方案，两边可用的模型可能不同。",
+  "agentAgyGatewayModels": "可选模型和思考档位由 Antigravity 的 ACP 服务提供。切换网关不会自动添加渠道模型。若缺少模型，请检查主机上的 ACP 网关配置，再重新打开会话。",
   "agentImagesUnsupported": "{name} 这个对话收不了图片",
   "@agentImagesUnsupported": {
     "placeholders": {
@@ -1975,8 +2003,14 @@
   "agentCustomLoadFailed": "没能读取自定义 Agent",
   "agentCustomPresets": "常用",
   "agentCustomCommand": "命令",
+  "agentCustomHostMcp": "使用主机 MCP 服务",
+  "agentCustomHostMcpHint": "主机可为这个 Agent 提供协作等工具。如果命令只支持 ACP，请关闭此项。",
+  "agentCustomHostMcpOff": "已关闭主机 MCP 服务",
   "agentCustomCommandHelper": "在主机上运行，要先在主机上装好它。",
   "agentCustomRuns": "将运行",
+  "agentCustomAvatarPick": "选择头像（仅本机）",
+  "agentCustomAvatarReset": "恢复默认头像",
+  "agentCustomAvatarFailed": "没能更新头像，请重试。",
   "agentCustomCopyCommand": "复制命令",
   "agentCustomRemoveTitle": "删除「{name}」？",
   "@agentCustomRemoveTitle": {
@@ -2052,6 +2086,9 @@
       }
     }
   },
+  "agentInventoryAcpNote": "仅列出 DSH Go 提供的 MCP 服务，连接状态未知。尚未读取命令行工具自身的 MCP、技能、子代理和指令配置。",
+  "agentInventoryUnread": "未读取",
+  "agentMcpSupplied": "已提供",
   "agentInventoryGroup": "扩展与指令",
   "agentInventoryMcp": "MCP 服务器",
   "agentInventorySkills": "技能与子代理",
@@ -2234,6 +2271,16 @@
   "agentSettingsUpdateHint": "这个版本太旧，更新到 DSH Go 适配的版本",
   "agentSettingsUpdating": "正在更新…",
   "agentSettingsInstall": "安装",
+  "agentCodexPackageMissing": "Codex 缺少当前平台的程序包。请检查 npm 源是否提供这个包，再到 Agent 设置里重新探测，或在「自定义 CLI 路径」中指定可用的 Codex。",
+  "agentCodexReinstall": "重新安装 Codex",
+  "agentCodexReinstallConfirm": "将在本机用 npm 全局安装 @openai/codex@{version}，替换现有的全局版本。如果 npm 源缺少平台包，安装后仍可能无法启动。",
+  "@agentCodexReinstallConfirm": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "agentSettingsUpdateUnsupported": "这台主机上没法自动更新 {name}",
   "@agentSettingsUpdateUnsupported": {
     "placeholders": {
@@ -2532,6 +2579,7 @@
   "androidShellErrorShizukuStopped": "请先启动 Shizuku，再刷新状态。",
   "androidShellErrorPermissionRequired": "需要你在 Shizuku 中明确授权。",
   "androidShellErrorAdbNotPaired": "请先完成本机无线调试配对，再连接 ADB。",
+  "androidShellErrorServiceConnectFailed": "无法连接到所选通道。请确认对应服务正在运行后重试。",
   "androidShellErrorConnectFailed": "连接失败。请核对所选通道和无线调试连接端口后重试。",
   "androidShellErrorIdentityChanged": "通道身份已改变，请停止后重新授权或连接。",
   "androidShellErrorHelperStartFailed": "Android Shell 辅助进程未能启动，命令未执行。",
@@ -2540,6 +2588,7 @@
   "androidShellErrorCancelled": "操作已取消。",
   "androidShellErrorTimeout": "操作超时。先核实结果；已派发的命令不要自动重试。",
   "androidShellErrorConfirmationDenied": "未获准执行命令。",
+  "androidShellErrorShizukuCleanup": "Shizuku 旧连接清理未完成。请确认服务已运行并授权，再点连接重试。",
   "androidShellErrorCleanupFailed": "停止清理未完成，请重试停止，暂勿执行新命令。",
   "androidShellErrorLocked": "手机已锁定，请解锁后重试。",
   "androidShellErrorConfirmationUnavailable": "当前无法显示原生确认，请回到 App 并检查通知权限。",
@@ -2657,6 +2706,7 @@
       }
     }
   },
+  "botsCreateChatForTeam": "创建对话并设置团队",
   "botsAgentTeam": "智能体团队",
   "botsSubagentRunningCount": "{count} 个子代理，{running} 个运行中",
   "@botsSubagentRunningCount": {
@@ -3297,6 +3347,9 @@
   "botsPetDisplayWhen": "显示时机",
   "botsPetWhenActive": "有事时显示",
   "botsPetAlways": "一直显示",
+  "botsPetScreenshotHere": "截图追加到当前对话",
+  "botsPetScreenshotHereHint": "用桌宠截图提问时，先放进当前对话的草稿。没有当前对话时新建草稿，不会自动发送。",
+  "botsPetOverlayOpacity": "悬浮不透明度",
   "botsPetFadeIdle": "闲着时变淡",
   "botsPetFadeIdleHint": "没事时宠物和伙伴会淡一些，少挡屏幕",
   "botsPetOverlayShows": "悬浮窗里显示",
@@ -4157,6 +4210,13 @@
     }
   },
   "chatAllowSessionBypass": "本对话全部放行",
+  "chatPlanReviewPrompt": "同意这份计划并退出计划模式？",
+  "chatPlanApprove": "同意执行",
+  "chatPlanApproveDetail": "退出计划模式，从下一步开始执行这份计划。",
+  "chatPlanKeepDetail": "留在计划模式，将反馈发给模型。",
+  "chatAllowForSession": "本会话允许",
+  "chatAlwaysAllow": "始终允许",
+  "chatAlwaysDeny": "始终拒绝",
   "chatAllowForChat": "本对话都允许",
   "chatSaveToDownloads": "存到「下载」",
   "chatCopyPath": "复制路径",
@@ -4250,6 +4310,7 @@
     }
   },
   "chatViewChanges": "查看改动",
+  "chatApplyPatch": "应用补丁",
   "chatChangedFiles": "改动了 {count} 个文件",
   "@chatChangedFiles": {
     "placeholders": {
@@ -5030,6 +5091,7 @@
   "companionStop": "让她停下",
   "companionSend": "发送",
   "companionNotConnected": "现在连不上引擎，等一下再和我说吧。",
+  "companionSendUnconfirmed": "还不能确认主机是否收到这句话，请先查看对话再决定是否重试。",
   "companionSendFailed": "这句话没送出去，要不要再说一次？",
   "companionAgentRetryClosed": "刚才那件事我可能已经动手了，怕做两遍。你先在「交代的事」里看一眼，再告诉我要不要接着来？",
   "companionPhoneRunStopped": "手机上的事做到一半断了，我怕重复操作就先停在这儿。你看一眼手机现在的样子，要接着来就再跟我说一声。",
@@ -5038,6 +5100,7 @@
   "companionLogEmpty": "还没有说过话。",
   "companionLogYou": "你",
   "companionLogOpenChat": "在主对话里看",
+  "companionLogOpenChatHint": "从主对话发消息不会同步小屋设定，也不会附上手机记忆。主机重启后，伙伴可能会使用默认设定。要沿用小屋的设定和记忆，请在小屋里发消息。",
   "companionLogOlder": "加载更早的记录",
   "companionLogSteps": "{count} 步",
   "@companionLogSteps": {
@@ -5065,9 +5128,9 @@
   "companionOrbFrameReset": "复位",
   "companionOrbFrameDone": "完成",
   "companionMenuHistory": "查看聊天记录",
-  "companionMenuRestart": "清空对话",
+  "companionMenuRestart": "新对话",
   "companionMenuRestartHint": "开始一段新对话",
-  "companionMenuRestartConfirm": "她会忘掉这段新聊的，不过旧记录还留在主机上不会删。",
+  "companionMenuRestartConfirm": "当前对话会归档到主机，记忆会保留。可在「绑定已有会话」中查找旧对话。",
   "companionMenuRemovePack": "移除素材",
   "companionMenuRemoveConfirm": "只删这台手机上的角色素材，聊天记录完好。下次进来重新导入就行。",
   "companionCreditAuthor": "作者：{name}",
@@ -5267,7 +5330,7 @@
   "companionNotConnectedTryLight": "现在连不上电脑那边。你可以检查连接，或在「对话方式」里换成轻量模式。",
   "companionHostModelUnavailable": "电脑那边还没选好模型。选好后我们再聊，或在「对话方式」里换成轻量模式。",
   "companionHostUnavailable": "电脑那边暂时接不了这次对话。检查连接和更新后再试，或在「对话方式」里换成轻量模式。",
-  "companionMenuRestartLightConfirm": "开始一段新对话。她记得的事和旧聊天记录都会保留。",
+  "companionMenuRestartLightConfirm": "记忆和旧对话会保留在本机。可在「聊天记录」中按新对话分隔线回看。",
   "companionInviteRest": "要不要陪我在软垫上歇一会儿？",
   "companionInviteAccept": "好呀",
   "companionInviteDecline": "等会儿",
@@ -5378,6 +5441,8 @@
     }
   },
   "companionVoiceNotSetUp": "先把上面的地址填好。",
+  "companionVoiceUseSystemFallback": "外接失败时用系统声音",
+  "companionVoiceUseSystemFallbackHint": "关闭后只跳过失败的那句话，后续仍用外接声音。",
   "companionVoiceFallback": "外接的声音这次没连上，先用了手机自带的声音",
   "companionGreetFirstNameless": "你好呀，以后我就住在这里了，请多指教。",
   "companionRenamed": "「{name}」……好，以后我就叫这个名字啦。",
@@ -5389,7 +5454,7 @@
     }
   },
   "companionVoicePreset": "常用服务",
-  "companionVoicePresetHint": "小米 MiMo、OpenAI、硅基流动、阿里云百炼：填个 Key 就能用",
+  "companionVoicePresetHint": "小米 MiMo、OpenAI、硅基流动、阿里云百炼、豆包语音。豆包 2.0 和 3.0 分别保存 API Key。",
   "companionVoiceService": "服务",
   "companionVoiceKeyWhere": "在 {site} 申请；存在这台手机的安全存储里",
   "@companionVoiceKeyWhere": {
@@ -5401,6 +5466,7 @@
   },
   "companionVoiceVoiceCustomHelper": "点一个，或者直接填服务给的音色 ID",
   "companionVoiceStyle": "说话风格",
+  "companionVoiceStyleDefault": "用自然、温柔、带一点俏皮的少女语气说，像在陪朋友聊天。",
   "companionVoiceStyleHelper": "描述她说话的语气，服务会照着读；留空用默认的温柔少女音",
   "companionVoiceFemale": "女声",
   "companionVoiceMale": "男声",
@@ -6251,6 +6317,11 @@
   },
   "companionScreenStatusBlind": "看不到屏幕，点开授权",
   "companionScreenStatusAway": "要先打开「她一直在」",
+  "companionScreenNotStarted": "看屏尚未启动，试试重新开启「她一直在」",
+  "companionScreenLastNoModel": "上次没有可用模型，请检查模型设置",
+  "companionScreenLastQuota": "上次已达每小时开口上限，可稍后再试或调整上限",
+  "companionScreenLastRequestFailed": "上次请求失败，请检查网络和模型设置",
+  "companionScreenLastPermission": "上次缺少看屏权限，请检查授权",
   "companionScreenVision": "也看画面",
   "companionScreenVisionHint": "不只读文字，也把画面连同最近几句聊天发给能看图的模型，好让她接得上话。发出前先在本机做隐私检查，图片不保存。",
   "companionScreenVisionTextOnly": "当前方式只能读文字；要看图得开无障碍截图和本机 OCR。",
@@ -6258,11 +6329,14 @@
   "companionScreenMemory": "看屏时的事也记住",
   "companionScreenMemoryHint": "一起看到的事、她说的话和你的回应，会记成你们的共同回忆和她的日记",
   "companionScreenMemoryNotSaved": "这个选择没能保存，重启后可能会恢复原样",
+  "companionScreenVisionUnsupported": "所选模型在这个渠道无法看图，未更改设置。请换一个模型。",
   "companionScreenVisionChoose": "选择支持图片的模型",
   "companionScreenVisionAvailable": "当前模型能看图；开着本机 OCR 才会发图，且不保存。",
   "companionScreenVisionChecking": "正在检查所选模型，先只用文字",
   "companionScreenVisionUnavailable": "当前连接或模型不能看图，看屏时只用文字",
   "companionScreenFrequency": "多久开口",
+  "companionScreenSilent": "只看",
+  "companionScreenSilentHint": "不插话，不写入聊天或长期记忆。仍会将屏幕内容发给所选模型识别，可能计费。本机只汇总当天的活动类别和预估费用，次日首次查看时重置。",
   "companionScreenQuiet": "安静",
   "companionScreenQuietHint": "很少开口，只说要紧的",
   "companionScreenNormal": "正常",
@@ -6467,6 +6541,7 @@
   "companionBindSessionDone": "已经切回这段对话啦。",
   "companionBindSessionUnsupported": "这台主机的引擎版本太旧，先升级主机再绑定旧会话吧。",
   "companionBindSessionInUse": "这段对话正绑在另一位伙伴身上。",
+  "companionBindSessionStale": "这段对话无法绑定。请选原始对话，分叉对话不能绑定。",
   "companionBindSessionFailed": "没绑上，稍后再试一次。",
   "companionHiveLineDecide": "「{room}」那边等你拿个主意：{question}",
   "@companionHiveLineDecide": {
@@ -6979,6 +7054,7 @@
   "desktopJoinFailed": "没有加入，链接可能已失效",
   "desktopHiveRooms": "群",
   "desktopHiveActivity": "动态",
+  "desktopDshNpmMissing": "这台电脑上找不到 npm。请安装含 npm 的 Node.js，重启这台电脑上的 DSH Go 后重试。",
   "desktopDshRunning": "在运行",
   "desktopDshFound": "已找到",
   "desktopNeedsPart": "还差一个运行组件",
@@ -7240,6 +7316,12 @@
   "desktopWindowTraySoftwareRender": "使用软件渲染重启",
   "desktopWindowTrayTip": "DSH Go",
   "desktopWindowTrayCheckUpdate": "检查更新",
+  "diagnosticsMemoryTitle": "应用主进程内存",
+  "diagnosticsMemoryHint": "不含独立引擎和子进程。PSS 按比例分摊共享页，RSS 全额计入，两者不能相加。",
+  "diagnosticsMemoryJava": "Java 堆",
+  "diagnosticsMemoryNative": "原生堆",
+  "diagnosticsMemoryGraphics": "图形",
+  "diagnosticsMemoryCode": "代码和资源",
   "automaticDiagnosticsRecover": "恢复本地记录",
   "automaticDiagnosticsRecoverHint": "仅恢复本机已有的分析记录，跳过旧故障，不会重新发起请求。",
   "automaticDiagnosticsTitle": "自动故障分析",
@@ -8924,6 +9006,9 @@
   "feelSection": "声音与触感",
   "feelHaptics": "触感反馈",
   "feelHapticsHint": "点按和切换时轻震；完成、等你确认、提问、出错各有自己的节奏",
+  "feelLaunchHaptics": "开屏震动",
+  "feelLaunchHapticsHint": "默认启动动画播放时轻震，不影响启动音",
+  "searchKwFeelLaunchHaptics": "开屏,震动,振动,启动震动,启动振动,开屏动画,触感",
   "feelStreamHaptics": "回复输出时轻震",
   "feelStreamHapticsHint": "回复出来时跟着轻震：文字很轻，新段落稍重，代码更脆，工具开始和返回各一下",
   "feelStreamHapticsCoarse": "这台手机的振动马达不够细腻，连着的轻震会糊成一片嗡嗡声，所以只保留点按、切换和完成这类震动",
@@ -9750,6 +9835,36 @@
     }
   },
   "roomMade": "产出",
+  "roomMadeRefresh": "刷新文件",
+  "roomMadeChanged": "文件大小或修改时间与任务完成时不同，请重新核对。",
+  "roomMadeModified": "修改时间为 {time}",
+  "@roomMadeModified": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "roomMadeDetailsOnly": "文件太大，仅显示文件信息。",
+  "roomReportReview": "待复核",
+  "roomReportMember": "成员自述",
+  "roomReportChanged": "改动文件",
+  "roomReportPassed": "通过",
+  "roomReportFailed": "未通过",
+  "roomReportSkipped": "跳过",
+  "roomReportRemaining": "待办",
+  "roomReportNewReview": "新建复核任务，写下要检查的内容",
+  "roomReportReviewTask": "复核 {task} · {text}",
+  "@roomReportReviewTask": {
+    "placeholders": {
+      "task": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "roomMadeGone": "文件不在了，或者太大，这里看不了",
   "roomMadeNoPreview": "这种文件在这里看不了",
   "hiveNowTitle": "正在进行",
@@ -10062,6 +10177,13 @@
   "hubSettingsRestartRequired": "重启引擎后生效",
   "hubSettingsRestartNow": "立即重启",
   "hubSettingsInterface": "界面",
+  "hubComposerShortcut": "输入框右侧按钮",
+  "hubComposerShortcutHint": "为这台主机选择上下文用量、ui.json 快捷动作或插件按钮。",
+  "hubComposerShortcutNone": "不显示",
+  "hubComposerShortcutContext": "上下文用量",
+  "hubComposerShortcutUnavailable": "已选按钮暂不可用",
+  "hubRecentPluginCapsules": "最近用过的插件胶囊靠前",
+  "hubRecentPluginCapsulesHint": "长按可拖动排序。开启后，点过的插件按钮会移到最前，顺序按主机保存。",
   "hubSettingsChat": "对话",
   "hubSettingsAutoCommands": "自动执行命令",
   "hubSettingsPhoneFiles": "访问手机文件",
@@ -10073,6 +10195,12 @@
   "hubSettingsPreferences": "个人偏好",
   "hubSettingsAppearance": "外观",
   "hubSettingsChatTextSize": "对话字号",
+  "hubSettingsChatFollowWindow": "对话宽度跟随窗口",
+  "hubSettingsChatFollowWindowHint": "原生对话的消息和输入框随聊天区域变宽。",
+  "hubSettingsAssistantAvatarSize": "助手头像大小",
+  "hubSettingsAssistantAvatarLocal": "立即应用到本机所有主题，不写入主题包。",
+  "hubSettingsExpandProcessDetails": "自动展开思考和工具详情",
+  "hubSettingsExpandProcessDetailsHint": "原生对话中显示思考全文与工具文本，可手动收起。",
   "hubSettingsCollapseSteps": "完成后收起过程",
   "hubSettingsCollapseStepsHint": "思考与工具调用收成一行",
   "hubSettingsWebPhoneLayout": "网页版手机布局",
@@ -10321,6 +10449,9 @@
   "hubTableTintFollowHint": "表头浅底，表身跟随正文",
   "hubTableTintNoneHint": "只剩网格线，最轻",
   "hubAbout": "关于 DSH Go",
+  "hubAboutContributors": "项目贡献者",
+  "hubAboutProjectLicense": "项目许可与素材",
+  "hubAboutProjectLicenseHint": "主体代码采用 AGPL-3.0，SDK 和示例采用 MIT。品牌与素材另有说明。",
   "hubAboutAuthor": "DSH Go 原作者",
   "hubAboutWebsite": "个人网站",
   "hubAboutBilibili": "B站主页",
@@ -10360,6 +10491,10 @@
   "hubQuickPanelSwipeHint": "在对话里从右向左滑。代码块、表格这些能横向滚动的内容不受影响。",
   "hubQuickPanelItems": "显示的入口",
   "hubQuickPanelItemsNone": "没有选择，左滑不会打开",
+  "hubDrawerFeaturesButton": "显示「全部功能」按钮",
+  "hubDrawerFeaturesButtonHint": "隐藏后，可从设置页直接打开「全部功能」。",
+  "hubDrawerSmallGroupIcons": "小号分组图标",
+  "hubDrawerSmallGroupIconsHint": "缩小置顶、文件夹和项目旁的图标，保留原有字号和点击区域。",
   "easterEggKnockHint": "再敲 {remaining} 下",
   "@easterEggKnockHint": {
     "placeholders": {
@@ -10504,6 +10639,7 @@
   "whaleIslandClaimSyncError": "Star 已核验成功！鲸屿发号服务暂时未连上，可随时轻点「同步鲸屿编号」补领全球顺号。",
   "whaleIslandClaimUnauthorized": "GitHub 登录态已失效，请重新连接后同步鲸屿编号。",
   "whaleIslandStageLoading": "正在点亮 3D 鲸屿暖灯…",
+  "whaleIslandStaticPreview": "此版本不支持 3D 鲸屿，已显示静态预览。",
   "whaleIslandStageUnavailable": "3D 鲸屿引擎暂时无法加载，可稍后重试。",
   "whaleIslandZeroScopeNote": "零仓库写权限 · 仅核验公开点星状态",
   "whaleIslandUnlockCelebration": "欢迎回家，第 {serialNo} 号鲸屿的主人",
@@ -10615,8 +10751,8 @@
   "iosPhoneLinkStepCheck": "检查连接",
   "iosPhoneLinkCheckHint": "确认 VPN、配对和开发者服务都通",
   "iosPhoneLinkCheck": "检查",
-  "iosPhoneLinkChecked": "连接正常",
-  "iosPhoneLinkReadOnly": "连接正常，可读屏和打开应用；点按、滚动和输入需使用 XCTest 增强",
+  "iosPhoneLinkChecked": "上次连接检查通过，未测试读屏或打开应用",
+  "iosPhoneLinkReadOnly": "上次连接检查通过。点按、滚动和输入需 XCTest 增强",
   "iosPhoneLinkErrorServices": "当前开发者服务不支持此 CoreDevice 连接（已有镜像时重下未必有效）。\n\n请改用 XCTest 增强或手动操作。",
   "iosPhoneLinkDdi": "开发者镜像",
   "iosPhoneLinkDdiHint": "部分功能需要，约 17 MB。下载自第三方 DeveloperDiskImage 镜像仓库（非 Apple 官网），经固定哈希校验后再由 Apple 为本机个性化。",
@@ -10660,11 +10796,14 @@
   "iosSpeechCallEndNoRecognizer": "尚无可用的语音识别方式：请登录 DeepSeek 账号、填 API Key 或配置其他云端识别。\n\niOS 暂不支持下载本地语音模型。",
   "iosSpeechCallEndNoRecognizerSignedIn": "当前连接无法用已登录账号识别录音（如经 DSH Remote 中继）。\n\n请填 DeepSeek API Key 或配置其他云端识别（iOS 暂不支持本地语音模型）。",
   "iosPhoneLinkErrorPairingRejected": "手机不认这份配对凭据。重新生成一份再导入。",
-  "iosPhoneLinkErrorDdiNeeded": "需要先准备开发者镜像。",
+  "iosPhoneLinkErrorDdiNeeded": "请先挂载开发者镜像。检查连接不会自动下载或挂载。",
   "iosPhoneLinkErrorDdiDownload": "镜像下载没成功。检查网络后再试。",
   "iosPhoneLinkErrorDdiIntegrity": "下载的镜像没通过校验，已经丢掉了。",
   "iosPhoneLinkErrorDdiUnsupported": "没有适合这台手机型号或系统版本的镜像。",
-  "iosPhoneLinkErrorDdiMount": "挂载没成功。已经在用的其他镜像不会被替换。",
+  "iosPhoneLinkErrorDdiMount": "开发者镜像挂载失败。",
+  "iosPhoneLinkErrorDdiPersonalization": "镜像个性化失败，请检查网络后重试。",
+  "iosPhoneLinkErrorDdiPresent": "设备上已有其他镜像，不会自动替换。",
+  "iosPhoneLinkErrorMediaBusy": "另一条媒体连接正在占用设备，结束后再试。",
   "iosPhoneLinkErrorClipboardChanged": "之后又复制过别的内容，所以没有恢复。",
   "iosPhoneLinkFaulted": "上一次连接没能确认已经关掉",
   "iosPhoneLinkFaultedHint": "为避免两条连接同时控机，已暂停新连接。\n\n若旧连接稍后确认关闭会自动恢复；若一直未恢复，请从后台划掉 App 并重新打开。",
@@ -10721,6 +10860,8 @@
   "launchSoundHint": "视频自带的声音，手机静音或振动时不响",
   "launchReplace": "更换图片或视频",
   "launchPreview": "预览",
+  "launchFooterPictures": "静态图片和动图最多 8 MB。每次启动时播放一遍，点击可跳过",
+  "launchPickerUnavailable": "无法打开文件选择器",
   "launchFooter": "图片、动图 8 MB 以内，视频 30 MB 以内。冷启动时完整播放一遍，轻点可跳过",
   "launchChanged": "启动画面已更换",
   "launchChangedSize": "启动画面已更换 · {size}",
@@ -10744,6 +10885,10 @@
   "iconShortcutHint": "拖动或双指缩放",
   "iconShortcutName": "名称",
   "iconShortcutAdd": "添加到桌面",
+  "iconShortcutChatAdd": "添加图片快捷方式到桌面",
+  "iconShortcutChatNote": "点按快捷方式即可打开这个对话。再次添加会更新这个对话的图片快捷方式。部分桌面会在图标上加一个小标。",
+  "iconShortcutChatUnavailable": "这个对话当前不可用，请回到对话列表重试。",
+  "iconShortcutChatUpdated": "已更新桌面快捷方式",
   "iconShortcutNote": "系统不允许把桌面图标换成任意图片，这里会另放一个打开 DSH Go 的快捷方式；部分桌面会在它的角上加一个小标",
   "iconShortcutAdded": "已添加到桌面",
   "iconShortcutConfirm": "在弹出的窗口里确认",
@@ -10771,6 +10916,7 @@
   "linuxStageTools": "安装工具",
   "linuxEngineOffline": "本机引擎没在运行，启动引擎后再来开启。",
   "linuxRequestFailed": "没能和引擎通信，请稍后重试。",
+  "linuxAssetsUnavailable": "当前安装包缺少可用的 Linux 组件。请换用包含 Linux 组件的 App 版本。重启 App 或重装 Linux 都无法补齐组件。",
   "linuxRestartRequired": "Linux 已经停止，重新打开 App 后才能再开启。",
   "linuxReopenApp": "重新打开 App",
   "linuxReopenFailed": "没能自动重新打开，请手动退出 App 再打开。",
@@ -10818,6 +10964,9 @@
   "linuxProxyLoopbackNote": "127.0.0.1 指的是这台手机，不是电脑。",
   "linuxProxyUrlInvalid": "请填 http:// 或 https:// 开头的地址，例如 http://127.0.0.1:7890",
   "searchKwLinux": "Linux,终端,命令行,虚拟机,gh,GitHub CLI,python,pip,代理",
+  "notifyHideDetails": "隐藏对话详情",
+  "notifyHideDetailsHint": "系统通知与实时活动只显示状态。点开对话查看内容并确认。",
+  "searchKwNotifyHideDetails": "隐私 锁屏 通知 预览 隐藏 摘要 审批",
   "liveThinking": "正在思考",
   "liveWorking": "正在干活",
   "liveJuggling": "子代理在帮忙",
@@ -10855,7 +11004,7 @@
   "liveSettingsTitle": "实时活动",
   "liveSettingsSwitch": "显示实时活动",
   "liveSettingsSubtitle": "干活、等你确认或操控手机时，把进度挂在状态栏、锁屏或灵动岛上",
-  "liveSettingsFooter": "基于 Android 16 Live Updates 与 HyperOS 焦点通知：支持 Pixel、OPPO/一加/realme ColorOS 16（流体云）、荣耀 MagicOS 10（灵动胶囊）、小米/Redmi HyperOS 3.1+（超级岛）与焦点通知、三星 One UI 8+（Now Bar）及海外版 vivo OriginOS 6。",
+  "liveSettingsFooter": "需要系统提供 Android 16 实时更新（Live Updates）或 HyperOS 焦点通知。同一机型的不同系统版本也可能有差异，具体显示位置和样式由系统决定。",
   "liveUnsupported": "当前系统不支持实时活动",
   "liveBlockedTitle": "实时活动权限未开",
   "liveBlockedText": "请到系统设置为 DSH Go 开启「实时活动」（部分机型叫「流体云」）。",
@@ -10953,6 +11102,7 @@
   "localEnvSignInNeedsRuntime": "需要本机运行环境",
   "localEnvSignInInstallFirst": "安装后即可登录",
   "engineStartReopensApp": "引擎每次打开 App 只能启动一次，再启动会重新打开 App。",
+  "engineLifecycleRetry": "前后台状态尚未同步，本机任务可能仍在暂停或运行；正在重试。",
   "engineReopenFailed": "引擎要重新打开 App 才能再启动，请手动重开一次。",
   "engineCapShell": "命令行",
   "engineCapShellBuiltin": "内置 {count} 个命令",
@@ -10993,16 +11143,16 @@
   "marketFlagInstallScriptsBody": "安装时会自动运行包里的脚本（preinstall、install 或 postinstall）",
   "marketFlagNativeCode": "含原生程序",
   "marketFlagNativeCodeBody": "包里有编译好的原生程序（.node、binding.gyp 或二进制文件），没法直接阅读",
-  "marketFlagShell": "执行命令",
-  "marketFlagShellBody": "代码里会调用系统命令（child_process）",
+  "marketFlagShell": "疑似执行系统命令",
+  "marketFlagShellBody": "自动检查发现疑似调用系统命令的代码，可能误报。安装前请核对源码。",
   "marketFlagNetwork": "联网",
   "marketFlagNetworkBody": "代码里会发起网络请求（fetch、http、WebSocket）",
-  "marketFlagFilesystem": "写工作区外的文件",
-  "marketFlagFilesystemBody": "会写入工作区以外的路径",
+  "marketFlagFilesystem": "含文件写入代码",
+  "marketFlagFilesystemBody": "自动检查发现写文件的调用，无法确认写入位置是否在工作区内。",
   "marketFlagObfuscated": "代码难以审阅",
   "marketFlagObfuscatedBody": "有压缩或混淆过的大文件，看不出它做什么",
-  "marketFlagNotAdapted": "未适配 DSH Go",
-  "marketFlagNotAdaptedBody": "没有声明 DSH Go 原生协议，在 App 里没有原生界面",
+  "marketFlagNotAdapted": "未检测到原生界面",
+  "marketFlagNotAdaptedBody": "自动检查未发现原生界面。插件仍可能通过工具提供功能。",
   "marketFlagOtherBody": "自动检查报告的其他特征",
   "marketChecksTitle": "自动检查",
   "marketChecksClean": "没有发现风险特征",
@@ -12226,6 +12376,8 @@
   "phoneFailureLaunchHint": "查看日志了解原因，或连接远程主机继续使用",
   "phoneFailureTawcHint": "PRoot 启动本机引擎失败，可改用 tawcroot 启动，原有运行环境和数据不受影响。",
   "phoneFailureRetryWithTawcroot": "用 tawcroot 启动",
+  "phoneFailureReinstallEngine": "仅重装引擎层",
+  "phoneFailureReinstallEngineBody": "将用安装包内的 DSH、Node.js、pnpm 和启动脚本替换现有版本，覆盖对这些文件的修改，然后按当前模式启动。保留 Linux 主目录（/root）、工作区、个人配置和插件。",
   "phoneFailureNoSpaceHint": "清理一些空间后重试",
   "phoneFailureStartup": "DSH 启动失败",
   "phoneFailureCrashedEarly": "DSH 启动后很快崩溃了",
@@ -12566,11 +12718,15 @@
   "phoneAutoCollapseHint": "闲置一会儿自动缩成小球；关闭后仅手动点击才收起",
   "phoneEdgeGlow": "屏幕边缘光效",
   "phoneEdgeGlowHint": "操控时屏幕四周的流光",
+  "phoneGlowOnActionOnly": "仅在执行手机操作时亮起",
+  "phoneGlowOnActionOnlyHint": "思考、暂停或等你确认时熄灭",
   "phoneSystemIsland": "用系统灵动岛显示",
   "phoneSystemIslandHint": "在支持 Android 16 实时更新或 HyperOS 焦点通知的机型上（小米、OPPO/一加/realme、荣耀、Pixel、三星等），用系统灵动岛或状态栏胶囊替代悬浮条",
   "phoneSystemIslandOff": "需先在通知设置开启「实时活动」，未开启时仍显示悬浮条",
   "phoneSystemIslandUnsupported": "这台手机没有可用的系统灵动岛，用悬浮条",
   "phoneDeveloperOptions": "开发者选项",
+  "phoneStartupTimeout": "本机引擎启动超时",
+  "phoneStartupTimeoutHint": "从下次启动起，等待引擎返回连接信息的时间。启动较慢时可延长，默认 3 分钟。",
   "phoneDirectEngine": "直接启动本机引擎",
   "phoneDirectHint": "实验功能，默认关闭，下次启动生效。\n\n部分机型（如 Android 16）会拦截直接启动，届时自动回退兼容启动，数据不受影响。",
   "phoneDirectFailedHint": "直接启动未成功，已自动切回兼容启动。停掉引擎后可重新打开再试。",
@@ -13907,6 +14063,7 @@
   "pluginsMarketTitle": "插件市场",
   "pluginsConnectToManage": "连上引擎后管理插件",
   "pluginsSafeModeOperationsBlocked": "安全模式下不能安装或卸载插件",
+  "pluginsRemoteNativeHint": "通过 DSH Remote 连接时，聊天里不显示主机插件的原生按钮和子代理状态。可在主机上打开桌面版查看。",
   "pluginsRelayToggleOnly": "{host} · 经中转只能开关，安装请在那台电脑上进行",
   "@pluginsRelayToggleOnly": {
     "placeholders": {
@@ -15052,6 +15209,7 @@
   "remoteErrBrowserSignInUnsupported": "服务器不支持浏览器登录",
   "remoteErrTooManyRequests": "请求太频繁",
   "remoteErrHostUnreachable": "没能连上远程主机",
+  "remoteErrTlsHandshake": "TLS 握手失败，请检查服务器地址和 HTTPS 配置",
   "remoteErrRemoteConnection": "远程连接失败",
   "remoteOnline": "在线",
   "remoteOffline": "离线",
@@ -15078,6 +15236,7 @@
   "remoteErrDshMissing": "主机未安装 dsh，请安装后重试，或在启动命令填完整路径",
   "remoteStartCommandExample": "启动命令示例：~/.nvm/versions/node/v22.0.0/bin/dsh web",
   "remoteErrDshStartTimeout": "远端 DSH 启动超时",
+  "remoteErrDshLaunchPending": "远端托管 DSH 正在运行，尚未读到启动地址。请稍候或检查启动日志。",
   "remoteErrDshExited": "远端 DSH 启动后立即退出",
   "remoteErrDshStart": "没能在远端启动 DSH",
   "remoteExitCode": "退出码 {code}",
@@ -15760,6 +15919,8 @@
   "remoteDirectoryDocumentsPath": "手机存储/Documents",
   "remoteDirectoryLocations": "位置",
   "remoteDirectoryRecent": "最近",
+  "remoteDirectoryPathHint": "D:/work 或 /home/me",
+  "remoteDirectoryDriveHelp": "可从任意文件夹开始浏览。在 Windows 上，输入 D:/ 后点「前往」即可从 D 盘根目录开始。",
   "remoteDirectoryEnterPath": "输入路径",
   "remoteDirectoryGo": "前往",
   "remoteDirectoryAbsolutePath": "写完整路径，如 /root/workspace 或 C:/Users/me",
@@ -16077,6 +16238,9 @@
   "devicesLoadFailed": "没能读取设备列表",
   "devicesUnavailable": "这台主机不提供设备列表",
   "devicesThisDevice": "当前设备",
+  "devicesSignOutBlocked": "当前连接不支持远程退出，请从另一台已登录的设备操作。",
+  "devicesReadOnly": "主机未识别当前设备，此列表只读。请用已登录的其他设备操作。",
+  "devicesCurrentHint": "不能在这里退出当前设备。使用 DSH Remote 时，可回到「远程主机」的账号卡片退出，也可从另一台设备操作。",
   "devicesOnline": "在线",
   "devicesLastSignIn": "{when}登录",
   "@devicesLastSignIn": {
@@ -16261,6 +16425,8 @@
   "remoteSshAgentHostFooter": "仅需远端已安装 Node 22+，首次连接时自动部署轻量 Agent 主机。",
   "remoteSshJoinHive": "自动加入蜂巢",
   "remoteSshJoinHiveHelp": "打开后无需切换主机，蜂巢里也能直接调度它的 Agent",
+  "remoteHostAlias": "设置主机备注",
+  "remoteHostAliasHint": "仅本机可见，留空恢复原名",
   "remoteRemoveHost": "移除主机",
   "remoteRemoveHostTitle": "移除「{name}」？",
   "@remoteRemoveHostTitle": {
@@ -16592,6 +16758,7 @@
   "searchKwHelp": "帮助,教程,问 AI,怎么用,说明",
   "searchKwCommunity": "交流群,QQ 群,论坛,反馈",
   "searchKwStar": "GitHub,星标,点赞",
+  "searchKwContributors": "作者,开发者,致谢,GitHub",
   "searchKwLicenses": "许可证,开源,License",
   "searchKwDarkMode": "深色,浅色,暗色,夜间,深色模式,跟随系统,外观",
   "searchKwAccent": "颜色,主题色,强调色,壁纸,取色",
@@ -16647,6 +16814,7 @@
   "searchSuggestPermission": "权限",
   "searchSuggestTextSize": "字号",
   "searchCommon": "常用",
+  "searchClearHistory": "清空搜索记录",
   "searchRecent": "最近",
   "searchFeatures": "功能",
   "searchNoResults": "没有找到相关设置",
@@ -16888,6 +17056,8 @@
   "shellApiKeyIncompleteWarning": "Key 似乎不完整，确认复制了整串",
   "shellBrowserUrlCopied": "没能打开浏览器，网址已复制",
   "shellSaveTryAgain": "没能保存，再试一次",
+  "shellLinuxKeyringUnavailable": "无法访问系统密钥环。请安装并启动支持 Secret Service 的密钥环（如 GNOME Keyring），解锁后重试。",
+  "shellLinuxKeyringLocked": "系统密钥环已锁定，请先解锁再试。",
   "shellApiKeyUpdated": "API Key 已更新",
   "shellReplaceApiKey": "更换 API Key",
   "shellEnterApiKey": "输入 API Key",
@@ -17040,6 +17210,13 @@
     }
   },
   "shellFolders": "文件夹",
+  "shellNoCompletedChats": "没有已完成的对话",
+  "shellCodexArchiveConfirm": "归档后，这条会话将从历史列表移除。Codex 会在主机上保留记录，不会永久删除。",
+  "shellMuteResults": "静音结果通知",
+  "shellUnmuteResults": "恢复结果通知",
+  "shellMuteResultsHint": "只影响本对话完成、出错或停止的提醒。确认和提问照常。",
+  "shellCopySessionId": "复制会话 ID",
+  "shellDeleteSelectedVersions": "只删除所选版本，其他版本仍会显示在对话列表中。",
   "shellNoRunningChats": "没有运行中的对话",
   "shellNoPendingChats": "没有待确认的对话",
   "shellNoUnreadChats": "没有未读对话",
@@ -17082,6 +17259,9 @@
   },
   "shellMoveToFolder": "移到文件夹",
   "shellMoveOutOfFolder": "移出文件夹",
+  "shellLinkWorkspace": "关联工作区",
+  "shellLinkWorkspaceHint": "只自动收纳关联后新出现的对话。每个工作区可关联一个文件夹，已经归类或手动移出的对话不会移动。",
+  "shellLinkWorkspaceOff": "不自动收纳",
   "shellDeleteFolder": "删除文件夹",
   "shellDragToReorder": "拖动排序",
   "shellSelectChats": "选择对话",
@@ -18094,6 +18274,7 @@
   "porchFailOuting": "她还没回来",
   "porchFailNeighborGone": "对方正在深潜，暂时找不到他家",
   "porchFailNoModel": "先在设置里配好模型，她才能出门",
+  "porchFailModelRequest": "模型请求失败，请重试或换个模型",
   "porchFailRateLimited": "太频繁了，歇一会儿再来",
   "porchFailVisit": "她半路折回来了，晚点再出门试试",
   "porchFailDraft": "这次没写成，再试一次，或者换个模型",
@@ -18145,6 +18326,8 @@
   "porchShareMemories": "串门时可以聊起你们的事",
   "porchShareMemoriesHint": "挑一件最近的小事聊，隐去私人信息",
   "speechReadAloud": "朗读",
+  "speechReadAloudPause": "暂停朗读（当前片段播完后生效）",
+  "speechReadAloudResume": "继续朗读",
   "speechReadAloudStop": "停止朗读",
   "speechReadSection": "朗读",
   "speechReadFooter": "回复下方的朗读键、伙伴小屋和语音通话都用这个声音。",
@@ -18196,6 +18379,9 @@
   "speechCallCutEarly": "（你刚开口我就打断了你，这条回答我没听到。）",
   "speechCallCue": "思考提示音",
   "speechCallCueHint": "回答一时没出声时，轻响一声表示还在想",
+  "speechCallIdle": "空闲自动挂断（分钟）",
+  "speechCallIdleHint": "只在等待你开口时计时，听到说话声后重新计时。",
+  "speechCallEndIdle": "因长时间没有对话，已挂断",
   "speechCallBackground": "后台保持通话",
   "speechCallBackgroundHint": "切到其他应用或锁屏时继续通话；关闭后或系统收回后台权限时会结束",
   "speechLiveSection": "实时字幕",
@@ -18336,7 +18522,14 @@
       }
     }
   },
-  "phoneStartupTokenTimeout": "启动超时（180 秒未收到启动标记），请查看日志。",
+  "phoneStartupTokenTimeout": "启动超时（{seconds} 秒未收到启动标记），请查看日志。",
+  "@phoneStartupTokenTimeout": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
   "phoneStartupPortNotReady": "已收到启动标记，但本机端口未就绪，请查看日志。",
   "stateDiagnosticsSubject": "DSH Go 诊断包",
   "stateStoragePermission": "没有存储权限，存不进「下载」",
@@ -18439,8 +18632,11 @@
   "stateUnexpectedError": "出了点问题",
   "stateGroupChat": "群聊",
   "stateBotNewMessage": "Bot 有新消息",
+  "stateChatSubagentOwned": "此会话由子代理管理，请在父会话中操作。",
   "stateChatAgentBusy": "AI 正忙，稍后再试",
-  "stateChatWriterHeld": "这个对话正在别处使用",
+  "stateChatWriterHeld": "另一个 DSH 进程正在使用这个对话。请等任务结束，在另一端关闭对话后重试。",
+  "stateChatSubagentModelUnavailable": "子代理暂时不能切换模型",
+  "stateChatSubagentModelUnconfirmed": "模型可能已切换，请重新打开子对话确认",
   "stateChatModelUnavailable": "这个模型现在用不了",
   "stateChatAttachmentInvalid": "这个附件发不了",
   "stateChatForkUnavailable": "这里不能分叉",
@@ -18458,6 +18654,28 @@
   "stateChatSyncInterrupted": "对话同步中断",
   "stateChatSynchronizing": "正在同步对话",
   "stateChatSyncRetry": "重新同步",
+  "stateChatSyncReceiving": "正在接收对话 · {received}/{total} 块",
+  "@stateChatSyncReceiving": {
+    "placeholders": {
+      "received": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stateChatSyncPreparing": "正在整理对话",
+  "stateChatSyncCancelled": "同步已取消。再次同步会重新下载对话。",
+  "stateChatSyncRetrying": "正在第 {attempt} 次重试同步",
+  "@stateChatSyncRetrying": {
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      }
+    }
+  },
+  "stateChatSyncSlow": "网络较慢，仍在等待下一块",
   "stateChatSyncRequired": "对话尚未同步，请重新同步后再试",
   "stateChatAutoApproveFailed": "自动允许失败",
   "stateCommandMissing": "没有这个指令",
@@ -18466,6 +18684,7 @@
   "stateChatTextOnlyModel": "模型未声明识图，已按文件发送。可换模型，或将其输入设为「文本和图片」",
   "stateAttachmentUploadFailed": "附件上传失败",
   "stateChatImageModelRequired": "模型未声明识图。请换模型，或将其输入设为「文本和图片」后再发",
+  "stateChatSendUnconfirmed": "等待回复超时，主机可能已收到消息。请查看对话后再决定是否重试。",
   "stateSendFailed": "发送失败",
   "stateChatStopFailed": "没能停下，再试一次",
   "stateChatTurnEnded": "这一轮已经结束，消息会作为新一轮发送",
@@ -19738,6 +19957,7 @@
   "tavernExportChatFailed": "没能导出这段对话",
   "tavernLorebook": "世界书",
   "tavernLorebookSubtitle": "卡里自带的条目",
+  "tavernLorebookSearch": "搜索条目名称、关键词和正文",
   "tavernLorebookEntries": "{count} 条",
   "@tavernLorebookEntries": {
     "placeholders": {
@@ -20338,6 +20558,37 @@
       }
     }
   },
+  "tavernPromptLimit": "自动清理新请求详情",
+  "tavernPromptLimitHint": "开启后，每段对话只保留最近两次成功请求的完整内容。以前保存的内容不受影响。",
+  "tavernPromptCleanup": "清理旧请求详情",
+  "tavernPromptCleanupHint": "保留每段对话最近两次成功请求的详情，压缩数据库",
+  "tavernPromptCleanupConfirm": "每段对话保留最近两次成功请求的详情。更早的完整提示词将永久删除，聊天内容、分支和用量统计都会保留。需要留底的话，请先备份整个酒馆。",
+  "tavernPromptCleaning": "正在清理请求详情并压缩数据库…",
+  "tavernPromptCleaned": "已清理 {count} 条请求详情，释放 {size}",
+  "@tavernPromptCleaned": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "tavernPromptCompactFailed": "已清理 {count} 条请求详情。压缩未完成，腾出空间后可再次清理。",
+  "@tavernPromptCompactFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tavernPromptCleanupBusy": "酒馆正忙，请等生成或备份结束后再清理",
+  "tavernPromptCleanupFailed": "没能清理请求详情，请稍后重试",
+  "tavernPromptMissing": "未保留完整提示词",
+  "tavernCardStorage": "管理角色卡存储",
+  "tavernCardStorageFileFailed": "无法读写角色卡文件。请检查存储空间和权限。若文件损坏或缺失，请先从备份恢复。",
+  "tavernCardStorageHint": "按占用空间从大到小排列，无需打开角色卡就能删除",
   "tavernStorage": "存储占用",
   "tavernStorageCounting": "正在计算…",
   "tavernStorageCharacters": "角色卡",
@@ -20522,6 +20773,8 @@
   "tavernDirectorAutoNote": "只对这段对话。每隔几个回合多请求一次模型，会多用一些额度。",
   "tavernDirectorRun": "让导演想一想",
   "tavernDirectorRunning": "导演在想…",
+  "tavernDirectorInjectBeat": "让下一拍影响回复",
+  "tavernDirectorInjectBeatNote": "关闭后仍可查看下一拍、选用建议。自动和手动生成的下一拍都不会加入提示词。",
   "tavernDirectorBeat": "下一拍",
   "tavernDirectorSuggestions": "你可以…",
   "tavernDirectorSuggestionsNote": "点一条放进输入框",
@@ -21758,14 +22011,14 @@
   "updateInstallUnconfirmedMessage": "安装包已保留。可先检查系统提示，再重试或用系统安装器打开。",
   "updateSignatureMismatch": "签名不一致，不能直接覆盖",
   "updateSignatureMismatchMessage": "当前已装版本签名不同（多为测试包），需先卸载旧版再装新版。\n\n注意：卸载会清空所有对话、Linux 环境和设置。",
-  "updateWrongPackage": "不是 DSH 的安装包",
-  "updateWrongPackageMessage": "下载到的文件不对，已删除，请稍后重试。",
+  "updateWrongPackage": "包名不匹配，不能覆盖安装",
+  "updateWrongPackageMessage": "请核对当前版本的来源，选择与已安装应用包名一致的更新包。",
   "updateDowngradeBlocked": "不能降级安装",
   "updateDowngradeBlockedMessage": "手机上的 DSH 比这个安装包还新。",
   "updateIncompatible": "和这台手机不兼容",
   "updateIncompatibleMessage": "安装包要求的系统版本或处理器架构和手机不符。",
-  "updatePackageCorrupt": "安装包已损坏",
-  "updatePackageCorruptMessage": "已删除，请重新下载。",
+  "updatePackageCorrupt": "系统无法识别此安装包",
+  "updatePackageCorruptMessage": "请核对安装包的来源和设备兼容性，再重新下载。",
   "updateInstallBlocked": "安装被拦截了",
   "updateInstallBlockedMessage": "请在系统弹窗中允许安装。若被系统直接拦截（小米等机型），可在下方「安装路线」改用 Shizuku 或本机 ADB，无需重签。",
   "updateInstallIncomplete": "安装没有完成",
@@ -22593,6 +22846,7 @@
   "viewNewChatDefault": "默认",
   "viewNewChatUnavailable": "不可用",
   "viewNewChatChange": "更改",
+  "viewNewChatPermissionGone": "原权限已不可用，请重新选择",
   "viewNewChatModesFailed": "没能设置预设或权限，消息还没发出",
   "viewGreetingMorning": "早上好",
   "viewGreetingNoon": "中午好",
@@ -22830,6 +23084,14 @@
   "viewShareAsImage": "图片",
   "viewShareAsFile": "文件",
   "viewShareAsText": "文字",
+  "viewShareRecap": "复盘",
+  "viewShareRecapHint": "仅基于当前已加载的消息。摘录可能含有私人信息，分享前请检查。",
+  "viewShareRecapSpan": "消息时间跨度",
+  "viewShareRecapCommands": "命令工具调用",
+  "viewShareRecapWrites": "成功返回的写入和编辑调用",
+  "viewShareRecapFailures": "报错的工具调用",
+  "viewShareRecapPrompt": "首条提问摘录",
+  "viewShareRecapReply": "最近回复摘录",
   "viewShareRedacted": "密钥已隐藏",
   "viewShareAdjust": "调整",
   "viewShareTooLarge": "超过 {value} MB，请缩小范围",
@@ -24191,6 +24453,8 @@
     }
   },
   "voiceSettingsFailed": "没能读取语音设置，请重试",
+  "voiceHoldEmptyField": "长按空输入框说话",
+  "voiceHoldEmptyFieldHint": "关闭后，长按空输入框可粘贴文字，仍可按住麦克风说话。",
   "voiceModeSection": "识别方式",
   "voiceModelSection": "语音模型",
   "voiceModelFooter": "下载后在手机上识别中文、英文、粤语、日语和韩语，录音不出手机。",
@@ -24347,10 +24611,10 @@
   "wallpaperPreviewPaused": "预览 · 已暂停动态播放",
   "wallpaperPreviewReducedMotion": "预览 · 减少动效仅显示首帧",
   "wallpaperPreviewLightweight": "预览 · 轻量模式仅显示首帧",
-  "wallpaperFooter": "用于首页、对话和抽屉。提亮在浅色模式、压暗在深色模式下各自生效。PNG、JPEG、WebP、GIF，15 MB 以内",
-  "wallpaperFooterMedia": "用于首页、对话和抽屉。提亮在浅色模式、压暗在深色模式下各自生效。图片（PNG、JPEG、WebP、GIF）15 MB 以内，MP4 视频 30 MB 以内，循环播放，声音默认关闭",
+  "wallpaperFooter": "用于首页、对话和抽屉。提亮在浅色模式、压暗在深色模式下各自生效。PNG、JPEG、WebP、GIF，25 MB 以内",
+  "wallpaperFooterMedia": "用于首页、对话和抽屉。提亮在浅色模式、压暗在深色模式下各自生效。图片（PNG、JPEG、WebP、GIF）25 MB 以内，MP4 视频 30 MB 以内，循环播放，声音默认关闭",
   "wallpaperChanged": "壁纸已更换",
-  "wallpaperTooLarge": "图片超过 15 MB",
+  "wallpaperTooLarge": "图片超过 25 MB",
   "wallpaperOverLimit": "文件超过 30 MB",
   "wallpaperUnsupported": "支持 PNG、JPEG、WebP 和 GIF",
   "wallpaperUnsupportedMedia": "支持 PNG、JPEG、WebP、GIF 和 MP4",
@@ -24369,6 +24633,8 @@
   "webTitle": "DSH 网页版",
   "webSshAppOnly": "经 SSH 隧道的地址只能在 App 内打开",
   "webRelayUnavailable": "经 DSH Remote 中转时打不开网页版，请在那台电脑上打开",
+  "webMissingStructuredClone": "当前网页内核缺少 structuredClone，插件加载失败。请更新 Android 系统 WebView 后重新打开。",
+  "webWindowsUnavailable": "无法打开本机网页版，请确认已安装 Microsoft Edge WebView2 运行时",
   "webSshHost": "SSH 主机",
   "webLocalAppOnly": "本机地址带启动令牌，只能在 App 内打开",
   "webEngineStatus": "引擎状态",
@@ -24544,6 +24810,7 @@
   "workshopErrorNetwork": "网络不通，稍后再试。",
   "workshopErrorTimeout": "请求超时，稍后再试。",
   "workshopErrorServer": "工坊服务暂时异常，稍后再试。",
+  "workshopErrorCapacity": "工坊服务器容量已满，需要维护者处理。请等容量恢复后再试。",
   "workshopErrorRateLimited": "操作太频繁了，过一会儿再试。",
   "workshopErrorBadData": "工坊返回数据异常，已忽略，请稍后再试。",
   "workshopErrorCatalogChanged": "这个作品刚刚有变化，请刷新后再看。",
@@ -24705,7 +24972,9 @@
   "workshopMineAboutPending": "已经提交，正在等审核。通过后会出现在「发现」里。",
   "workshopMineAboutApproved": "审核通过了。现在是否公开，以「发现」里看到的为准。",
   "workshopMineAboutRejected": "没有通过审核。",
-  "workshopMineAboutWithdrawn": "已经撤回，不能恢复。",
+  "workshopMineAboutWithdrawn": "撤回后无法恢复。工坊服务端保留这条记录用于审计，不能删除。你可以在「全部」列表中隐藏已撤回的投稿。",
+  "workshopMineHideWithdrawn": "在本机隐藏已撤回的投稿",
+  "workshopMineAllHidden": "已加载的投稿都已隐藏。关闭开关可重新显示。",
   "workshopMineAboutDraft": "文件还没有传完，不会进入审核。",
   "workshopMineReviewReason": "审核意见",
   "workshopMineWithdrawReason": "撤回原因",
@@ -24860,7 +25129,9 @@
   "workshopPublishRecordKept": "结果已经确认，但本机的投稿记录没能清掉。",
   "workshopPublishLeftovers": "本机临时文件未能清理。",
   "workshopPublishPendingTitle": "有一份投稿还没结束",
-  "workshopPublishPendingMessage": "上次投稿未完成。继续会沿用同一份内容，不会重复提交。",
+  "workshopPublishPendingMessage": "本机没有保存到确认结果，暂时无法判断工坊是否已收到。继续投稿会核对原来的投稿，未完成时接着提交。",
+  "workshopPublishLocalStart": "本机开始时间",
+  "workshopPublishCapacityUnknown": "工坊服务器容量已满，需要维护者处理。请保留这条记录，等容量恢复后在这里查询结果，沿用原投稿，避免重复提交。",
   "workshopPublishPendingLocked": "本次内容已锁定，暂时不能修改或更换；问题解决后可继续提交。",
   "workshopPublishPendingUnsent": "这次还没有发出去。问题解决后可继续提交，也可返回修改资料或重选。",
   "workshopPublishEditUnsent": "回去修改",

@@ -74,6 +74,8 @@ class _InteractionChat extends FakeChatController {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('interaction follows selection, foreground resume, and screen disposal', (tester) async {
     usePhoneView(tester);
     final harness = ChatHarness(session: 'a');
@@ -163,6 +165,16 @@ void main() {
     );
     expect(find.text('连接已断开'), findsOneWidget);
     expect(find.text('对话同步中断'), findsOneWidget);
+  });
+
+  testWidgets('the local header clears the old disconnect and still shows a real loss', (tester) async {
+    final harness = ChatHarness(session: 's1');
+    await pumpScreen(tester, harness);
+    for (final state in [DshConnectionState.closed, DshConnectionState.connected, DshConnectionState.closed]) {
+      harness.controllers['s1']!.emit(ChatState(loading: false, connection: state));
+      await pumpFrames(tester);
+      expect(find.text('连接已断开'), state == DshConnectionState.connected ? findsNothing : findsOneWidget);
+    }
   });
 
   testWidgets('header and drawer recover the same remote host independently of chat sync', (tester) async {
@@ -328,7 +340,7 @@ void main() {
         await pumpScreen(tester, harness);
         expect(tester.widget<TextField>(field).decoration!.hintText, count == 1 ? '输入回答…' : '等你回答');
         await tester.enterText(field, '蓝色');
-        await tester.pump();
+        await pumpFrames(tester);
         expect(find.text(count == 1 ? '发送文字将回答待答问题' : '发送新消息'), findsOneWidget);
         expect(tester.widget<ChatHeader>(find.byType(ChatHeader)).status.label, '等你回答');
         await tester.tap(find.byIcon(AppIcons.send));
@@ -364,7 +376,7 @@ void main() {
       await pumpScreen(tester, harness);
       harness.controllers['s1']!.answerSucceeds = false;
       await tester.enterText(field, '蓝色');
-      await tester.pump();
+      await pumpFrames(tester);
       await tester.tap(find.byIcon(AppIcons.send));
       await pumpFrames(tester);
       expect(tester.widget<TextField>(field).controller!.text, '蓝色');
@@ -396,7 +408,7 @@ void main() {
           .insertContent(KeyboardInsertedContent(mimeType: 'image/png', uri: 'content://test/image', data: tinyPng));
       await tester.pump();
       await tester.enterText(field, '看图');
-      await tester.pump();
+      await pumpFrames(tester);
       expect(find.text('发送新消息'), findsOneWidget);
       expect(find.text('发送文字将回答待答问题'), findsNothing);
       await tester.tap(find.byIcon(AppIcons.send));
@@ -426,7 +438,7 @@ void main() {
       await pumpScreen(tester, harness);
       containerOf(tester).read(composerQuoteProvider.notifier).set('s1', '引用原文');
       await tester.enterText(field, '另外说一句');
-      await tester.pump();
+      await pumpFrames(tester);
       expect(find.text('发送新消息'), findsOneWidget);
       expect(find.text('发送文字将回答待答问题'), findsNothing);
       await tester.tap(find.byIcon(AppIcons.send));
@@ -508,6 +520,13 @@ void main() {
       await tester.pump();
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller!.text, defaultSuggestions.first.prompt);
+
+      await tester.enterText(find.byType(TextField), '未发出的草稿');
+      await tester.pump();
+      await tester.tap(find.text(defaultSuggestions.last.label));
+      await tester.pump();
+      expect(field.controller!.text, '未发出的草稿\n${defaultSuggestions.last.prompt}');
+      expect(field.controller!.selection.baseOffset, field.controller!.text.length);
     });
 
     testWidgets('first send creates, selects, then sends', (tester) async {
@@ -594,8 +613,6 @@ void main() {
     });
 
     testWidgets('本对话都允许 allows this request and turns on auto mode', (tester) async {
-      // The first-time notice reads whether it was silenced.
-      SharedPreferences.setMockInitialValues({});
       final harness = ChatHarness(session: 's1', states: {'s1': conversationState()});
       await pumpScreen(tester, harness);
       expect(find.text('自动允许中'), findsNothing);
@@ -623,7 +640,6 @@ void main() {
     });
 
     testWidgets('本对话都允许 › 问 AI leaves the request waiting and asks in a new chat', (tester) async {
-      SharedPreferences.setMockInitialValues({});
       final harness = ChatHarness(session: 's1', states: {'s1': conversationState()});
       await pumpScreen(tester, harness);
       await tester.tap(find.text('本对话都允许'));

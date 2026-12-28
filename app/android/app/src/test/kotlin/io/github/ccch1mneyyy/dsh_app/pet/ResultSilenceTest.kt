@@ -8,10 +8,16 @@ class ResultSilenceTest {
     @Test fun resultsGoQuietOnlyWhileThePetSpeaks() {
         val speaks = ResultSilence.petSpeaks(Visibility.SHOWN, attached = true, systemShown = true, quiet = false)
         assertTrue(speaks)
-        // 做完了 / 出错了: silent.
+        // 做完了: silent.
         assertTrue(ResultSilence.silenced(attention = false, petSpeaks = speaks))
         // 等你确认 / 回答: always alert.
         assertFalse(ResultSilence.silenced(attention = true, petSpeaks = speaks))
+    }
+
+    @Test fun keyguardWinsEvenBeforeTheOverlayReceivesScreenOff() {
+        val lastFrame = ResultSilence.petSpeaks(Visibility.SHOWN, attached = true, systemShown = true, quiet = false)
+        assertTrue(ResultSilence.silenced(attention = false, petSpeaks = lastFrame, kind = "done"))
+        assertFalse(ResultSilence.silenced(attention = false, petSpeaks = lastFrame, kind = "done", locked = true))
     }
 
     @Test fun anythingElseAlertsAsUsual() {

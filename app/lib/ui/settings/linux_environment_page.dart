@@ -114,8 +114,12 @@ class _LinuxEnvironmentPageState extends ConsumerState<LinuxEnvironmentPage> {
     }
   }
 
-  Future<void> _reinstall() async {
+  Future<void> _reinstall(OhosLinuxSnapshot snapshot) async {
     if (!await confirmLinuxReinstall(context) || !mounted) return;
+    // Restore may have replaced the Linux instance or reported missing assets
+    // while this destructive prompt was open.
+    final current = ref.read(ohosLinuxProvider);
+    if (current.busy || !identical(current.snapshot, snapshot)) return;
     // Everything in Linux is deleted first.
     Feel.thud();
     await _linux.reinstall();
@@ -190,8 +194,13 @@ class _LinuxEnvironmentPageState extends ConsumerState<LinuxEnvironmentPage> {
     final proxy = view.proxy;
 
     final code = snapshot?.lastErrorCode;
+    final missingAssets = code == 'ERR_OHOS_LINUX_ASSETS_UNAVAILABLE';
+    // The saved switch can still be turned off to stop restoring a failed install.
+    final canToggle = snapshot != null && !view.busy && !view.moving && (missingAssets ? on : !restart);
     final error = view.error;
-    final String? problem = error is OhosLinuxReinstallFailure
+    final String? problem = missingAssets
+        ? l10n.linuxAssetsUnavailable
+        : error is OhosLinuxReinstallFailure
         ? (error.needsRestart ? l10n.linuxReinstallRestart : l10n.linuxReinstallFailed(error.code))
         : error != null
         ? (snapshot == null ? l10n.linuxEngineOffline : l10n.linuxRequestFailed)
@@ -222,12 +231,10 @@ class _LinuxEnvironmentPageState extends ConsumerState<LinuxEnvironmentPage> {
               title: l10n.linuxSwitch,
               subtitle: progress == null ? null : _stage(l10n, progress.stage),
               value: on,
-              onChanged: view.busy || view.moving || restart || snapshot == null
-                  ? null
-                  : (value) => unawaited(_linux.setEnabled(value)),
+              onChanged: canToggle ? (value) => unawaited(_linux.setEnabled(value)) : null,
             ),
             SettingsTile(title: l10n.linuxStatus, value: StatusChip(tone: tone, label: label), chevron: false),
-            if (restart)
+            if (restart && !missingAssets)
               SettingsTile(
                 key: const ValueKey('linux-reopen'),
                 title: l10n.linuxReopenApp,
@@ -238,14 +245,15 @@ class _LinuxEnvironmentPageState extends ConsumerState<LinuxEnvironmentPage> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                 child: LinearProgressIndicator(value: fraction),
               ),
-            SettingsTile(
-              key: const ValueKey('linux-reinstall'),
-              title: l10n.linuxReinstall,
-              subtitle: vmHeld && !on ? l10n.linuxReinstallAfterRestart : l10n.linuxReinstallHint,
-              danger: canReinstall,
-              chevron: false,
-              onTap: canReinstall ? () => unawaited(_reinstall()) : null,
-            ),
+            if (!missingAssets)
+              SettingsTile(
+                key: const ValueKey('linux-reinstall'),
+                title: l10n.linuxReinstall,
+                subtitle: vmHeld && !on ? l10n.linuxReinstallAfterRestart : l10n.linuxReinstallHint,
+                danger: canReinstall,
+                chevron: false,
+                onTap: canReinstall ? () => unawaited(_reinstall(snapshot)) : null,
+              ),
           ],
         ),
         SettingsSection(

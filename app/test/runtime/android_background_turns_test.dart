@@ -64,8 +64,13 @@ List<SessionSummary> _running(String id) => [
 void main() {
   // The session lifecycle reads the phone channel; without a native host it reports not ready.
   TestWidgetsFlutterBinding.ensureInitialized();
-  // The binding answers every HttpClient request with 400; the companion host below is real.
-  HttpOverrides.global = null;
+  // Only these tests talk to a real loopback host. Other files sharing the
+  // Flutter binding must keep their own HTTP override.
+  setUp(() {
+    final previous = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = previous);
+  });
   test('keeps only current local work, never restoring a finished turn from a late snapshot', () async {
     final host = await CompanionSignalTestHost.start();
     addTearDown(host.close);

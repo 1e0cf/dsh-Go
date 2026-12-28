@@ -6,9 +6,11 @@ import 'dart:async';
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../state/attachments.dart';
 import '../../state/bot_draft_quote.dart';
 import '../../state/bots_state.dart';
 import '../../state/connection_state.dart';
@@ -16,8 +18,12 @@ import '../../state/settings_state.dart';
 import '../chat/composer.dart';
 import '../chat/dsh_ui/dsh_ui.dart';
 import '../chat/model_sheet.dart';
+import '../chat/render/markdown_image.dart';
 import '../chat/widgets/approval_card.dart';
+import '../chat/widgets/attachments.dart';
+import '../chat/widgets/plus_panel.dart' show pickChatAttachments;
 import '../chat/widgets/quote_chip.dart';
+import '../common/brief_notice.dart';
 import '../common/status_dot.dart';
 import '../common/typing_indicator.dart';
 import '../features/feature_kit.dart';
@@ -49,6 +55,7 @@ class _BotChatPageState extends ConsumerState<BotChatPage> {
   late final BotStopGuard _stopGuard;
   final _input = TextEditingController();
   final _focus = FocusNode();
+  List<DraftAttachment> _images = const [];
   final _scrolled = ValueNotifier(0.0);
   late final DsBotViewingController _viewing;
 
@@ -79,14 +86,68 @@ class _BotChatPageState extends ConsumerState<BotChatPage> {
     return status.ready && status.team?.bot(widget.botId)?.sessionId == part;
   }
 
+  Future<void> _pickImages(BotActionScope target, DsBot bot, DsBotTeam team) async {
+    bool current() => _sendsTo(target, bot.sessionId) && ref.read(dsBotProvider).supports('send-images');
+    if (!current()) return;
+    final l10n = context.l10n;
+    final limit = (team.maxImagesPerMessage ?? maxAttachments).clamp(1, maxAttachments);
+    final room = limit - _images.length;
+    if (room <= 0) {
+      showBriefNotice(context, l10n.chatAttachmentLimit(limit));
+      return;
+    }
+    final source = await showAttachMenu(context, files: false);
+    if (source == null || !mounted || !current()) return;
+    try {
+      final picked = await pickChatAttachments(
+        context,
+        ref.read(attachmentPickerProvider),
+        source,
+        limit: room,
+        heldBytes: totalAttachmentBytes(_images),
+        current: current,
+      );
+      if (!mounted || !current()) return;
+      final types = team.imageTypes;
+      var problem = picked.problem;
+      final images = <DraftAttachment>[];
+      var bytes = totalAttachmentBytes(_images);
+      for (final image in picked.attachments) {
+        if (!image.isImage || (types.isNotEmpty && !types.contains(image.mediaType))) {
+          problem ??= l10n.chatReadImageFailed;
+        } else if (image.size > (team.maxImageBytes ?? maxImageBytes)) {
+          problem ??= l10n.chatImageTooLarge;
+        } else if (bytes + image.size > (team.maxMessageImageBytes ?? maxMessageBytes)) {
+          problem ??= l10n.stateChatImagesTooLarge;
+        } else {
+          images.add(image);
+          bytes += image.size;
+        }
+      }
+      final admitted = admitDrafts(_images, images, limit: limit, problem: problem);
+      if (admitted.ok.isNotEmpty) setState(() => _images = [..._images, ...admitted.ok]);
+      if (admitted.problem case final message?) showBriefNotice(context, message);
+    } on PlatformException catch (e) {
+      if (!mounted || !current()) return;
+      final denied = e.code.contains('denied') || e.code.contains('permission');
+      showBriefNotice(context, denied ? l10n.chatAttachmentPermission : l10n.chatOpenAttachmentFailed);
+    } catch (_) {
+      if (mounted && current()) showBriefNotice(context, l10n.chatReadImageFailed);
+    }
+  }
+
   Future<void> _send(BotActionScope target, String part) async {
     if (!_sendsTo(target, part)) return;
+    final images = _images;
+    if (images.isNotEmpty) setState(() => _images = const []);
     await sendBotDraft(
       context,
       ref,
       _input,
       botId: widget.botId,
-      send: (text) => ref.read(botChatProvider(widget.botId).notifier).send(text),
+      hasNewAttachments: () => _images.isNotEmpty,
+      restoreAttachments: images.isEmpty ? null : () => setState(() => _images = images),
+      send: (text) => ref.read(botChatProvider(widget.botId).notifier).send(text, images: images),
     );
   }
 
@@ -100,6 +161,9 @@ class _BotChatPageState extends ConsumerState<BotChatPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final status = ref.watch(dsBotProvider);
+    ref.listen(dsBotProvider.select((s) => (s.host, s.hello?.boot, s.team?.bot(widget.botId)?.sessionId)), (_, _) {
+      _images = const [];
+    });
     final team = status.team;
     final bot = team?.bot(widget.botId);
     final mobileUnavailable =
@@ -137,6 +201,7 @@ class _BotChatPageState extends ConsumerState<BotChatPage> {
     final topInset = BotChatHeader.heightOf(context);
     final rooms = {for (final room in team.rooms) room.id: room.name};
     final readOnly = status.readOnly != null;
+    final canAttach = status.ready && api != null && !readOnly && status.supports('send-images');
     final modelScope = BotActionScope(ref, botId: bot.id);
     final sendTarget = BotActionScope(ref, botId: bot.id);
     final quoteDraft = botDraftQuoteProvider((host: status.host, botId: bot.id, roomId: null));
@@ -148,6 +213,20 @@ class _BotChatPageState extends ConsumerState<BotChatPage> {
     }
 
     final onQuote = readOnly || api == null ? null : quoteSelection;
+
+    Widget reply(String text, {DsBotItem? item}) {
+      // Earlier parts may have a different working folder. Only the current
+      // part can resolve a relative link against the Bot's present workDir.
+      final part = item == null ? bot.sessionId : item.sessionId ?? chat.sessionId;
+      final known = part != null && part.isNotEmpty && (part == bot.sessionId || bot.parts.contains(part));
+      return MarkdownImageScope(
+        key: ValueKey((status.host, status.hello?.boot, part)),
+        sessionId: known ? part : null,
+        baseDir: part == bot.sessionId ? bot.workDir : null,
+        child: BotReplyText(text: text, streaming: item == null, onQuote: onQuote),
+      );
+    }
+
     return BotChatFrame(
       header: BotChatHeader(
         face: BotAvatar(bot: bot, size: BotChatHeader.faceSize),
@@ -174,13 +253,13 @@ class _BotChatPageState extends ConsumerState<BotChatPage> {
                 padding: rowPadding(row),
                 child: switch (row) {
                   BotTimeRow(:final time) => BotTimeLine(time),
-                  BotPendingRow(:final pending) => BotUserMessage(text: pending.text, pending: true),
+                  BotPendingRow(:final pending) => BotUserMessage(text: pending.text, images: pending.images, pending: true),
                   BotStreamingRow() => Consumer(
                     builder: (context, ref, _) {
                       final text = ref.watch(feed.select((s) => s.streaming));
                       return text == null || text.isEmpty
                           ? const Align(alignment: Alignment.centerLeft, child: _Thinking())
-                          : BotReplyText(text: text, streaming: true);
+                          : reply(text);
                     },
                   ),
                   BotTypingRow() => const SizedBox.shrink(),
@@ -192,8 +271,9 @@ class _BotChatPageState extends ConsumerState<BotChatPage> {
                       sessionId: bot.sessionId,
                       running: ownTurn,
                       onReply: readOnly ? null : (text) => _reply(sendTarget, bot.sessionId, text),
-                      child: BotReplyText(text: item.text, onQuote: onQuote),
+                      child: reply(item.text, item: item),
                     ),
+                    DsBotItemKind.view => BotHistoryView(item: item),
                     DsBotItemKind.event => BotEventLine(
                       text: chatEventText(item, roomName: rooms[item.roomId]),
                       icon: AppIcons.swap,
@@ -245,11 +325,19 @@ class _BotChatPageState extends ConsumerState<BotChatPage> {
           onSend: () => _send(sendTarget, bot.sessionId),
           onStop: _stopGuard.action(botId: bot.id),
           placeholder: l10n.botsComposerHint(bot.name),
-          tray: quote == null || readOnly
-              ? null
-              : ComposerTrayStack(
-                  quote: QuoteChip(quote: quote, onRemove: ref.read(quoteDraft.notifier).clear),
-                ),
+          leading: canAttach
+              ? AttachButton(onPressed: () => _pickImages(sendTarget, bot, team))
+              : null,
+          hasAttachments: _images.isNotEmpty,
+          tray: ComposerTrayStack.maybe(
+            quote: quote == null || readOnly ? null : QuoteChip(quote: quote, onRemove: ref.read(quoteDraft.notifier).clear),
+            attachments: _images.isEmpty
+                ? null
+                : ComposerTray(
+                    items: _images,
+                    onRemove: (image) => setState(() => _images = [..._images]..remove(image)),
+                  ),
+          ),
         ),
       ],
     );

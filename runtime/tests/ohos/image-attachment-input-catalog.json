@@ -132,8 +132,8 @@
     },
     {
       "path": "runtime/ohos/image/container_facts.c",
-      "bytes": 29731,
-      "sha256": "f8c49b28fdf7b1b0fdcd8646d5bea589c5a198b2ac20fd24227fbb9afdf069f2",
+      "bytes": 30692,
+      "sha256": "6c0c85e21acd3d9203d9cccc4c4fb1da8179a2a6e84d43c0ac47c3cfd8f12d00",
       "mode": "0644"
     },
     {

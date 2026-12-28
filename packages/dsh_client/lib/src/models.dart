@@ -918,6 +918,24 @@ class Workspace {
   final DateTime? updatedAt;
 }
 
+/// Shared reminder position from `sessionStatus/follow`. Unlike updatedAt,
+/// this changes on completion and explicit marks, not on rename.
+class SessionReadState {
+  const SessionReadState({required this.completedTurn, required this.readTurn, this.manualUnread = false});
+
+  factory SessionReadState.fromJson(Map<String, Object?> value) => SessionReadState(
+    completedTurn: asInt(value['completedTurn']) ?? 0,
+    readTurn: asInt(value['readTurn']) ?? 0,
+    manualUnread: value['manualUnread'] == true,
+  );
+
+  final int completedTurn;
+  final int readTurn;
+  final bool manualUnread;
+
+  bool get unread => manualUnread || completedTurn > readTurn;
+}
+
 /// Frames of the `workspace/follow` stream.
 sealed class WorkspaceUpdate {
   const WorkspaceUpdate();
@@ -1170,6 +1188,15 @@ class UserQuestionRequest {
   /// counting down; unanswered it times out and becomes `continued`.
   final bool timed;
   final Map<String, Object?> raw;
+
+  /// Compare the form only after the caller has established the same Host.
+  bool sameForm(UserQuestionRequest other) =>
+      eventId == other.eventId &&
+      sessionId == other.sessionId &&
+      waitCallId == other.waitCallId &&
+      timed == other.timed &&
+      raw['purpose'] == other.raw['purpose'] &&
+      jsonEquals(raw['questions'], other.raw['questions']);
 }
 
 // =============================================================================
@@ -1217,11 +1244,20 @@ class SessionFollowEpoch {
   void retire() => _current = false;
 }
 
+/// Progress for one chunked mux frame, including its JSON envelope.
+typedef MuxTransferProgress = ({int receivedBytes, int totalBytes, int receivedChunks, int totalChunks});
+
 /// The session is waiting for a complete snapshot in [epoch]. A connected mux
 /// alone does not make the previous running state or inbox current.
 final class SessionSyncEvent extends DshEvent {
-  const SessionSyncEvent(this.epoch);
+  const SessionSyncEvent(this.epoch, {this.transfer, this.retry = 0});
   final SessionFollowEpoch epoch;
+
+  /// Backed-off follow attempts since the last clean snapshot or log frame.
+  final int retry;
+
+  /// Progress for the same epoch, never a new sync boundary.
+  final MuxTransferProgress? transfer;
 }
 
 /// Raw follow frame whose `type` this client does not know.
@@ -1361,6 +1397,11 @@ sealed class SessionLogEvent extends DshEvent {
     int turn() => asInt(data['turn']) ?? 0;
     int step() => asInt(data['step']) ?? 0;
     switch (type) {
+      // CREMATOR appends copies to rebuild the model's context. They
+      // advance the journal without starting new prompts, replies or tools.
+      case 'user/message' when asMap(data['source'])?['crematorCopy'] == true:
+      case 'assistant/message' || 'tool/call' || 'tool/result' when data['crematorCopy'] == true:
+        return UnknownEvent(seq, time, type, data, rawData: rawData);
       case 'turn/start':
         return TurnStartedEvent(seq, time, data, turn: turn());
       case 'turn/end':

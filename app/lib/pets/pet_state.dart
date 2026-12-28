@@ -317,6 +317,7 @@ class PetState {
     this.reduceMotion = false,
     this.canStop = false,
     this.hosts = const [],
+    this.overlayOpacity = 100,
     this.fade = true,
     this.alertSound = true,
     this.alertHaptics = true,
@@ -360,6 +361,8 @@ class PetState {
   /// The floating pet's 切换主机, when there are two or more; else empty.
   final List<PetHostChoice> hosts;
 
+  final int overlayOpacity;
+
   /// 「闲着时变淡」 (the overlay's dimming).
   final bool fade;
 
@@ -382,6 +385,7 @@ class PetState {
     'reduceMotion': reduceMotion,
     'canStop': canStop,
     'hosts': [for (final h in hosts) h.toMap()],
+    'overlayOpacity': overlayOpacity,
     'fade': fade,
     'alertSound': alertSound,
     'alertHaptics': alertHaptics,
@@ -403,6 +407,7 @@ class PetState {
       other.reduceMotion == reduceMotion &&
       other.canStop == canStop &&
       listEquals(other.hosts, hosts) &&
+      other.overlayOpacity == overlayOpacity &&
       other.fade == fade &&
       other.alertSound == alertSound &&
       other.alertHaptics == alertHaptics;
@@ -422,6 +427,7 @@ class PetState {
     reduceMotion,
     canStop,
     Object.hashAll(hosts),
+    overlayOpacity,
     fade,
     alertSound,
     alertHaptics,

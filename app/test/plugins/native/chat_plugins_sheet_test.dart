@@ -288,10 +288,17 @@ void main() {
       // 对话详情-only one is not here.
       final container = ProviderScope.containerOf(tester.element(find.byType(NativeComposerBar)));
       expect(container.read(chatNativePanelsProvider).map((p) => p.id), ['usage', 'album']);
-      final labels = _capsules(tester);
-      expect(labels, hasLength(9));
-      expect(labels.last, '插件');
-      expect(labels.where((l) => l.startsWith('按钮')), hasLength(8));
+      // The reorderable strip builds only the actions close to the viewport.
+      final row = tester.widget<ComposerCapsuleRow>(find.byType(ComposerCapsuleRow));
+      expect(row.items.map((item) => item.label), [for (var i = 0; i < 8; i++) '按钮$i', '插件']);
+      await tester.drag(find.byType(ComposerCapsuleRow), const Offset(-650, 0));
+      await pumpFrames(tester, 12);
+      final shortcut = find.widgetWithText(ComposerCapsule, '插件').hitTestable();
+      expect(shortcut, findsOneWidget);
+      await tester.tap(shortcut);
+      await pumpFrames(tester, 12);
+      expect(find.byType(PluginFrame), findsNWidgets(2));
+      await tester.pumpWidget(const SizedBox.shrink());
 
       await tester.pumpWidget(_bar(_overrides(_bridge(panels: false, capsules: 1))));
       await pumpFrames(tester);

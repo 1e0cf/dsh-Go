@@ -22,10 +22,19 @@ ChatError chatError(Object error, {required String action}) {
   };
   debugPrint('$action: $detail');
   final reason = switch (error) {
-    DshRemoteException(:final code, :final details) => switch (code) {
+    SubagentReadOnlyException() => appL10n.stateChatSubagentOwned,
+    DshRemoteException(:final code, :final message, :final details) => switch (code) {
+      'session/agent-busy'
+          when details['reason'] == 'use subagent delivery for this child session' ||
+              message.endsWith(' is owned by subagent routing') =>
+        appL10n.stateChatSubagentOwned,
       'session/agent-busy' => appL10n.stateChatAgentBusy,
       'session/writer-held' => appL10n.stateChatWriterHeld,
-      'session/model-unavailable' || 'session/provider-models-unavailable' => appL10n.stateChatModelUnavailable,
+      'session/model-unavailable' ||
+      'session/provider-models-unavailable' ||
+      'subagent/model-unavailable' => appL10n.stateChatModelUnavailable,
+      'subagent/model-selection-unavailable' => appL10n.stateChatSubagentModelUnavailable,
+      'subagent/model-selection-unconfirmed' => appL10n.stateChatSubagentModelUnconfirmed,
       'session/attachment-invalid' => appL10n.stateChatAttachmentInvalid,
       'session/fork-unavailable' => appL10n.stateChatForkUnavailable,
       // The session's preset could not be composed: a plugin in it failed to
@@ -62,6 +71,7 @@ String chatErrorText(Object error, {required String action}) => chatError(error,
 String chatFailureCategory(Object error) => switch (error) {
   DshRemoteException(code: 'session/writer-held') => 'session_writer_held',
   DshRemoteException() => 'remote_other',
+  DshTransportException(timeoutStage: final stage?) => 'http_${stage.name}_timeout',
   DshTransportException() => 'transport',
   DshCarrierLostException() => 'carrier_lost',
   DshHttpException() => 'http',

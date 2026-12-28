@@ -1,5 +1,7 @@
 {
   "speechReadAloud": "読み上げ",
+  "speechReadAloudPause": "現在の区切りで読み上げを一時停止",
+  "speechReadAloudResume": "読み上げを再開",
   "speechReadAloudStop": "読み上げを停止",
   "speechReadSection": "読み上げ",
   "speechReadFooter": "返信の下の読み上げボタン、コンパニオンルーム、音声通話すべてでこの声を使用します。",
@@ -44,6 +46,9 @@
   "speechCallCutEarly": "（話し始めた直後に割り込んだため、この回答は聞いていません。）",
   "speechCallCue": "思考中の合図音",
   "speechCallCueHint": "回答までに少し時間がかかるとき、考え中であることを小さな音で知らせます",
+  "speechCallIdle": "無操作時の自動終了（分）",
+  "speechCallIdleHint": "発話を待つ間だけ計測し、声が聞こえるとリセットします。",
+  "speechCallEndIdle": "会話がないため通話を終了しました",
   "speechCallBackground": "バックグラウンドで通話を維持",
   "speechCallBackgroundHint": "ほかのアプリへ切り替えたり画面をロックしたりしても通話を継続します。オフにするかシステムに制限されると終了します",
   "speechLiveSection": "リアルタイム字幕",

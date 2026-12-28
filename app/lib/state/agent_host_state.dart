@@ -128,6 +128,10 @@ class AgentHostController extends Notifier<AgentHostView> {
     }
   }
 
+  /// A user retry may find a host that finished restarting since the last
+  /// probe. Keep any explicit opt-out and any healthy connection.
+  void retryDiscovery() => _absent = false;
+
   /// Where this computer's agents are; null when it is off here, and DSH's
   /// bridge is asked instead. Starts the host when it does not run.
   Future<DshConnection?> connect() async {

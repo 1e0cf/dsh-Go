@@ -312,6 +312,20 @@ class ToolView {
     _ => null,
   };
 
+  // Count file operations only, ignoring diff lines and move destinations.
+  static final _patchHeader = RegExp(r'^\*\*\* (?:Add|Update|Delete) File: (.+)$', multiLine: true);
+
+  late final String _patchSummary = () {
+    final paths = {
+      for (final match in _patchHeader.allMatches(arg('input') ?? '')) match[1]!.trim(),
+    };
+    return switch (paths.length) {
+      0 => '',
+      1 => displayPath(paths.single),
+      _ => appL10n.botsFileCount(paths.length),
+    };
+  }();
+
   String _summary() {
     String oneLine(String s) {
       final trimmed = s.trimLeft();
@@ -328,6 +342,9 @@ class ToolView {
     }
 
     switch (canonicalName) {
+      case 'apply_patch':
+        final description = oneLine(arg('description') ?? '');
+        return description.isEmpty ? _patchSummary : description;
       case 'bash' || 'pwsh':
         return oneLine(arg('command') ?? arg('description') ?? '');
       // present: `files: [{path, description?}]` (the declared deliverables).
@@ -348,6 +365,9 @@ class ToolView {
       case 'web_fetch':
         return (arg('url') ?? '').replaceFirst(_httpScheme, '');
       case 'web_search':
+        if (args?['queries'] case final List queries when queries.isNotEmpty) {
+          return oneLine(queries.whereType<String>().join(appL10n.activityToolListSeparator));
+        }
         return arg('query') ?? '';
       case 'todo_write':
         final todos = args?['todos'];
@@ -411,6 +431,9 @@ class ToolView {
       case final other when other.startsWith('photos_'):
         return oneLine(arg('query') ?? arg('label') ?? '');
     }
+    // The attachment is the result. Its private Host path belongs in the
+    // expanded arguments, not in the caption of an inline image.
+    if (_sentImages) return oneLine(arg('description') ?? '');
     for (final key in const [
       'command',
       'file_path',
@@ -633,15 +656,17 @@ class ToolView {
 
   bool get hasImages => images.isNotEmpty || imagePath != null;
 
-  /// Explicit image reads (`read_image`, or `read` that returned an image block)
-  /// preview directly beneath the standalone row without opening raw details.
+  bool get _sentImages => images.isNotEmpty && arg('action') == 'send';
+
+  /// Explicit image reads and images sent as attachments preview directly
+  /// beneath the standalone row without opening raw details.
   /// High-frequency capture tools stay collapsed on standalone rows and surface
   /// through group / turn thumbnail strips instead.
   bool get hasInlineImagePreview =>
       hasImages &&
       media == null &&
       pluginView is! DshUiParsed &&
-      (name == 'read_image' || (name == 'read' && images.isNotEmpty));
+      (name == 'read_image' || (name == 'read' && images.isNotEmpty) || _sentImages);
 
   /// 结果文本(原样,含 ANSI)。
   String get resultText => item.resultText;

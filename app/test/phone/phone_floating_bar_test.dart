@@ -25,6 +25,7 @@ const _group = '悬浮条';
 const _opacity = '闲置时不透明度';
 const _auto = '闲置时自动收起';
 const _glow = '屏幕边缘光效';
+const _duringAction = '仅在执行手机操作时亮起';
 const _island = '用系统灵动岛显示';
 const _return = '完成后返回 DSH Go';
 
@@ -50,7 +51,8 @@ void main() {
       await openPhoneFold(tester, 'phone-more-options');
       expect(find.text(_group), findsOneWidget);
       final ys = [
-        for (final t in [_group, _opacity, _auto, _glow, _island, _return]) tester.getTopLeft(find.text(t)).dy,
+        for (final t in [_group, _opacity, _auto, _glow, _duringAction, _island, _return])
+          tester.getTopLeft(find.text(t)).dy,
       ];
       expect(ys, orderedEquals([...ys]..sort()));
       expect(find.text('70%'), findsOneWidget);
@@ -166,6 +168,24 @@ void main() {
       expect(_switch(tester, _glow).value, isFalse);
       expect(h.native!.overlay['edgeGlow'], isFalse);
       expect(_container(tester).read(phoneOverlayPrefsProvider).edgeGlow, isFalse);
+    });
+
+    testWidgets('#4061 the action-only choice survives turning the edge light off and on', (tester) async {
+      final h = await pumpPhone(tester, const PhoneControlScreen(), native: FakePhoneNative(status: phoneStatus()));
+      await openPhoneFold(tester, 'phone-more-options');
+      await _reveal(tester);
+      expect(_switch(tester, _duringAction).value, isFalse);
+      await tester.tap(find.text(_duringAction));
+      await settlePhone(tester);
+      expect(h.native!.overlay['glowOnActionOnly'], isTrue);
+      expect(_switch(tester, _glow).value, isTrue);
+      await tester.tap(find.text(_glow));
+      await settlePhone(tester);
+      expect(_switch(tester, _duringAction).onChanged, isNull);
+      await tester.tap(find.text(_glow));
+      await settlePhone(tester);
+      expect(_switch(tester, _duringAction).value, isTrue);
+      expect(PhoneOverlayPrefs.fromMap(h.native!.overlay), _container(tester).read(phoneOverlayPrefsProvider));
     });
 
     testWidgets('完成后返回 DSH Go: toggled and kept in the app', (tester) async {

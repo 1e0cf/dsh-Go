@@ -91,6 +91,10 @@ void main() {
       h.followMode = 'hold';
       final generation = h.client.mux.generation;
       final recovery = h.chat.resync();
+      expect(h.state.resyncing, isTrue);
+      expect(h.state.streamLost, isFalse);
+      expect(h.state.syncError, isNull);
+      expect(h.state.error, isNull);
       expect(identical(recovery, h.chat.resync()), isTrue, reason: 'one bounded recovery in flight');
       await waitSync(() => h.follows.length == 7, 'fresh follow');
       expect(h.state.controlReady, isFalse);
@@ -223,7 +227,7 @@ void main() {
   );
 
   test(
-    'manual recovery deadline cancels its follow; late snapshot cannot unlock',
+    'manual recovery deadline releases the button while its follow can still recover',
     () => scenario((h) async {
       h.followMode = 'hold';
       final deadlines = <_RecoveryDeadline>[];
@@ -256,23 +260,15 @@ void main() {
       expect(await recovery, isFalse);
       expect(h.state.controlReady, isFalse);
       expect(h.state.resyncing, isFalse);
-      await waitSync(
-        () => pending.socket.received.any((frame) => frame['type'] == 'cancel' && frame['streamId'] == pending.id),
-        'real mux cancel',
+      expect(h.state.syncing, isTrue);
+      expect(h.state.streamLost, isFalse);
+      expect(
+        pending.socket.received.any((frame) => frame['type'] == 'cancel' && frame['streamId'] == pending.id),
+        isFalse,
       );
       pending.socket.item(pending.id, syncSnapshot(2));
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-      expect(h.state.controlReady, isFalse);
-      expect(h.observedTurns, [1]);
-      syncTrace('controlled recovery deadline', {
-        'capturedTimers': deadlines.length,
-        'deadlineTicks': deadlines.single.tick,
-        'cancelFrames': pending.socket.received
-            .where((frame) => frame['type'] == 'cancel' && frame['streamId'] == pending.id)
-            .toList(),
-        'lateSnapshotControlReady': h.state.controlReady,
-        'observedTurns': h.observedTurns,
-      });
+      await waitSync(() => h.state.controlReady, 'late recovery snapshot');
+      expect(h.observedTurns, [1, 2]);
     }),
     timeout: const Timeout(Duration(seconds: 20)),
   );

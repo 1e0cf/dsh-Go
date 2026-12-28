@@ -64,6 +64,10 @@ Upgrades verify architecture, Ubuntu version and Python before adopting an exist
 
 Before a base-system change, take a full external backup while the engine is stopped (diagnostics bundles and exported chat logs are not environment backups). On a compatibility warning, keep the environment intact rather than resetting or uninstalling the app.
 
+### Codex reports a missing platform package
+
+If signing in or scanning reports `Missing optional dependency @openai/codex-…`, check that your npm registry has the named package, then rescan in Agent settings. If the app detects a global npm installation on this device and knows which version to install, choose **Reinstall Codex** and check the version before confirming the replacement. You can also point **Custom CLI path** to a working copy of Codex.
+
 ## Workspace index recovery
 
 <!-- nav: commonSettings,hubSettingsEngine,workspaceRecoveryEnable -->
@@ -123,6 +127,10 @@ It's in Settings too:
 
 On launch, the app reconnects to the host you used last. To start on this phone every time, turn off **Connect to the last host** on the remote hosts page; saved hosts stay, and you can connect to them by hand any time.
 
+## Reconnecting to DSH on desktop
+
+On **This computer**, external agents can work while DSH is stopped. In **Settings**, open **Engine parameters** ([Open](dshgo://open/engine-settings)) and choose **Start DSH** or **Reconnect** as prompted. If DSH is missing, install it and tap **Retry** to check again. Retrying never installs DSH.
+
 ## Add an SSH host
 
 The host needs SSH enabled and DSH installed (`npm i -g @deepseek-ai/dsh`).
@@ -151,6 +159,8 @@ No network setup, end-to-end encrypted. Good for computers on another network.
 3. Select an online host. On first connection, check that the identity fingerprint matches the one the host's remote plugin shows, then tap **Trust and connect**.
 
 Once signed in, the account sits at the top of the remote hosts page, with **Sign out** beside it; its hosts are listed below. The host list refreshes each time you open the page, or tap the refresh button at the top right. Tapping an offline host checks again and tells you if it's still offline.
+
+To tell similar computers apart, go to Manage remote hosts and tap the icon beside a DSH Remote host to set a nickname. The host list, switcher and chat show the nickname. It stays on this device, separate for each server and account. Clear the field and save to show the original name again. The computer name and trusted fingerprint stay the same.
 
 When the server supports it, you can also choose **Pair a computer by scanning**: sign in to DeepSeek in the app, scan the code shown by the computer’s Remote plugin, check the computer fingerprint, then enter the verification code as prompted. Camera permission is only for capturing the QR code; reading an image from photos or pasting the pairing link still works without it. Opening the scanner initializes the shared ML Kit SDK on demand, without requiring or enabling phone control’s text recognition. See the [FAQ](11-faq.md#local-text-recognition-and-google-ml-kit) for SDK statistics disclosures.
 

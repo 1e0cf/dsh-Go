@@ -9,7 +9,7 @@
 //                             Plugins page (`plugins.tab` id: 'connectors')
 //   {panel: 'cordis'}         the Cordis plugin panel (sidebar footer badge)
 //   {settings: id, settingsLabels?: [names]}  a settings section; true: dialog only
-//   {pluginItem: [labels]}    a card on the Plugins page (built-in config or
+//   {pluginItem: [labels], pluginPackage?: name} a card on the Plugins page (built-in config or
 //                             experimental bundle), matched by the package
 //                             name or item id the page marks it with, else
 //                             by its title
@@ -49,6 +49,7 @@
   var CARD_MARKS = ['data-plugin-package', 'data-plugin-item'];
   // A card's way into its page ("查看 …").
   var CARD_OPEN = 'button[aria-label^="查看 "], button[aria-label^="View "]';
+  var GROUP_MORE = '[data-plugin-group="extensions"] button[class*="_groupMore"]';
   // The crumb back at the top of a page inside the Plugins panel (a
   // plugin's, one of its parts', the experimental list).
   var PLUGINS_CRUMB = '[data-plugin-panel] button[class*="_crumb"]';
@@ -273,11 +274,17 @@
     }, 3000, r));
   }
 
-  // The card [labels] name on the Plugins page: the one marked with one of
-  // them (a package name or an item id: exact, whatever the page's
-  // language), else one titled with one of them ([names]).
-  function pluginCard(root, labels, names) {
+  // A known package may be behind More while a namesake is already on
+  // screen. Never let that title (or an item id) impersonate its package.
+  function pluginCard(root, labels, packageName) {
     if (!root) return null;
+    if (packageName) {
+      var packages = root.querySelectorAll('[data-plugin-package]');
+      for (var p = 0; p < packages.length; p++) {
+        if (packages[p].getAttribute('data-plugin-package') === packageName) return packages[p].querySelector(CARD_OPEN);
+      }
+      return null;
+    }
     var marked = root.querySelectorAll('[data-plugin-package], [data-plugin-item]');
     for (var i = 0; i < labels.length; i++) {
       for (var m = 0; m < marked.length; m++) {
@@ -288,14 +295,22 @@
         }
       }
     }
-    return byName(root, 'button', names);
+    // A title alone must identify a single View button, not a prefix,
+    // a switch, or another action containing the same words.
+    var buttons = root.querySelectorAll(CARD_OPEN);
+    var match = null;
+    for (var b = 0; b < buttons.length; b++) {
+      var title = buttons[b].getAttribute('aria-label').replace(/^(查看|View) /, '').replace(/\s+/g, ' ').trim();
+      if (labels.indexOf(title) < 0) continue;
+      if (match) return false;
+      match = buttons[b];
+    }
+    return match;
   }
 
-  async function openPluginItem(r, labels) {
+  async function openPluginItem(r, labels, packageName) {
     if (!(await openPanel(r, 'plugins'))) return false;
     var main = function () { return document.querySelector('[data-slot="main"]'); };
-    var names = [];
-    labels.forEach(function (l) { names.push(l, '查看 ' + l, 'View ' + l); });
     // Wait for the page's cards, then look for ours. The panel remembers a
     // page opened earlier (a plugin's, one of its parts', the experimental
     // list): back to the list first, by its crumb, a press at a time and a
@@ -305,8 +320,11 @@
     var rendered = await waitFor(function () {
       var root = main();
       if (!root) return null;
-      var cards = root.querySelector(CARD_OPEN);
-      if (cards) return cards;
+      // An installation with no pinned extensions can show just More.
+      var cards = root.querySelector(CARD_OPEN) || root.querySelector(GROUP_MORE);
+      if (cards && (!root.querySelector('[data-plugin-group="more"]') || pluginCard(root, labels, packageName))) {
+        return cards;
+      }
       if (backs < 3 && Date.now() - pressedAt > 600) {
         // The panel also remembers another plugin's tab: 已安装 holds the cards.
         var list = pluginsTabList();
@@ -321,10 +339,11 @@
       return null;
     }, 6000, r);
     if (!rendered) return false;
-    var card = pluginCard(main(), labels, names);
+    var root = main();
+    var card = pluginCard(root, labels, packageName);
     // Experimental bundles past the first few sit behind the group's "更多".
-    if (!card && press(r, byName(main(), 'button', LABELS.more))) {
-      card = await waitFor(function () { return pluginCard(main(), labels, names); }, 2000, r);
+    if (card === null && press(r, byName(root, GROUP_MORE, LABELS.more))) {
+      card = await waitFor(function () { return pluginCard(main(), labels, packageName); }, 2000, r);
     }
     return press(r, card);
   }
@@ -615,7 +634,7 @@
       ok = await openSettings(r, target.settings, target.settingsLabels, target.settingsPackage);
     } else if (target.pluginItem && target.pluginItem.length) {
       step = 'pluginItem';
-      ok = labels.length > 0 && (await openPluginItem(r, labels));
+      ok = labels.length > 0 && (await openPluginItem(r, labels, target.pluginPackage));
     } else if (target.rightbar) {
       step = 'rightbar';
       ok = await openRightbar(r, target.rightbar);

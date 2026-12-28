@@ -30,6 +30,7 @@ import kotlin.concurrent.thread
  *
  * - `info.evidence` contains bounded persisted app errors/voice stages and this app's
  *   system exit metadata, with per-source availability. No exception bodies or exit traces.
+ * - `appProcessMemory` → current app process only, in KiB. Separate from automatic `info`.
  * - `recordAppError` / `recordVoiceStage` validate fixed fields and acknowledge after
  *   background durable storage; invalid_evidence / evidence_unavailable do not affect app handlers.
  *
@@ -62,6 +63,7 @@ class DiagnosticsPlugin : FlutterPlugin, io.flutter.embedding.engine.plugins.act
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "appProcessMemory" -> background(result) { AppProcessMemory.read() }
             "info" -> background(result) { mapOf("app" to app(), "device" to device(), "manifest" to manifest(), "voice" to VoiceDiagnostics.snapshot(context), "evidence" to DiagnosticsEvidence.snapshot(context)) }
             "recordAppError" -> DiagnosticsEvidence.record(context, "appErrors", call.arguments, result)
             "recordVoiceStage" -> DiagnosticsEvidence.record(context, "voiceStages", call.arguments, result)

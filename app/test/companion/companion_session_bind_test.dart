@@ -184,6 +184,7 @@ void main() {
       addTearDown(peer.close);
       peer.archivedSessionIds = ['old-companion-room'];
       final steps = <String>[];
+      String? convertedToWork;
       final rebindBodies = <Map<String, Object?>>[];
       peer.respond = (request, body) async {
         final path = request.uri.path;
@@ -202,7 +203,7 @@ void main() {
             'sessionId': id,
             'asOfSeq': 4,
             'values': {
-              'agentPreset': companionPresetId,
+              'agentPreset': id == convertedToWork ? 'standard' : companionPresetId,
               'title': '之前的聊天',
               'modelSelection': {'next': {'provider': 'deepseek', 'model': 'deepseek-chat'}},
             },
@@ -262,6 +263,7 @@ void main() {
         'projections:old-companion-room',
         'rebind',
         'unarchive:old-companion-room',
+        'projections:new-empty-room',
         'archive:new-empty-room',
       ]);
       expect(rebindBodies, [
@@ -290,8 +292,21 @@ void main() {
       expect(steps, [
         'projections:active-companion-room',
         'rebind',
+        'projections:old-companion-room',
         'archive:old-companion-room',
       ]);
+
+      // This host now uses the old ID for a work session. A rebind must leave it alone.
+      convertedToWork = 'active-companion-room';
+      steps.clear();
+      await notifier.bindExistingForCharacter(
+        companionBundledCharacterKey,
+        sessionId: 'another-room',
+        memoryArchiveId: 'arc-1',
+        memoryControlRevision: 2,
+        memoryHistoryAfterSeq: 7,
+      );
+      expect(steps, ['projections:another-room', 'rebind', 'projections:active-companion-room']);
     });
 
     test('rejects wrong preset, other-character conflict, unsupported old bridge (even in phone mode), bridge refusal, and failed save without losing current binding', () async {
@@ -469,6 +484,18 @@ void main() {
                 'projections': {'values': {'agentPreset': companionPresetId}},
               },
               {
+                'sessionId': 'seeded-with-title',
+                'blank': false,
+                'projections': {'values': {
+                  'agentPreset': companionPresetId, 'title': '分叉对话', 'dshGoCompanionPhoneOwnership': false,
+                }},
+              },
+              {
+                'sessionId': 'seeded-without-title',
+                'blank': false,
+                'projections': {'values': {'agentPreset': companionPresetId}},
+              },
+              {
                 'sessionId': 'forked-room',
                 'updatedAt': DateTime.utc(2026, 12, 7, 12).millisecondsSinceEpoch,
                 'blank': false,
@@ -496,6 +523,9 @@ void main() {
           final id = ((body?['payload'] as Map?)?['args'] as Map?)?['request']?['sessionId'] as String;
           probed.add(id);
           await _rpcReply(request, body, switch (id) {
+            'seeded-without-title' => {
+              'values': {'agentPreset': companionPresetId, 'title': '另一段分叉', 'dshGoCompanionPhoneOwnership': false},
+            },
             'old-archived' => {
               'sessionId': id,
               'asOfSeq': 10,
@@ -536,7 +566,7 @@ void main() {
       );
 
       // Cached non-companion and already-titled companion rows are never probed.
-      expect(probed, unorderedEquals(['old-archived', 'old-active', 'ordinary-unloaded']));
+      expect(probed, unorderedEquals(['old-archived', 'old-active', 'ordinary-unloaded', 'seeded-without-title']));
       expect(items.map((c) => c.sessionId), ['cur-room', 'old-active', 'old-archived']);
       expect(items.map((c) => c.title), ['现在的对话', '刚才脱离的旧小屋', '昨天聊过的旧小屋']);
       expect(items.map((c) => c.current), [true, false, false]);

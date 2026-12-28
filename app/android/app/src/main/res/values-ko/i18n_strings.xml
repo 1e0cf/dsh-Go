@@ -161,6 +161,7 @@
     <string name="pet_ask_send">전송</string>
     <string name="pet_ask_hold_to_talk">길게 눌러 말하기</string>
     <string name="pet_ask_sending">전송 중</string>
+    <string name="pet_ask_open_draft">전송을 확인할 수 없어요. 여기를 눌러 새 대화에서 초안을 여세요.</string>
     <string name="pet_ask_failed">전송 실패</string>
     <string name="pet_ask_listening">듣는 중 · 손을 떼면 완료</string>
     <string name="pet_ask_transcribing">음성 인식 중</string>

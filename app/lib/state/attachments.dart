@@ -10,6 +10,8 @@ import 'package:flutter/painting.dart' show ImageConfiguration, MemoryImage, Res
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart' show ImagePickerPlatform;
 
 import '../l10n/l10n.dart';
 import 'attachment_files_ohos.dart';
@@ -195,6 +197,12 @@ abstract class AttachmentPicker {
 
   /// A small text file (an SSH private key); null when cancelled.
   Future<String?> pickTextFile({int maxBytes = 64 * 1024});
+}
+
+/// Before Android 16 image_picker defaults to a generic document picker.
+void configureAndroidPhotoPicker() {
+  final picker = ImagePickerPlatform.instance;
+  if (picker is ImagePickerAndroid) picker.useAndroidPhotoPicker = true;
 }
 
 class DeviceAttachmentPicker implements AttachmentPicker {
@@ -467,6 +475,32 @@ Future<String> _readAttachmentText(_AttachmentFileInput f, {required int maxByte
 class OhosAttachmentPicker extends DeviceAttachmentPicker {
   const OhosAttachmentPicker();
   static const _files = OhosAttachmentFiles();
+
+  static Future<void> useBackup(Future<void> Function(String path) use) => _files.consumeArchive((entries) async {
+    if (entries.isEmpty) return;
+    final entry = entries.single;
+    if (entry.problem != null) throw FormatException(_nativeAttachmentProblem(entry));
+    await use(entry.path!);
+  });
+
+  /// Open document copies for import, without inline chat image processing.
+  /// The caller finishes reading before the native owner releases the batch.
+  static Future<T> useDocuments<T>(
+    Future<T> Function(List<OhosAttachmentFile>) use, {
+    int limit = maxAttachments,
+  }) => _files.consume(
+    limit: limit,
+    maxFileBytes: maxFileBytes,
+    maxTotalBytes: maxMessageBytes,
+    maxImageBytes: 0,
+    allowEmpty: false,
+    use: (entries) {
+      for (final entry in entries) {
+        if (entry.problem != null) throw FormatException(_nativeAttachmentProblem(entry));
+      }
+      return use(entries);
+    },
+  );
 
   @override
   Future<PickedAttachments> pickFiles({int limit = maxAttachments, int heldBytes = 0}) async {

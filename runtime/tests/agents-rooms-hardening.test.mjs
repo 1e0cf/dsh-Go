@@ -434,6 +434,21 @@ test('a stale interrupt preserves the current follow-up queue', async t => {
   assert.deepEqual(sessions[0].submitted, ['old', 'current', 'queued']);
 });
 
+test('legacy empty snapshots preserve model and effort, not permissions, and explicit resets still clear', async t => {
+  const { root, remove } = directory(); t.after(remove);
+  const defaults = new PeerDefaults(root);
+  await defaults.keep({ codex: { model: 'one', mode: 'full-access' }, claude: { model: 'two', effort: 'high' } });
+  await defaults.keep({ codex: null });
+  assert.deepEqual(await defaults.of('codex'), { model: 'one' });
+  await defaults.keep({ codex: { model: 'one', mode: 'full-access' } });
+  await defaults.keep({ codex: {}, claude: {} });
+  assert.deepEqual(await defaults.of('codex'), { model: 'one' });
+  assert.deepEqual(await new PeerDefaults(root).of('claude'), { model: 'two', effort: 'high' });
+  await defaults.keep({ codex: { model: 'new' }, claude: { reset: true } });
+  assert.deepEqual(await defaults.of('codex'), { model: 'new' });
+  assert.deepEqual(await defaults.of('claude'), {});
+});
+
 test('concurrent peer defaults survive restart and failed writes never become visible', async t => {
   const { root, remove } = directory(); t.after(remove);
   const defaults = new PeerDefaults(root), restart = new PeerDefaults(root);

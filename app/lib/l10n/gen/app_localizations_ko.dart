@@ -1108,6 +1108,9 @@ class L10nKo extends L10n {
   String get activitySlashInsertIntent => '명령 · 입력';
 
   @override
+  String get activitySlashSkillsAfterCreate => '대화가 생성되면 스킬 목록을 불러옵니다. /스킬명 뒤에 작업을 직접 입력해도 됩니다.';
+
+  @override
   String get activitySlashSkillIntent => '스킬 · 입력';
 
   @override
@@ -1691,7 +1694,7 @@ class L10nKo extends L10n {
   String get activityTipRemoteHosts => 'DSH Remote나 SSH로 내 컴퓨터에 연결할 수 있어요';
 
   @override
-  String get activityTipAllFeatures => '채팅 목록 하단 둥근 버튼으로 모든 기능에 바로 가요';
+  String get activityTipAllFeatures => '설정에서 ‘전체 기능’을 검색해 보세요';
 
   @override
   String get activityTipPetDrag => '펫을 좌우로 끌어 옮기고, 길게 눌러 바꿀 수 있어요';
@@ -2224,6 +2227,9 @@ class L10nKo extends L10n {
   String get agentAsleep => '절전 중';
 
   @override
+  String get agentWake => '세션 깨우기';
+
+  @override
   String get agentWaking => '깨우는 중';
 
   @override
@@ -2426,6 +2432,10 @@ class L10nKo extends L10n {
   String get channelTransportDirect => '직접 연결';
 
   @override
+  String get channelGatewayUrlInvalid =>
+      'HTTPS 주소를 입력하세요. 로컬 게이트웨이는 localhost와 사설 IP의 HTTP 주소도 지원해요. 계정 정보, 쿼리 매개변수 또는 키는 넣지 마세요.';
+
+  @override
   String get channelTransportGatewayHint => '호스트 로컬 게이트웨이를 통해 전달해요. 프로토콜 간 변환, 재시작 없는 전환, 장애 조치를 지원해요';
 
   @override
@@ -2535,6 +2545,29 @@ class L10nKo extends L10n {
   String channelSwitchedNewChats(String name) {
     return '$name 채널로 전환했어요. 새 채팅부터 적용돼요';
   }
+
+  @override
+  String get channelCodexWindow => 'Codex 입력 한도(토큰)';
+
+  @override
+  String get channelCodexWindowHint => '사용자 지정 모델을 고르고 제공업체가 확인한 입력 한도를 입력하세요. 비워 두면 자동으로 감지합니다. 대화를 다시 시작하면 적용됩니다.';
+
+  @override
+  String get channelCodexWindowInvalid => '양의 정수를 입력하세요. 비워 두면 자동으로 감지합니다.';
+
+  @override
+  String get channelCodexWindowRaw => '아래 추가 환경 변수에서 DSH_GO_CODEX_MODEL_WINDOWS 값이 JSON 객체인지 확인하세요.';
+
+  @override
+  String get channelCatalogRestartTitle => '게이트웨이 전환 완료, 컨텍스트 한도 갱신 대기 중';
+
+  @override
+  String channelCatalogRestartBody(String name) {
+    return '새 게이트웨이 요청은 이제 “$name”을 사용합니다. 실행 중인 Codex는 시작할 때의 컨텍스트 한도를 계속 사용합니다. 다시 시작하면 기록과 작업 폴더를 유지한 채 모델 목록을 다시 불러옵니다.';
+  }
+
+  @override
+  String get channelCatalogRestartHint => '게이트웨이를 전환했습니다. 컨텍스트 한도를 갱신하려면 Codex 대화를 다시 시작하세요.';
 
   @override
   String get channelRestartTitle => '실행 중인 세션이 이전 경로를 사용 중이에요';
@@ -2939,6 +2972,12 @@ class L10nKo extends L10n {
   String get agentAlreadyRefused => '이미 다른 기기에서 거부했어요';
 
   @override
+  String get agentForkSession => '세션 분기';
+
+  @override
+  String get agentForkCreated => '분기한 세션은 세션 기록에서 확인할 수 있어요.';
+
+  @override
   String get agentControlModel => '모델';
 
   @override
@@ -3148,6 +3187,24 @@ class L10nKo extends L10n {
   String get agentModelDefault => '기본 모델';
 
   @override
+  String get agentModelsRefresh => '사용 가능한 모델 새로고침';
+
+  @override
+  String get agentModelsRefreshed => '현재 세션이 제공하는 모델을 불러왔습니다';
+
+  @override
+  String get agentModelsRefreshFailed => '모델을 새로고침하지 못해 이전 목록을 유지합니다.';
+
+  @override
+  String get agentModelsRefreshEmpty => '이 세션에서 선택 가능한 모델을 반환하지 않았습니다.';
+
+  @override
+  String get agentModelStartEmpty => '빈 세션을 시작하고 모델 불러오기';
+
+  @override
+  String get agentModelStartHint => '첫 메시지를 보내기 전에 호스트에서 제공하는 모델과 사고 수준을 선택할 수 있어요. 세션을 시작해도 초안이나 첨부 파일은 전송되지 않아요.';
+
+  @override
   String agentModelLater(String name) {
     return '$name와(과) 한 번 대화하고 나면 사용 가능한 모델과 사고 깊이가 여기에 표시돼요. 그전까지는 새 채팅에 기본 설정을 사용해요.';
   }
@@ -3156,6 +3213,16 @@ class L10nKo extends L10n {
   String agentModelOwn(String name) {
     return '$name에서는 선택할 모델을 제공하지 않아 자체 설정을 사용해요.';
   }
+
+  @override
+  String get agentPiChannelModels => '현재 Pi에는 DSH Go 채널 모델만 표시됩니다. Pi 기본 모델을 사용하려면 호스트에서 Pi 로그인 상태와 API 키 설정을 확인하세요.';
+
+  @override
+  String get agentDshAcpModels => '이 대화는 호스트의 DSH acp 프로필을 사용합니다. 웹 모델 설정은 일반적으로 web 프로필에만 적용되므로 사용 가능한 모델이 다를 수 있습니다.';
+
+  @override
+  String get agentAgyGatewayModels =>
+      '사용 가능한 모델과 사고 단계는 Antigravity의 ACP 서버에서 제공합니다. 게이트웨이를 전환해도 채널 모델이 자동으로 추가되지는 않습니다. 모델이 보이지 않으면 호스트의 ACP 게이트웨이 설정을 확인한 후 세션을 다시 여세요.';
 
   @override
   String agentImagesUnsupported(String name) {
@@ -3190,10 +3257,28 @@ class L10nKo extends L10n {
   String get agentCustomCommand => '명령어';
 
   @override
+  String get agentCustomHostMcp => '호스트 MCP 서버 사용';
+
+  @override
+  String get agentCustomHostMcpHint => '호스트에서 협업 도구를 제공할 수 있습니다. 명령이 ACP만 지원하면 이 옵션을 끄세요.';
+
+  @override
+  String get agentCustomHostMcpOff => '호스트 MCP 서버 사용 안 함';
+
+  @override
   String get agentCustomCommandHelper => '호스트에서 실행되므로 먼저 호스트에 설치해 두세요.';
 
   @override
   String get agentCustomRuns => '실행할 명령';
+
+  @override
+  String get agentCustomAvatarPick => '아바타 선택 (이 기기에서만)';
+
+  @override
+  String get agentCustomAvatarReset => '기본 아바타로 복원';
+
+  @override
+  String get agentCustomAvatarFailed => '아바타를 업데이트하지 못했어요. 다시 시도하세요.';
 
   @override
   String get agentCustomCopyCommand => '명령어 복사';
@@ -3305,6 +3390,16 @@ class L10nKo extends L10n {
   String agentHostChangeFailed(String reason) {
     return '변경하지 못했어요: $reason';
   }
+
+  @override
+  String get agentInventoryAcpNote =>
+      'DSH Go가 제공한 MCP 서버만 표시되며 연결 상태는 알 수 없어요. CLI 자체의 MCP, 스킬, 하위 에이전트 및 지침 설정은 읽지 않아요.';
+
+  @override
+  String get agentInventoryUnread => '읽지 않음';
+
+  @override
+  String get agentMcpSupplied => '제공됨';
 
   @override
   String get agentInventoryGroup => '확장 기능 및 지침';
@@ -3551,6 +3646,18 @@ class L10nKo extends L10n {
 
   @override
   String get agentSettingsInstall => '설치';
+
+  @override
+  String get agentCodexPackageMissing =>
+      '이 플랫폼용 Codex 패키지가 없습니다. npm 레지스트리에 해당 패키지가 있는지 확인한 뒤 에이전트 설정에서 다시 검색하거나 정상 작동하는 Codex의 CLI 경로를 지정하세요.';
+
+  @override
+  String get agentCodexReinstall => 'Codex 다시 설치';
+
+  @override
+  String agentCodexReinstallConfirm(String version) {
+    return '이 기기에서 npm으로 @openai/codex@$version을 전역 설치하여 현재 전역 버전을 교체합니다. 레지스트리에 플랫폼 패키지가 없으면 여전히 시작되지 않을 수 있습니다.';
+  }
 
   @override
   String agentSettingsUpdateUnsupported(String name) {
@@ -4170,6 +4277,9 @@ class L10nKo extends L10n {
   String get androidShellErrorAdbNotPaired => '먼저 이 기기의 무선 디버깅 페어링을 완료한 뒤 ADB를 연결하세요.';
 
   @override
+  String get androidShellErrorServiceConnectFailed => '선택한 채널에 연결할 수 없어요. 해당 서비스가 실행 중인지 확인한 뒤 다시 시도하세요.';
+
+  @override
   String get androidShellErrorConnectFailed => '연결에 실패했어요. 선택한 채널과 무선 디버깅 연결 포트를 확인한 뒤 다시 시도하세요.';
 
   @override
@@ -4192,6 +4302,9 @@ class L10nKo extends L10n {
 
   @override
   String get androidShellErrorConfirmationDenied => '명령 실행이 승인되지 않았어요.';
+
+  @override
+  String get androidShellErrorShizukuCleanup => '이전 Shizuku 연결 정리가 끝나지 않았어요. 서비스가 실행 중이고 권한이 허용됐는지 확인한 후 연결을 다시 누르세요.';
 
   @override
   String get androidShellErrorCleanupFailed => '중지 정리 작업이 완료되지 않았어요. 다시 중지를 시도하고 새 명령 실행은 잠시 보류하세요.';
@@ -4395,6 +4508,9 @@ class L10nKo extends L10n {
   String botsTeamMemberCount(int count) {
     return '에이전트 팀, 멤버 $count명';
   }
+
+  @override
+  String get botsCreateChatForTeam => '채팅을 만들고 팀 설정';
 
   @override
   String get botsAgentTeam => '에이전트 팀';
@@ -5302,6 +5418,15 @@ class L10nKo extends L10n {
 
   @override
   String get botsPetAlways => '항상 표시';
+
+  @override
+  String get botsPetScreenshotHere => '현재 대화에 스크린샷 추가';
+
+  @override
+  String get botsPetScreenshotHereHint => '펫으로 찍은 화면을 현재 대화의 초안에 추가해요. 열린 대화가 없으면 새 초안에 넣으며 자동으로 보내지 않아요.';
+
+  @override
+  String get botsPetOverlayOpacity => '플로팅 펫 불투명도';
 
   @override
   String get botsPetFadeIdle => '대기 중 흐리게';
@@ -6747,6 +6872,27 @@ class L10nKo extends L10n {
   String get chatAllowSessionBypass => '이 채팅 모두 허용';
 
   @override
+  String get chatPlanReviewPrompt => '이 계획을 승인하고 계획 모드를 종료할까요?';
+
+  @override
+  String get chatPlanApprove => '승인 후 실행';
+
+  @override
+  String get chatPlanApproveDetail => '계획 모드를 종료하고 다음 단계부터 계획을 실행합니다.';
+
+  @override
+  String get chatPlanKeepDetail => '계획 모드를 유지하고 모델에 피드백을 보냅니다.';
+
+  @override
+  String get chatAllowForSession => '이번 세션에서 허용';
+
+  @override
+  String get chatAlwaysAllow => '항상 허용';
+
+  @override
+  String get chatAlwaysDeny => '항상 거부';
+
+  @override
   String get chatAllowForChat => '이 채팅에서 모두 허용';
 
   @override
@@ -6853,6 +6999,9 @@ class L10nKo extends L10n {
 
   @override
   String get chatViewChanges => '변경 내용 보기';
+
+  @override
+  String get chatApplyPatch => '패치 적용';
 
   @override
   String chatChangedFiles(int count) {
@@ -8039,6 +8188,9 @@ class L10nKo extends L10n {
   String get companionNotConnected => '지금은 엔진에 연결할 수 없어요. 잠시 뒤에 다시 말해 줄래요?';
 
   @override
+  String get companionSendUnconfirmed => '호스트가 메시지를 받았는지 확인할 수 없어요. 다시 보내기 전에 대화를 확인해 주세요.';
+
+  @override
   String get companionSendFailed => '방금 말이 전달되지 않았어요. 한 번 더 말해 줄래요?';
 
   @override
@@ -8063,6 +8215,10 @@ class L10nKo extends L10n {
 
   @override
   String get companionLogOpenChat => '메인 채팅에서 보기';
+
+  @override
+  String get companionLogOpenChatHint =>
+      '메인 채팅에서 메시지를 보내면 방에서 정한 설정과 휴대폰에 저장된 기억이 함께 전송되지 않아요. 호스트가 다시 시작되면 기본 설정으로 답할 수 있어요. 지금의 설정과 기억을 계속 사용하려면 방에서 메시지를 보내세요.';
 
   @override
   String get companionLogOlder => '이전 기록 불러오기';
@@ -8127,13 +8283,13 @@ class L10nKo extends L10n {
   String get companionMenuHistory => '채팅 기록 보기';
 
   @override
-  String get companionMenuRestart => '대화 비우기';
+  String get companionMenuRestart => '새 대화';
 
   @override
   String get companionMenuRestartHint => '새 대화 시작';
 
   @override
-  String get companionMenuRestartConfirm => '방금 나눈 대화는 잊고 새로 시작해요. 이전 기록은 호스트에 그대로 남아요.';
+  String get companionMenuRestartConfirm => '현재 대화는 호스트에 보관되며 기억은 유지돼요. 이전 대화는 ‘기존 세션 연결’에서 찾아볼 수 있어요.';
 
   @override
   String get companionMenuRemovePack => '에셋 제거';
@@ -8545,7 +8701,7 @@ class L10nKo extends L10n {
   String get companionHostUnavailable => '지금은 컴퓨터를 통해 이 대화를 시작할 수 없어요. 연결과 업데이트를 확인하거나 \'대화 방식\'에서 라이트 모드로 바꿔 보세요.';
 
   @override
-  String get companionMenuRestartLightConfirm => '새 대화를 시작할까요? 그녀가 기억하는 내용과 이전 채팅 기록은 그대로 유지돼요.';
+  String get companionMenuRestartLightConfirm => '기억과 이전 대화는 이 기기에 남아요. ‘채팅 기록’에서 새 대화가 시작되는 곳에 구분선이 표시돼요.';
 
   @override
   String get companionInviteRest => '저랑 같이 쿠션에서 잠깐 쉴래요?';
@@ -8862,6 +9018,12 @@ class L10nKo extends L10n {
   String get companionVoiceNotSetUp => '먼저 위의 주소를 입력해 주세요.';
 
   @override
+  String get companionVoiceUseSystemFallback => '외부 음성 오류 시 시스템 음성 사용';
+
+  @override
+  String get companionVoiceUseSystemFallbackHint => '끄면 실패한 문장만 건너뛰고 다음 문장은 선택한 음성으로 읽습니다.';
+
+  @override
   String get companionVoiceFallback => '외부 음성 서비스에 연결하지 못해 휴대폰 기본 음성으로 대신 읽었어요';
 
   @override
@@ -8876,7 +9038,8 @@ class L10nKo extends L10n {
   String get companionVoicePreset => '인기 서비스';
 
   @override
-  String get companionVoicePresetHint => '샤오미 MiMo, OpenAI, SiliconFlow, Alibaba Model Studio: API 키만 입력하면 바로 쓸 수 있어요';
+  String get companionVoicePresetHint =>
+      '샤오미 MiMo, OpenAI, SiliconFlow, Alibaba Model Studio, Doubao를 지원해요. Doubao 2.0과 3.0의 API 키는 따로 저장돼요.';
 
   @override
   String get companionVoiceService => '서비스';
@@ -8891,6 +9054,9 @@ class L10nKo extends L10n {
 
   @override
   String get companionVoiceStyle => '말투 스타일';
+
+  @override
+  String get companionVoiceStyleDefault => '친구와 수다를 떨듯 자연스럽고 부드러우며 살짝 장난기 있는 젊은 여성의 목소리로 말해 주세요.';
 
   @override
   String get companionVoiceStyleHelper => '말하는 분위기를 적으면 그에 맞춰 읽어 줘요. 비워 두면 기본 부드러운 소녀 음색으로 읽어요';
@@ -10310,6 +10476,21 @@ class L10nKo extends L10n {
   String get companionScreenStatusAway => '먼저 \'항상 곁에 있기\'를 켜 주세요';
 
   @override
+  String get companionScreenNotStarted => '화면 보기가 시작되지 않았어요. ‘항상 곁에 있기’를 껐다가 다시 켜 보세요.';
+
+  @override
+  String get companionScreenLastNoModel => '지난번에 사용 가능한 모델이 없었어요. 모델 설정을 확인하세요.';
+
+  @override
+  String get companionScreenLastQuota => '지난번에 시간당 발화 한도에 도달했어요. 잠시 기다리거나 한도를 조정하세요.';
+
+  @override
+  String get companionScreenLastRequestFailed => '지난 요청이 실패했어요. 네트워크와 모델 설정을 확인하세요.';
+
+  @override
+  String get companionScreenLastPermission => '지난번에 화면 보기 권한이 없었어요. 권한을 확인하세요.';
+
+  @override
   String get companionScreenVision => '화면 이미지도 함께 보기';
 
   @override
@@ -10332,6 +10513,9 @@ class L10nKo extends L10n {
   String get companionScreenMemoryNotSaved => '이 선택을 저장하지 못했어요. 앱을 다시 시작하면 원래대로 돌아갈 수 있어요';
 
   @override
+  String get companionScreenVisionUnsupported => '이 채널에서 선택한 모델은 이미지를 볼 수 없어요. 설정은 그대로예요. 다른 모델을 선택하세요.';
+
+  @override
   String get companionScreenVisionChoose => '이미지를 지원하는 모델 선택';
 
   @override
@@ -10345,6 +10529,13 @@ class L10nKo extends L10n {
 
   @override
   String get companionScreenFrequency => '말 거는 빈도';
+
+  @override
+  String get companionScreenSilent => '보기만';
+
+  @override
+  String get companionScreenSilentHint =>
+      '말을 걸지 않고 채팅이나 장기 기억에도 남기지 않아요. 화면 내용은 계속 선택한 모델로 전송되며 요금이 발생할 수 있어요. 기기에는 오늘의 활동 유형과 예상 비용만 집계하고 다음 날 처음 접근할 때 초기화해요.';
 
   @override
   String get companionScreenQuiet => '조용함';
@@ -10712,6 +10903,9 @@ class L10nKo extends L10n {
 
   @override
   String get companionBindSessionInUse => '이 대화는 이미 다른 컴패니언에 연결되어 있어요.';
+
+  @override
+  String get companionBindSessionStale => '이 대화는 연결할 수 없어요. 분기 전의 원래 대화를 선택해 주세요.';
 
   @override
   String get companionBindSessionFailed => '연결하지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -11413,6 +11607,9 @@ class L10nKo extends L10n {
   String get desktopHiveActivity => '활동';
 
   @override
+  String get desktopDshNpmMissing => '이 컴퓨터에서 npm을 찾지 못했어요. npm이 포함된 Node.js를 설치하고 이 컴퓨터의 DSH Go를 다시 시작한 후 다시 시도하세요.';
+
+  @override
   String get desktopDshRunning => '실행 중';
 
   @override
@@ -11949,6 +12146,24 @@ class L10nKo extends L10n {
 
   @override
   String get desktopWindowTrayCheckUpdate => '업데이트 확인';
+
+  @override
+  String get diagnosticsMemoryTitle => '앱 메인 프로세스 메모리';
+
+  @override
+  String get diagnosticsMemoryHint => '별도 엔진과 하위 프로세스는 제외해요. PSS는 공유 페이지를 비율에 따라 나누고 RSS는 전체를 계산하므로 두 값을 더하지 마세요.';
+
+  @override
+  String get diagnosticsMemoryJava => 'Java 힙';
+
+  @override
+  String get diagnosticsMemoryNative => '네이티브 힙';
+
+  @override
+  String get diagnosticsMemoryGraphics => '그래픽';
+
+  @override
+  String get diagnosticsMemoryCode => '코드 및 리소스';
 
   @override
   String get automaticDiagnosticsRecover => '로컬 기록 복구';
@@ -14604,6 +14819,15 @@ class L10nKo extends L10n {
   String get feelHapticsHint => '누르거나 전환할 때 가볍게 진동해요. 완료, 확인 대기, 질문, 오류마다 각기 다른 리듬으로 알려줘요';
 
   @override
+  String get feelLaunchHaptics => '시작 시 진동';
+
+  @override
+  String get feelLaunchHapticsHint => '기본 시작 애니메이션에 맞춰 진동해요. 시작음은 별도로 설정할 수 있어요.';
+
+  @override
+  String get searchKwFeelLaunchHaptics => '시작,실행,진동,햅틱,애니메이션';
+
+  @override
   String get feelStreamHaptics => '응답 출력 시 미세 진동';
 
   @override
@@ -15694,6 +15918,49 @@ class L10nKo extends L10n {
   String get roomMade => '결과물';
 
   @override
+  String get roomMadeRefresh => '파일 새로고침';
+
+  @override
+  String get roomMadeChanged => '작업 완료 시점과 파일 크기 또는 수정 시간이 달라요. 다시 확인해 주세요.';
+
+  @override
+  String roomMadeModified(String time) {
+    return '수정 시간 $time';
+  }
+
+  @override
+  String get roomMadeDetailsOnly => '파일이 커서 파일 정보만 표시해요.';
+
+  @override
+  String get roomReportReview => '검토 필요';
+
+  @override
+  String get roomReportMember => '멤버 보고';
+
+  @override
+  String get roomReportChanged => '변경한 파일';
+
+  @override
+  String get roomReportPassed => '통과';
+
+  @override
+  String get roomReportFailed => '실패';
+
+  @override
+  String get roomReportSkipped => '건너뜀';
+
+  @override
+  String get roomReportRemaining => '남은 일';
+
+  @override
+  String get roomReportNewReview => '검토 작업 추가. 확인할 내용을 입력하세요';
+
+  @override
+  String roomReportReviewTask(String task, String text) {
+    return '$task 검토 · $text';
+  }
+
+  @override
   String get roomMadeGone => '파일이 사라졌거나 용량이 너무 커서 여기에서 볼 수 없어요';
 
   @override
@@ -16129,6 +16396,27 @@ class L10nKo extends L10n {
   String get hubSettingsInterface => '인터페이스';
 
   @override
+  String get hubComposerShortcut => '입력창 오른쪽 버튼';
+
+  @override
+  String get hubComposerShortcutHint => '이 호스트에서 컨텍스트 사용량, ui.json 바로가기 또는 플러그인 버튼을 선택하세요.';
+
+  @override
+  String get hubComposerShortcutNone => '표시 안 함';
+
+  @override
+  String get hubComposerShortcutContext => '컨텍스트 사용량';
+
+  @override
+  String get hubComposerShortcutUnavailable => '선택한 버튼을 사용할 수 없음';
+
+  @override
+  String get hubRecentPluginCapsules => '최근 사용한 플러그인 버튼을 앞으로';
+
+  @override
+  String get hubRecentPluginCapsulesHint => '길게 눌러 순서를 바꿀 수 있어요. 켜면 누른 플러그인 버튼이 맨 앞으로 이동해요. 순서는 호스트별로 저장돼요.';
+
+  @override
   String get hubSettingsChat => '채팅';
 
   @override
@@ -16160,6 +16448,24 @@ class L10nKo extends L10n {
 
   @override
   String get hubSettingsChatTextSize => '채팅 글자 크기';
+
+  @override
+  String get hubSettingsChatFollowWindow => '창에 맞게 채팅 너비 조절';
+
+  @override
+  String get hubSettingsChatFollowWindowHint => '기본 채팅의 메시지와 입력란을 채팅 영역의 너비에 맞춰요.';
+
+  @override
+  String get hubSettingsAssistantAvatarSize => '어시스턴트 아바타 크기';
+
+  @override
+  String get hubSettingsAssistantAvatarLocal => '이 기기의 모든 테마에 즉시 적용돼요. 테마 파일에는 저장되지 않아요.';
+
+  @override
+  String get hubSettingsExpandProcessDetails => '사고 과정과 도구 세부 정보 자동 펼치기';
+
+  @override
+  String get hubSettingsExpandProcessDetailsHint => '기본 채팅 화면에서 사고 과정과 도구 출력을 보여 줘요. 탭하면 접혀요.';
 
   @override
   String get hubSettingsCollapseSteps => '완료 후 과정 접기';
@@ -16481,6 +16787,15 @@ class L10nKo extends L10n {
   String get hubAbout => 'DSH Go 정보';
 
   @override
+  String get hubAboutContributors => '프로젝트 기여자';
+
+  @override
+  String get hubAboutProjectLicense => '프로젝트 라이선스 및 자료';
+
+  @override
+  String get hubAboutProjectLicenseHint => '핵심 코드는 AGPL-3.0, SDK와 예제는 MIT를 따릅니다. 브랜드와 자료에는 별도 조건이 적용됩니다.';
+
+  @override
   String get hubAboutAuthor => 'DSH Go 원작자';
 
   @override
@@ -16558,6 +16873,18 @@ class L10nKo extends L10n {
 
   @override
   String get hubQuickPanelItemsNone => '선택된 항목이 없어 왼쪽 스와이프로 열리지 않아요';
+
+  @override
+  String get hubDrawerFeaturesButton => '전체 기능 버튼 표시';
+
+  @override
+  String get hubDrawerFeaturesButtonHint => '버튼을 숨겨도 설정에서 전체 기능을 바로 열 수 있어요.';
+
+  @override
+  String get hubDrawerSmallGroupIcons => '작은 그룹 아이콘';
+
+  @override
+  String get hubDrawerSmallGroupIconsHint => '고정 항목, 폴더, 프로젝트의 아이콘만 작게 표시합니다. 글자 크기와 터치 영역은 그대로 유지됩니다.';
 
   @override
   String easterEggKnockHint(int remaining) {
@@ -16813,6 +17140,9 @@ class L10nKo extends L10n {
 
   @override
   String get whaleIslandStageLoading => '3D 고래섬의 따뜻한 불을 켜고 있어요…';
+
+  @override
+  String get whaleIslandStaticPreview => '이 버전은 3D 고래섬을 지원하지 않아 정지 이미지로 미리 봅니다.';
 
   @override
   String get whaleIslandStageUnavailable => '지금은 3D 고래섬 엔진을 불러올 수 없어요. 잠시 후 다시 시도해 주세요.';
@@ -17088,10 +17418,10 @@ class L10nKo extends L10n {
   String get iosPhoneLinkCheck => '확인';
 
   @override
-  String get iosPhoneLinkChecked => '연결 정상';
+  String get iosPhoneLinkChecked => '지난 연결 확인에 성공했어요. 화면 읽기와 앱 실행은 테스트하지 않았어요.';
 
   @override
-  String get iosPhoneLinkReadOnly => '연결은 정상이며 화면 읽기와 앱 열기가 가능해요. 탭, 스크롤, 입력에는 XCTest 확장이 필요해요.';
+  String get iosPhoneLinkReadOnly => '연결 확인에 성공했어요. 탭, 스크롤, 입력에는 XCTest 확장이 필요해요.';
 
   @override
   String get iosPhoneLinkErrorServices =>
@@ -17202,7 +17532,7 @@ class L10nKo extends L10n {
   String get iosPhoneLinkErrorPairingRejected => '기기에서 이 페어링 자격 증명을 수락하지 않았어요. 새로 생성해 다시 가져와 주세요.';
 
   @override
-  String get iosPhoneLinkErrorDdiNeeded => '먼저 개발자 디스크 이미지를 준비해야 해요.';
+  String get iosPhoneLinkErrorDdiNeeded => '개발자 디스크 이미지를 먼저 마운트하세요. 연결 확인 중에는 다운로드하거나 마운트하지 않습니다.';
 
   @override
   String get iosPhoneLinkErrorDdiDownload => '이미지 다운로드에 실패했어요. 네트워크를 확인한 뒤 다시 시도해 주세요.';
@@ -17214,7 +17544,16 @@ class L10nKo extends L10n {
   String get iosPhoneLinkErrorDdiUnsupported => '이 기기 모델이나 iOS 버전에 맞는 이미지가 없어요.';
 
   @override
-  String get iosPhoneLinkErrorDdiMount => '마운트에 실패했어요. 이미 사용 중인 다른 이미지는 덮어쓰지 않아요.';
+  String get iosPhoneLinkErrorDdiMount => '개발자 디스크 이미지를 마운트할 수 없습니다.';
+
+  @override
+  String get iosPhoneLinkErrorDdiPersonalization => '이미지 개인화에 실패했습니다. 네트워크를 확인하고 다시 시도하세요.';
+
+  @override
+  String get iosPhoneLinkErrorDdiPresent => '다른 이미지를 사용 중이므로 교체하지 않습니다.';
+
+  @override
+  String get iosPhoneLinkErrorMediaBusy => '다른 미디어 연결을 종료한 후 다시 시도하세요.';
 
   @override
   String get iosPhoneLinkErrorClipboardChanged => '이후 다른 내용이 복사되어 복원하지 않았어요.';
@@ -17348,6 +17687,12 @@ class L10nKo extends L10n {
   String get launchPreview => '미리보기';
 
   @override
+  String get launchFooterPictures => '사진과 움직이는 이미지는 최대 8 MB까지 지원해요. 시작할 때 한 번 재생되며 클릭하면 건너뛸 수 있어요.';
+
+  @override
+  String get launchPickerUnavailable => '파일 선택 창을 열 수 없어요';
+
+  @override
   String get launchFooter => '이미지/움직이는 이미지는 8 MB 이하, 동영상은 30 MB 이하. 콜드 스타트 시 끝까지 한 번 재생되며 탭하면 건너뛸 수 있어요';
 
   @override
@@ -17396,6 +17741,18 @@ class L10nKo extends L10n {
 
   @override
   String get iconShortcutAdd => '홈 화면에 추가';
+
+  @override
+  String get iconShortcutChatAdd => '홈 화면에 사진 바로가기 추가';
+
+  @override
+  String get iconShortcutChatNote => '바로가기를 누르면 이 대화가 열려요. 다시 추가하면 이 대화의 사진 바로가기가 업데이트돼요. 일부 런처에서는 작은 배지가 표시돼요.';
+
+  @override
+  String get iconShortcutChatUnavailable => '지금은 이 대화를 열 수 없어요. 대화 목록에서 다시 시도하세요.';
+
+  @override
+  String get iconShortcutChatUpdated => '홈 화면 바로가기를 업데이트했어요';
 
   @override
   String get iconShortcutNote =>
@@ -17478,6 +17835,10 @@ class L10nKo extends L10n {
 
   @override
   String get linuxRequestFailed => '엔진과 통신하지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get linuxAssetsUnavailable =>
+      '현재 앱 패키지에 사용할 수 있는 Linux 구성 요소가 없어요. 구성 요소가 포함된 앱 버전을 사용하세요. 앱을 다시 시작하거나 Linux를 다시 설치해도 추가되지 않아요.';
 
   @override
   String get linuxRestartRequired => 'Linux가 중지되었어요. 다시 켜려면 앱을 다시 열어주세요.';
@@ -17563,6 +17924,15 @@ class L10nKo extends L10n {
 
   @override
   String get searchKwLinux => 'Linux,터미널,명령줄,CLI,가상 머신,gh,GitHub CLI,python,pip,프록시';
+
+  @override
+  String get notifyHideDetails => '대화 내용 숨기기';
+
+  @override
+  String get notifyHideDetailsHint => '알림과 실시간 활동에 상태만 표시해요. 세부 정보 확인과 승인은 대화에서 할 수 있어요.';
+
+  @override
+  String get searchKwNotifyHideDetails => '개인정보 잠금 화면 알림 미리보기 숨기기 요약 승인';
 
   @override
   String get liveThinking => '생각하는 중';
@@ -17658,7 +18028,7 @@ class L10nKo extends L10n {
 
   @override
   String get liveSettingsFooter =>
-      'Android 16 Live Updates와 HyperOS 포커스 알림 기반: Pixel, OPPO/OnePlus/realme ColorOS 16(Fluid Cloud), 아너 MagicOS 10(Magic Capsule), 샤오미/Redmi HyperOS 3.1+(Super Island) 및 포커스 알림, 삼성 One UI 8+(Now Bar), 글로벌 vivo OriginOS 6을 지원해요.';
+      'Android 16 실시간 업데이트(Live Updates) 또는 HyperOS 포커스 알림이 필요합니다. 같은 기종이라도 펌웨어 버전에 따라 지원 여부가 다를 수 있습니다. 표시 위치와 방식은 시스템에서 결정합니다.';
 
   @override
   String get liveUnsupported => '이 시스템에서는 실시간 알림을 지원하지 않아요';
@@ -17849,6 +18219,9 @@ class L10nKo extends L10n {
   String get engineStartReopensApp => '엔진은 앱을 열 때마다 한 번만 시작할 수 있어, 다시 시작하면 앱이 새로 열려요.';
 
   @override
+  String get engineLifecycleRetry => '포그라운드와 백그라운드 상태가 동기화되지 않았습니다. 기기 작업이 여전히 일시 중지되었거나 실행 중일 수 있습니다. 다시 시도하는 중…';
+
+  @override
   String get engineReopenFailed => '엔진을 다시 시작하려면 앱을 다시 열어야 해요. 직접 앱을 다시 열어 주세요.';
 
   @override
@@ -17951,10 +18324,10 @@ class L10nKo extends L10n {
   String get marketFlagNativeCodeBody => '컴파일된 네이티브 파일(.node, binding.gyp 또는 바이너리)이 포함되어 있어 소스를 직접 읽을 수 없어요';
 
   @override
-  String get marketFlagShell => '시스템 명령 실행';
+  String get marketFlagShell => '시스템 명령 실행 가능성';
 
   @override
-  String get marketFlagShellBody => '코드에서 시스템 명령(child_process)을 호출해요';
+  String get marketFlagShellBody => '자동 검사에서 시스템 명령을 실행할 수 있는 코드가 감지됐어요. 잘못 감지됐을 수도 있으니 설치 전에 소스 코드를 확인하세요.';
 
   @override
   String get marketFlagNetwork => '네트워크 연결';
@@ -17963,10 +18336,10 @@ class L10nKo extends L10n {
   String get marketFlagNetworkBody => '코드에서 네트워크 요청(fetch, http, WebSocket)을 보내요';
 
   @override
-  String get marketFlagFilesystem => '워크스페이스 외부 파일 쓰기';
+  String get marketFlagFilesystem => '파일 쓰기 코드 포함';
 
   @override
-  String get marketFlagFilesystemBody => '워크스페이스 바깥 경로에 파일을 써요';
+  String get marketFlagFilesystemBody => '자동 검사에서 파일 쓰기 호출을 발견했지만 대상 경로가 작업 공간 안에 있는지는 확인할 수 없습니다.';
 
   @override
   String get marketFlagObfuscated => '코드 검토 어려움';
@@ -17975,10 +18348,10 @@ class L10nKo extends L10n {
   String get marketFlagObfuscatedBody => '압축되거나 난독화된 대용량 파일이 있어 동작을 파악하기 어려워요';
 
   @override
-  String get marketFlagNotAdapted => 'DSH Go 미최적화';
+  String get marketFlagNotAdapted => '네이티브 화면이 감지되지 않음';
 
   @override
-  String get marketFlagNotAdaptedBody => 'DSH Go 네이티브 프로토콜을 선언하지 않아 앱 내 네이티브 화면이 없어요';
+  String get marketFlagNotAdaptedBody => '자동 검사에서 네이티브 화면을 찾지 못했습니다. 플러그인은 도구로 기능을 제공할 수 있습니다.';
 
   @override
   String get marketFlagOtherBody => '자동 검사에서 보고된 기타 항목이에요';
@@ -20575,6 +20948,13 @@ class L10nKo extends L10n {
   String get phoneFailureRetryWithTawcroot => 'tawcroot로 시작';
 
   @override
+  String get phoneFailureReinstallEngine => '엔진만 다시 설치';
+
+  @override
+  String get phoneFailureReinstallEngineBody =>
+      'DSH, Node.js, pnpm 및 시작 스크립트를 앱에 포함된 버전으로 교체하고 해당 파일의 변경 사항을 덮어씁니다. 그런 다음 현재 모드로 시작합니다. Linux 홈 디렉터리(/root), 작업 공간, 개인 설정 및 플러그인은 유지됩니다.';
+
+  @override
   String get phoneFailureNoSpaceHint => '저장 공간을 조금 확보한 뒤 다시 시도해 주세요';
 
   @override
@@ -21005,6 +21385,12 @@ class L10nKo extends L10n {
   String get phoneEdgeGlowHint => '제어하는 동안 화면 가장자리에 흐르는 빛을 표시해요';
 
   @override
+  String get phoneGlowOnActionOnly => '조작 중에만 켜기';
+
+  @override
+  String get phoneGlowOnActionOnlyHint => '생각 중이거나 일시 정지 또는 확인 대기 중일 때 꺼져요';
+
+  @override
   String get phoneSystemIsland => '시스템 아일랜드에 표시';
 
   @override
@@ -21019,6 +21405,12 @@ class L10nKo extends L10n {
 
   @override
   String get phoneDeveloperOptions => '개발자 옵션';
+
+  @override
+  String get phoneStartupTimeout => '로컬 엔진 시작 제한 시간';
+
+  @override
+  String get phoneStartupTimeoutHint => '다음 시작부터 연결 정보를 기다리는 시간입니다. 엔진이 느리게 시작되면 시간을 늘리세요. 기본값은 3분입니다.';
 
   @override
   String get phoneDirectEngine => '로컬 엔진 직접 실행';
@@ -23166,6 +23558,9 @@ class L10nKo extends L10n {
   String get pluginsSafeModeOperationsBlocked => '안전 모드에서는 플러그인을 설치하거나 제거할 수 없어요';
 
   @override
+  String get pluginsRemoteNativeHint => 'DSH Remote에서는 채팅에 플러그인 기본 버튼과 하위 에이전트 상태가 표시되지 않아요. 호스트의 데스크톱 앱에서 확인하세요.';
+
+  @override
   String pluginsRelayToggleOnly(String host) {
     return '$host · 릴레이 연결에서는 켜고 끄기만 가능해요. 설치는 해당 컴퓨터에서 진행해 주세요.';
   }
@@ -24753,6 +25148,9 @@ class L10nKo extends L10n {
   String get remoteErrHostUnreachable => '원격 호스트에 연결할 수 없어요';
 
   @override
+  String get remoteErrTlsHandshake => 'TLS 핸드셰이크에 실패했어요. 서버 주소와 HTTPS 설정을 확인하세요.';
+
+  @override
   String get remoteErrRemoteConnection => '원격 연결에 실패했어요';
 
   @override
@@ -24791,6 +25189,9 @@ class L10nKo extends L10n {
 
   @override
   String get remoteErrDshStartTimeout => '원격 DSH 시작 시간이 초과되었어요';
+
+  @override
+  String get remoteErrDshLaunchPending => '원격 호스트에서 관리하는 DSH가 실행 중이나 시작 주소를 아직 읽지 못했어요. 잠시 기다리거나 시작 로그를 확인하세요.';
 
   @override
   String get remoteErrDshExited => '원격 DSH가 시작 직후 종료되었어요';
@@ -25795,6 +26196,12 @@ class L10nKo extends L10n {
   String get remoteDirectoryRecent => '최근';
 
   @override
+  String get remoteDirectoryPathHint => 'D:/work 또는 /home/me';
+
+  @override
+  String get remoteDirectoryDriveHelp => '어느 폴더에서든 탐색할 수 있습니다. Windows에서는 D:/ 를 입력하고 이동을 누르면 D 드라이브의 루트가 열립니다.';
+
+  @override
   String get remoteDirectoryEnterPath => '경로 입력';
 
   @override
@@ -26182,6 +26589,16 @@ class L10nKo extends L10n {
   String get devicesThisDevice => '현재 기기';
 
   @override
+  String get devicesSignOutBlocked => '이 연결은 원격 로그아웃을 지원하지 않아요. 로그인한 다른 기기를 이용하세요.';
+
+  @override
+  String get devicesReadOnly => '호스트가 이 기기를 인식하지 못해 목록을 읽을 수만 있어요. 로그인한 다른 기기를 이용하세요.';
+
+  @override
+  String get devicesCurrentHint =>
+      '여기서는 현재 기기를 로그아웃할 수 없어요. DSH Remote를 사용한다면 원격 호스트 페이지의 계정 카드에서 로그아웃하거나 다른 기기를 이용하세요.';
+
+  @override
   String get devicesOnline => '온라인';
 
   @override
@@ -26467,6 +26884,12 @@ class L10nKo extends L10n {
 
   @override
   String get remoteSshJoinHiveHelp => '호스트를 전환하지 않고도 하이브에서 이 호스트의 에이전트를 바로 호출할 수 있어요';
+
+  @override
+  String get remoteHostAlias => '호스트 별명 설정';
+
+  @override
+  String get remoteHostAliasHint => '이 기기에만 표시됩니다. 비워 두면 원래 이름으로 돌아갑니다.';
 
   @override
   String get remoteRemoveHost => '호스트 제거';
@@ -27171,6 +27594,9 @@ class L10nKo extends L10n {
   String get searchKwStar => 'GitHub,별표,스타,응원,star';
 
   @override
+  String get searchKwContributors => '작성자,개발자,크레딧,GitHub';
+
+  @override
   String get searchKwLicenses => '라이선스,오픈소스,License,licenses';
 
   @override
@@ -27335,6 +27761,9 @@ class L10nKo extends L10n {
 
   @override
   String get searchCommon => '자주 찾는 설정';
+
+  @override
+  String get searchClearHistory => '검색 기록 지우기';
 
   @override
   String get searchRecent => '최근 검색';
@@ -27717,6 +28146,13 @@ class L10nKo extends L10n {
   String get shellSaveTryAgain => '저장하지 못했어요. 다시 시도해 주세요.';
 
   @override
+  String get shellLinuxKeyringUnavailable =>
+      '시스템 키 모음에 접근할 수 없어요. GNOME Keyring처럼 Secret Service를 지원하는 앱을 설치하고 실행한 뒤 잠금을 해제하고 다시 시도해 주세요.';
+
+  @override
+  String get shellLinuxKeyringLocked => '시스템 키 모음이 잠겨 있어요. 잠금을 해제하고 다시 시도해 주세요.';
+
+  @override
   String get shellApiKeyUpdated => 'API 키를 업데이트했어요';
 
   @override
@@ -27960,6 +28396,27 @@ class L10nKo extends L10n {
   String get shellFolders => '폴더';
 
   @override
+  String get shellNoCompletedChats => '완료된 채팅이 없어요';
+
+  @override
+  String get shellCodexArchiveConfirm => '이 대화는 기록 목록에서 사라집니다. Codex가 호스트에 대화를 보관하며 영구 삭제하지 않습니다.';
+
+  @override
+  String get shellMuteResults => '결과 알림 끄기';
+
+  @override
+  String get shellUnmuteResults => '결과 알림 다시 켜기';
+
+  @override
+  String get shellMuteResultsHint => '이 대화의 완료, 오류, 중지 알림에만 적용됩니다. 승인 요청 및 질문 알림은 그대로입니다.';
+
+  @override
+  String get shellCopySessionId => '세션 ID 복사';
+
+  @override
+  String get shellDeleteSelectedVersions => '선택한 버전만 삭제됩니다. 다른 버전은 채팅 목록에 남습니다.';
+
+  @override
   String get shellNoRunningChats => '실행 중인 채팅이 없어요';
 
   @override
@@ -28018,6 +28475,16 @@ class L10nKo extends L10n {
 
   @override
   String get shellMoveOutOfFolder => '폴더에서 꺼내기';
+
+  @override
+  String get shellLinkWorkspace => '작업 공간 연결';
+
+  @override
+  String get shellLinkWorkspaceHint =>
+      '연결 후 새로 생긴 대화만 자동으로 정리합니다. 각 작업 공간에 폴더 하나를 연결할 수 있습니다. 이미 정리했거나 직접 꺼낸 대화는 이동하지 않습니다.';
+
+  @override
+  String get shellLinkWorkspaceOff => '자동 정리 안 함';
 
   @override
   String get shellDeleteFolder => '폴더 삭제';
@@ -29620,6 +30087,9 @@ class L10nKo extends L10n {
   String get porchFailNoModel => '먼저 설정에서 모델을 구성해야 외출할 수 있어요';
 
   @override
+  String get porchFailModelRequest => '모델 요청이 실패했어요. 다시 시도하거나 다른 모델을 선택하세요.';
+
+  @override
   String get porchFailRateLimited => '요청이 너무 잦아요. 잠시 쉬었다가 다시 시도해 주세요';
 
   @override
@@ -29695,6 +30165,12 @@ class L10nKo extends L10n {
 
   @override
   String get speechReadAloud => '읽어주기';
+
+  @override
+  String get speechReadAloudPause => '현재 구간이 끝나면 읽기 일시정지';
+
+  @override
+  String get speechReadAloudResume => '읽기 재개';
 
   @override
   String get speechReadAloudStop => '읽기 중지';
@@ -29830,6 +30306,15 @@ class L10nKo extends L10n {
 
   @override
   String get speechCallCueHint => '답변이 바로 나오지 않을 때 아직 생각 중임을 알리는 작은 소리가 나요';
+
+  @override
+  String get speechCallIdle => '대화가 없을 때 자동 종료(분)';
+
+  @override
+  String get speechCallIdleHint => '말을 기다리는 동안에만 시간을 재며 목소리가 들리면 타이머가 초기화됩니다.';
+
+  @override
+  String get speechCallEndIdle => '대화가 없어 통화를 종료했습니다';
 
   @override
   String get speechCallBackground => '백그라운드 통화 유지';
@@ -30122,7 +30607,9 @@ class L10nKo extends L10n {
   }
 
   @override
-  String get phoneStartupTokenTimeout => '시작 시간이 초과되었어요(180초 동안 시작 토큰을 받지 못함). 로그를 확인해 주세요.';
+  String phoneStartupTokenTimeout(String seconds) {
+    return '시작 시간이 초과되었어요($seconds초 동안 시작 토큰을 받지 못함). 로그를 확인해 주세요.';
+  }
 
   @override
   String get phoneStartupPortNotReady => '시작 토큰은 받았지만 로컬 서비스 포트가 준비되지 않았어요. 로그를 확인해 주세요.';
@@ -30431,10 +30918,19 @@ class L10nKo extends L10n {
   String get stateBotNewMessage => '봇 새 메시지';
 
   @override
+  String get stateChatSubagentOwned => '하위 에이전트가 관리하는 세션입니다. 상위 세션에서 진행해 주세요.';
+
+  @override
   String get stateChatAgentBusy => 'AI가 바빠요. 잠시 후 다시 시도해 주세요';
 
   @override
-  String get stateChatWriterHeld => '이 채팅이 다른 곳에서 사용 중이에요';
+  String get stateChatWriterHeld => '다른 DSH 프로세스에서 이 채팅을 사용 중이에요. 작업이 끝나면 그쪽에서 채팅을 닫고 다시 시도하세요.';
+
+  @override
+  String get stateChatSubagentModelUnavailable => '지금은 하위 에이전트의 모델을 변경할 수 없어요';
+
+  @override
+  String get stateChatSubagentModelUnconfirmed => '모델이 변경되었을 수 있어요. 하위 에이전트의 대화를 다시 열어 확인하세요.';
 
   @override
   String get stateChatModelUnavailable => '이 모델은 지금 사용할 수 없어요';
@@ -30469,6 +30965,25 @@ class L10nKo extends L10n {
   String get stateChatSyncRetry => '다시 동기화';
 
   @override
+  String stateChatSyncReceiving(int received, int total) {
+    return '대화 수신 중 · $received/$total개 블록';
+  }
+
+  @override
+  String get stateChatSyncPreparing => '대화 준비 중';
+
+  @override
+  String get stateChatSyncCancelled => '동기화를 취소했습니다. 다시 동기화하면 처음부터 다운로드합니다.';
+
+  @override
+  String stateChatSyncRetrying(int attempt) {
+    return '동기화 재시도 중 · $attempt회';
+  }
+
+  @override
+  String get stateChatSyncSlow => '연결이 느려 다음 블록을 기다리고 있습니다.';
+
+  @override
   String get stateChatSyncRequired => '채팅이 아직 동기화되지 않았어요. 다시 동기화한 뒤 시도해 주세요';
 
   @override
@@ -30491,6 +31006,9 @@ class L10nKo extends L10n {
 
   @override
   String get stateChatImageModelRequired => '모델이 이미지 인식을 선언하지 않았어요. 다른 모델로 바꾸거나 입력을 \'텍스트 및 이미지\'로 설정한 뒤 보내 주세요';
+
+  @override
+  String get stateChatSendUnconfirmed => '응답 시간이 초과됐어요. 호스트가 메시지를 받았을 수 있으니 다시 보내기 전에 대화를 확인하세요.';
 
   @override
   String get stateSendFailed => '전송하지 못했어요';
@@ -32504,6 +33022,9 @@ class L10nKo extends L10n {
   String get tavernLorebookSubtitle => '카드에 포함된 항목';
 
   @override
+  String get tavernLorebookSearch => '항목 이름, 키워드, 본문 검색';
+
+  @override
   String tavernLorebookEntries(int count) {
     return '$count개 항목';
   }
@@ -33437,6 +33958,53 @@ class L10nKo extends L10n {
   }
 
   @override
+  String get tavernPromptLimit => '새 요청 상세 정보 자동 정리';
+
+  @override
+  String get tavernPromptLimitHint => '설정한 시점부터 대화별로 최근 성공한 요청 두 건의 전체 내용만 보관해요. 이미 저장된 내용은 유지돼요.';
+
+  @override
+  String get tavernPromptCleanup => '이전 요청 상세 정보 정리';
+
+  @override
+  String get tavernPromptCleanupHint => '대화별 최근 성공한 요청 두 건의 상세 정보를 보관하고 데이터베이스를 압축해요';
+
+  @override
+  String get tavernPromptCleanupConfirm =>
+      '대화별로 최근 성공한 요청 두 건을 남기고 이전 프롬프트 본문을 영구 삭제해요. 메시지, 분기, 사용량 통계는 유지돼요. 사본이 필요하다면 먼저 주점 전체를 백업하세요.';
+
+  @override
+  String get tavernPromptCleaning => '요청 상세 정보 정리 및 데이터베이스 압축 중…';
+
+  @override
+  String tavernPromptCleaned(int count, String size) {
+    return '요청 상세 정보 $count건을 정리하고 $size 확보했어요';
+  }
+
+  @override
+  String tavernPromptCompactFailed(int count) {
+    return '요청 상세 정보 $count건을 정리했지만 압축이 완료되지 않았어요. 공간을 확보하고 다시 시도하세요.';
+  }
+
+  @override
+  String get tavernPromptCleanupBusy => '생성이나 백업이 끝난 후 다시 정리하세요.';
+
+  @override
+  String get tavernPromptCleanupFailed => '요청 상세 정보를 정리하지 못했어요. 나중에 다시 시도하세요.';
+
+  @override
+  String get tavernPromptMissing => '전체 프롬프트가 보관되지 않았어요';
+
+  @override
+  String get tavernCardStorage => '캐릭터 카드 저장 공간 관리';
+
+  @override
+  String get tavernCardStorageFileFailed => '카드 파일을 읽거나 쓸 수 없습니다. 저장 공간과 권한을 확인하세요. 파일이 없거나 손상된 경우 먼저 백업에서 복원하세요.';
+
+  @override
+  String get tavernCardStorageHint => '용량이 큰 순서로 확인하고 카드를 열지 않고 삭제할 수 있어요';
+
+  @override
   String get tavernStorage => '저장 공간';
 
   @override
@@ -33685,6 +34253,12 @@ class L10nKo extends L10n {
 
   @override
   String get tavernDirectorRunning => '디렉터가 생각하는 중…';
+
+  @override
+  String get tavernDirectorInjectBeat => '다음 전개를 답변에 반영';
+
+  @override
+  String get tavernDirectorInjectBeatNote => '끄면 수동으로 만든 다음 전개도 프롬프트에 넣지 않습니다. 전개를 확인하고 추천 답변을 선택할 수 있습니다.';
 
   @override
   String get tavernDirectorBeat => '다음 전개';
@@ -35572,10 +36146,10 @@ class L10nKo extends L10n {
       '현재 설치된 버전의 서명이 달라요(주로 테스트 빌드). 기존 앱을 제거한 뒤 새 버전을 설치해야 해요.\n\n참고: 앱을 제거하면 모든 채팅, Linux 환경, 설정이 삭제돼요.';
 
   @override
-  String get updateWrongPackage => 'DSH 설치 파일이 아니에요';
+  String get updateWrongPackage => '패키지 이름이 달라 업데이트할 수 없어요';
 
   @override
-  String get updateWrongPackageMessage => '잘못된 파일이 다운로드되어 삭제했어요. 잠시 후 다시 시도해 주세요.';
+  String get updateWrongPackageMessage => '설치한 앱의 출처를 확인하고 패키지 이름이 같은 업데이트 파일을 선택해 주세요.';
 
   @override
   String get updateDowngradeBlocked => '이전 버전으로 다운그레이드할 수 없어요';
@@ -35590,10 +36164,10 @@ class L10nKo extends L10n {
   String get updateIncompatibleMessage => '설치 파일이 요구하는 Android 버전이나 프로세서 아키텍처가 이 기기와 맞지 않아요.';
 
   @override
-  String get updatePackageCorrupt => '설치 파일이 손상되었어요';
+  String get updatePackageCorrupt => '시스템이 설치 파일을 인식하지 못했어요';
 
   @override
-  String get updatePackageCorruptMessage => '손상된 파일을 삭제했어요. 다시 다운로드해 주세요.';
+  String get updatePackageCorruptMessage => '파일 출처와 기기 호환성을 확인한 뒤 다시 다운로드해 주세요.';
 
   @override
   String get updateInstallBlocked => '설치가 차단되었어요';
@@ -36493,6 +37067,9 @@ class L10nKo extends L10n {
   String get viewNewChatChange => '변경';
 
   @override
+  String get viewNewChatPermissionGone => '이전 권한을 사용할 수 없습니다. 다시 선택하세요.';
+
+  @override
   String get viewNewChatModesFailed => '프리셋이나 권한을 설정하지 못해 메시지를 보내지 않았어요';
 
   @override
@@ -36805,6 +37382,30 @@ class L10nKo extends L10n {
 
   @override
   String get viewShareAsText => '텍스트';
+
+  @override
+  String get viewShareRecap => '요약';
+
+  @override
+  String get viewShareRecapHint => '현재 불러온 메시지만 반영해요. 공유하기 전에 발췌문에 개인 정보가 있는지 확인하세요.';
+
+  @override
+  String get viewShareRecapSpan => '메시지 시간 범위';
+
+  @override
+  String get viewShareRecapCommands => '셸 도구 호출';
+
+  @override
+  String get viewShareRecapWrites => '성공한 쓰기 및 편집 호출';
+
+  @override
+  String get viewShareRecapFailures => '실패한 도구 호출';
+
+  @override
+  String get viewShareRecapPrompt => '첫 질문 발췌';
+
+  @override
+  String get viewShareRecapReply => '최근 답변 발췌';
 
   @override
   String get viewShareRedacted => '비밀 정보 숨김';
@@ -38084,6 +38685,12 @@ class L10nKo extends L10n {
   String get voiceSettingsFailed => '음성 설정을 불러오지 못했어요. 다시 시도해 주세요';
 
   @override
+  String get voiceHoldEmptyField => '빈 입력란을 길게 눌러 말하기';
+
+  @override
+  String get voiceHoldEmptyFieldHint => '끄면 길게 눌러 붙여넣을 수 있습니다. 마이크를 길게 눌러 말할 수도 있습니다.';
+
+  @override
   String get voiceModeSection => '인식 방식';
 
   @override
@@ -38353,17 +38960,17 @@ class L10nKo extends L10n {
   String get wallpaperPreviewLightweight => '미리보기 · 경량 모드로 첫 프레임만 표시';
 
   @override
-  String get wallpaperFooter => '홈, 채팅, 사이드바에 적용돼요. 밝게는 라이트 모드에서, 어둡게는 다크 모드에서 각각 적용돼요. PNG, JPEG, WebP, GIF(15 MB 이하)';
+  String get wallpaperFooter => '홈, 채팅, 사이드바에 적용돼요. 밝게는 라이트 모드에서, 어둡게는 다크 모드에서 각각 적용돼요. PNG, JPEG, WebP, GIF(25 MB 이하)';
 
   @override
   String get wallpaperFooterMedia =>
-      '홈, 채팅, 사이드바에 적용돼요. 밝게는 라이트 모드에서, 어둡게는 다크 모드에서 각각 적용돼요. 이미지(PNG, JPEG, WebP, GIF) 15 MB 이하, MP4 동영상 30 MB 이하이며 동영상은 소리 꺼짐 상태로 반복 재생돼요';
+      '홈, 채팅, 사이드바에 적용돼요. 밝게는 라이트 모드에서, 어둡게는 다크 모드에서 각각 적용돼요. 이미지(PNG, JPEG, WebP, GIF) 25 MB 이하, MP4 동영상 30 MB 이하이며 동영상은 소리 꺼짐 상태로 반복 재생돼요';
 
   @override
   String get wallpaperChanged => '배경화면을 변경했어요';
 
   @override
-  String get wallpaperTooLarge => '이미지가 15 MB를 초과해요';
+  String get wallpaperTooLarge => '이미지가 25 MB를 초과해요';
 
   @override
   String get wallpaperOverLimit => '파일이 30 MB를 초과해요';
@@ -38418,6 +39025,13 @@ class L10nKo extends L10n {
 
   @override
   String get webRelayUnavailable => 'DSH Remote 릴레이로 연결 중에는 DSH Web을 열 수 없어요. 해당 컴퓨터에서 직접 열어 주세요';
+
+  @override
+  String get webMissingStructuredClone =>
+      'structuredClone을 지원하지 않아 플러그인을 불러올 수 없어요. Android 시스템 WebView를 업데이트하고 페이지를 다시 여세요.';
+
+  @override
+  String get webWindowsUnavailable => '이 PC에서 DSH 웹을 열 수 없습니다. Microsoft Edge WebView2 런타임이 설치되어 있는지 확인하세요.';
 
   @override
   String get webSshHost => 'SSH 호스트';
@@ -38782,6 +39396,9 @@ class L10nKo extends L10n {
 
   @override
   String get workshopErrorServer => '워크숍 서비스에 일시적인 오류가 발생했어요. 잠시 후 다시 시도해 주세요.';
+
+  @override
+  String get workshopErrorCapacity => '워크숍 서버 용량이 가득 찼어요. 관리자가 공간을 확보한 후 다시 시도해 주세요.';
 
   @override
   String get workshopErrorRateLimited => '요청이 너무 잦아요. 잠시 후 다시 시도해 주세요.';
@@ -39173,7 +39790,14 @@ class L10nKo extends L10n {
   String get workshopMineAboutRejected => '심사를 통과하지 못했어요.';
 
   @override
-  String get workshopMineAboutWithdrawn => '철회되어 복구할 수 없어요.';
+  String get workshopMineAboutWithdrawn =>
+      '철회한 작품은 복구할 수 없어요. 이 기록은 감사를 위해 워크숍 서버에 보관되며 삭제할 수 없어요. ‘전체’에서 철회한 작품을 숨길 수 있어요.';
+
+  @override
+  String get workshopMineHideWithdrawn => '이 기기에서 철회한 작품 숨기기';
+
+  @override
+  String get workshopMineAllHidden => '불러온 작품이 모두 숨겨졌어요. 이 옵션을 끄면 다시 볼 수 있어요.';
 
   @override
   String get workshopMineAboutDraft => '파일 업로드가 완료되지 않아 심사에 들어가지 않았어요.';
@@ -39525,7 +40149,15 @@ class L10nKo extends L10n {
   String get workshopPublishPendingTitle => '완료되지 않은 제출이 있어요';
 
   @override
-  String get workshopPublishPendingMessage => '이전 제출이 끝나지 않았어요. 계속 진행하면 같은 내용으로 이어지며 중복 제출되지 않아요.';
+  String get workshopPublishPendingMessage =>
+      '이 기기에 확인 결과가 없어 워크숍 접수 여부를 알 수 없어요. 계속하면 이전 제출 건을 확인하고 미완료 상태인 경우 이어서 제출해요.';
+
+  @override
+  String get workshopPublishLocalStart => '이 기기에서 시작한 시간';
+
+  @override
+  String get workshopPublishCapacityUnknown =>
+      '워크숍 서버 용량이 가득 찼어요. 이 기록을 보관하고 관리자가 공간을 확보한 뒤 결과를 확인하면 중복 없이 같은 제출 건을 이어갈 수 있어요.';
 
   @override
   String get workshopPublishPendingLocked => '이번 제출 내용은 현재 잠겨 있어 수정하거나 바꿀 수 없어요. 문제가 해결되면 이어서 제출할 수 있어요.';

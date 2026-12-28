@@ -18,8 +18,11 @@ void main() {
       ('session/not-found', '这个对话已经不在了'),
       ('session/format-unsupported', '当前引擎不兼容此对话格式，请导出诊断包排查'),
       ('session/agent-busy', 'AI 正忙，稍后再试'),
-      ('session/writer-held', '这个对话正在别处使用'),
+      ('session/writer-held', '另一个 DSH 进程正在使用这个对话。请等任务结束，在另一端关闭对话后重试。'),
       ('session/model-unavailable', '这个模型现在用不了'),
+      ('subagent/model-unavailable', '这个模型现在用不了'),
+      ('subagent/model-selection-unavailable', '子代理暂时不能切换模型'),
+      ('subagent/model-selection-unconfirmed', '模型可能已切换，请重新打开子对话确认'),
       ('session/provider-models-unavailable', '这个模型现在用不了'),
       ('session/attachment-invalid', '这个附件发不了'),
       ('session/fork-unavailable', '这里不能分叉'),
@@ -44,6 +47,20 @@ void main() {
       }
     });
   }
+
+  test('subagent routing is permanent ownership, not a temporary busy session', () {
+    for (final error in const [
+      DshRemoteException('session/agent-busy', 'busy', {'reason': 'use subagent delivery for this child session'}),
+      DshRemoteException('session/agent-busy', 'session "s1" is owned by subagent routing'),
+    ]) {
+      final result = chatError(error, action: '切换模型失败');
+      expect(result.text, '切换模型失败：此会话由子代理管理，请在父会话中操作。');
+      expect(result.detail, contains(error.message));
+    }
+    expect(chatErrorText(const SubagentReadOnlyException('old host'), action: '切换模型失败'), '切换模型失败：此会话由子代理管理，请在父会话中操作。');
+    const busy = DshRemoteException('session/agent-busy', 'busy', {'reason': 'agent running'});
+    expect(chatErrorText(busy, action: '切换模型失败'), '切换模型失败：AI 正忙，稍后再试');
+  });
 
   group('detail', () {
     test('an unrecognized Host error keeps its code and message for the banner', () {

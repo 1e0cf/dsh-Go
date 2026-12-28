@@ -437,7 +437,7 @@ class DshService : Service() {
             }
             // While DSH operates the phone: say what it does and offer 停止操作 for that task.
             val phone = PhoneControl.peek()
-            val phoneTask = phone?.liveTask()
+            val phoneTask = phone?.notificationTask()
             val phoneLine = phoneTask?.let { phone?.foregroundLine(it) }
             if (phoneTask != null) {
                 val stopPhone = PendingIntent.getService(

@@ -197,6 +197,7 @@
   "agentSessionEnded": "This session has stopped on the host; your next message picks it up again",
   "agentOpeningSession": "Opening the session",
   "agentAsleep": "Asleep",
+  "agentWake": "Wake session",
   "agentWaking": "Waking",
   "agentLoginTitle": "Sign in to {name}",
   "@agentLoginTitle": {

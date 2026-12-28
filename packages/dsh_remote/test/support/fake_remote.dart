@@ -1300,7 +1300,7 @@ class FakeRemoteHost {
     if (ciphertext == null) return;
     final plain = connection.incoming.decode(connection.noise.decrypt(ciphertext));
     if (plain == null) return;
-    await _onMessage(connection, RemoteMessage.decode(plain));
+    await _onMessage(connection, _decodeRequest(plain));
   }
 
   /// Closes every client's DataChannel from the Host side.
@@ -1330,7 +1330,24 @@ class FakeRemoteHost {
     }
     final plain = connection.incoming.decode(connection.noise.decrypt(fromBase64Url(p['ciphertext']! as String)));
     if (plain == null) return;
-    await _onMessage(connection, RemoteMessage.decode(plain));
+    await _onMessage(connection, _decodeRequest(plain));
+  }
+
+  // DSHUP is client-to-host only. Decode it independently of the client encoder.
+  RemoteMessage _decodeRequest(Uint8List plain) {
+    if (plain[0] != 0x44) return RemoteMessage.decode(plain);
+    if (String.fromCharCodes(plain, 0, 8) != 'DSHUP\x01\x00\x00') {
+      throw StateError('invalid binary upload prefix');
+    }
+    final end = 12 + ByteData.sublistView(plain).getUint32(8);
+    final message = RemoteMessage.decode(Uint8List.sublistView(plain, 12, end));
+    final request = message.payload! as Map;
+    final params = request['params'] as Map;
+    if (request['method'] != 'workspace.upload.chunk.binary' || params.containsKey('data')) {
+      throw StateError('invalid binary upload header');
+    }
+    params['data'] = Uint8List.sublistView(plain, end);
+    return message;
   }
 
   /// Attaches [connection] to its assigned Relay node, like plugin 0.6.0.
@@ -1419,7 +1436,11 @@ class FakeRemoteHost {
         final configure = configureHistory;
         if (configure == null) return reject('METHOD_NOT_FOUND', 'Unknown history configuration method.');
         respond(await configure(params));
-      case 'workspace.upload.open' || 'workspace.upload.chunk' || 'workspace.upload.commit' || 'workspace.upload.abort':
+      case 'workspace.upload.open' ||
+          'workspace.upload.chunk' ||
+          'workspace.upload.chunk.binary' ||
+          'workspace.upload.commit' ||
+          'workspace.upload.abort':
         final upload = workspaceUpload;
         if (upload == null) return reject('FEATURE_NOT_SUPPORTED', 'No workspace upload handler.');
         respond(await upload(method, params));

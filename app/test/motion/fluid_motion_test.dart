@@ -1091,6 +1091,28 @@ void main() {
       });
     }
 
+    testWidgets('a second touch while the theme rebuilds does not move the running reveal', (tester) async {
+      await tester.pumpWidget(lateApp(late: 1));
+      final start = tester.getCenter(find.text('switch'));
+      await tester.tap(find.text('switch'));
+      await pumpUntil(tester, () => ThemeRevealHost.active);
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final before = hole(tester);
+      expect(before, greaterThan(0));
+      await tester.tapAt(const Offset(42, 45));
+      tester.element(find.byType(ThemeRevealHost)).markNeedsBuild();
+      await tester.pump(const Duration(milliseconds: 16));
+      final paint = tester.widget<CustomPaint>(
+        find.descendant(of: overlay().last, matching: find.byType(CustomPaint)).first,
+      );
+      expect((paint.painter! as dynamic).center, start);
+      expect(hole(tester), greaterThan(before));
+      await tester.pumpAndSettle();
+      expect(ThemeRevealHost.active, isFalse);
+    });
+
     testWidgets('switching again mid-reveal takes over and ends clean', (tester) async {
       await tester.pumpWidget(lateApp(late: 1));
       final before = overlay().evaluate().length;

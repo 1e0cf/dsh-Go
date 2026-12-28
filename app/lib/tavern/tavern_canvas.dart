@@ -714,6 +714,11 @@ ${lowPower ? '$tavernCalmJs  dshCalm();' : ''}
       }
       if(complete)older.disabled=false;
     },
+    jumpTo:function(node){
+      if(node===null){stopReadingWait();toBottom();reportReading();return;}
+      var row=Array.prototype.find.call(chat.children,function(m){return m.dataset.node===node;});
+      if(row)recoverReading(row,headerInset);
+    },
     render:function(list,resume){
       if(!Array.isArray(list)){
         var patch=list;list=lastList.slice(0,patch.length);
@@ -779,6 +784,9 @@ ${lowPower ? '$tavernCalmJs  dshCalm();' : ''}
       else{
         if(resume)post({type:'reading',node:null,top:0});
         if(anchor&&!resume)restoreReading(anchor,list);else if(stay)toBottom();
+        // A growing draft can leave the reader above the latest reply
+        // without a scroll event. Offer the jump only once it is stored.
+        if(replied)reportReading();
       }
     },
     stream:function(name,html){

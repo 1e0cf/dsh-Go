@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:dsh_remote/dsh_remote.dart' show RemoteHostSession, RemoteTunnelCarrier;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../desktop/windows_dsh_web.dart';
 import '../../l10n/l10n.dart';
 import '../../remote/ssh/ssh_link.dart';
 import '../../state/android_features.dart';
@@ -26,6 +29,20 @@ sealed class DshWebAccess {
 /// stopped engine itself).
 final class LocalDshWeb extends DshWebAccess {
   const LocalDshWeb();
+}
+
+/// The Windows runner presents this computer's DSH in its own WebView2 window.
+final class ComputerDshWeb extends DshWebAccess {
+  const ComputerDshWeb(this.window);
+
+  final WindowsDshWeb window;
+
+  Future<void> open(BuildContext context, DshWebTarget target) async {
+    final opened = await window.open(target);
+    if (opened == false && !window.isDisposed && context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(context.l10n.webWindowsUnavailable)));
+    }
+  }
 }
 
 /// An SSH host: the remote `dsh web` through the app's local forward.
@@ -61,6 +78,14 @@ final dshWebAccessProvider = Provider.autoDispose<DshWebAccess>((ref) {
     case HostKind.local:
       return const LocalDshWeb();
     case HostKind.computer:
+      if (host.isThisComputer && ref.watch(operatingSystemProvider) == 'windows') {
+        final window = ref.watch(windowsDshWebProvider);
+        if (window != null) return ComputerDshWeb(window);
+        final connection = ref.watch(activeConnectionProvider).value;
+        if (connection != null && connection.isThisComputer && !connection.hasDsh) {
+          return NoDshWeb(appL10n.webStartToOpen);
+        }
+      }
       return NoDshWeb(appL10n.webConnectHostFirst(ref.watch(hostNameProvider(host)) ?? appL10n.commonRemoteHost));
     case HostKind.relay:
       final os = ref.watch(operatingSystemProvider);
@@ -123,6 +148,9 @@ void openDshWeb(BuildContext context, WidgetRef ref, {DshWebTarget target = cons
   }
   final Widget page;
   switch (ref.read(dshWebAccessProvider)) {
+    case final ComputerDshWeb access:
+      unawaited(access.open(context, target));
+      return;
     case LocalDshWeb():
       page = LocalWebScreen(target: target);
     case SshDshWeb(:final url, :final hostName):

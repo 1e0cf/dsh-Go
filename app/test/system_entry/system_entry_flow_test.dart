@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dsh_app/links/app_links.dart';
+import 'package:dsh_app/pets/pet_prefs.dart';
 import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/draft_store.dart';
@@ -673,6 +674,45 @@ void main() {
     await tester.enterText(field, 'what does this mean?');
     await tester.pump();
     expect(_tray(tester), ['screenshot.png']);
+    expect(harness.controllers.values.every((c) => c.sent.isEmpty), isTrue);
+    await _unmount(tester);
+  });
+
+  testWidgets('pet screenshots can append to the current DSH draft without disturbing other drafts', (tester) async {
+    natives(tester);
+    SharedPreferences.setMockInitialValues({PetPrefsController.keys.screenshotHere: true});
+    final harness = ChatHarness(session: 's1');
+    final container = await _pump(tester, harness);
+    final field = find.descendant(of: find.byType(Composer), matching: find.byType(TextField));
+    await tester.enterText(field, 'what about this?');
+    container.read(draftStoreProvider.notifier).save('new', 'another question', const []);
+    for (final name in ['first.png', 'second.png']) {
+      final image = cached(name, tinyPng);
+      await _entries.push({'kind': 'screenshot', 'path': image.path});
+      await _settle(tester, () => _tray(tester).contains(name));
+      expect(container.read(currentSessionProvider), 's1');
+      expect(_composerText(tester), 'what about this?');
+      expect(image.existsSync(), isFalse);
+    }
+    expect(_tray(tester), ['first.png', 'second.png']);
+    final all = container.read(draftStoreProvider).drafts;
+    expect(all['new']!.text, 'another question');
+    expect(all['new']!.attachments, isEmpty);
+    expect(all['s1']!.attachments, hasLength(2));
+    expect(harness.controllers.values.every((c) => c.sent.isEmpty), isTrue);
+    await _unmount(tester);
+  });
+
+  testWidgets('pet screenshot preference falls back to a new draft without an open chat', (tester) async {
+    natives(tester);
+    SharedPreferences.setMockInitialValues({PetPrefsController.keys.screenshotHere: true});
+    final image = cached('new.png', tinyPng);
+    final harness = ChatHarness();
+    final container = await _pump(tester, harness);
+    await _entries.push({'kind': 'screenshot', 'path': image.path});
+    await _settle(tester, () => _tray(tester).isNotEmpty);
+    expect(container.read(currentSessionProvider), isNull);
+    expect(_tray(tester), ['new.png']);
     expect(harness.controllers.values.every((c) => c.sent.isEmpty), isTrue);
     await _unmount(tester);
   });

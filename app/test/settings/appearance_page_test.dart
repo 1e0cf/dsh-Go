@@ -7,6 +7,8 @@
 // The goldens show the whole page, tile styles, launcher icons and launch screen included.
 
 import 'package:dsh_app/app.dart';
+import 'package:dsh_app/desktop/platform.dart';
+import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/app_icon_state.dart';
 import 'package:dsh_app/state/appearance_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
@@ -98,6 +100,27 @@ Widget _goldenApp(Widget home, Brightness brightness, AppAccent accent, List<Ove
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('desktop launch and wallpaper choices describe pictures without offering video', (tester) async {
+    final original = debugDesktop;
+    debugDesktop = true;
+    addTearDown(() => debugDesktop = original);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 2200);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _goldenApp(const AppearancePage(), Brightness.light, AppAccent.mist, [
+        ..._overrides(),
+        launcherIconChannelProvider.overrideWithValue(const _Launcher()),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    final l10n = tester.element(find.byType(AppearancePage)).l10n;
+    expect(find.text(l10n.launchFooterPictures), findsOneWidget);
+    expect(find.text(l10n.wallpaperFooter), findsOneWidget);
+    expect(find.text(l10n.launchFooter), findsNothing);
+    expect(find.text(l10n.wallpaperFooterMedia), findsNothing);
+  });
 
   testWidgets('a preset swatch switches the whole app and is stored', (tester) async {
     final container = await _pumpApp(tester);

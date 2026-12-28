@@ -268,6 +268,7 @@ class DshRemoteRelayBackend
     connectDuration: snapshot.connectionDuration,
     roundTripTime: snapshot.roundTripTime,
     fallbackReason: snapshot.fallbackReason?.name,
+    directTiming: snapshot.directTiming,
     observedAt: snapshot.observedAt,
     localIpVersion: switch (snapshot.peerNetwork?.localIpVersion) {
       remote.RemoteIpVersion.ipv4 => NetworkIpVersion.ipv4,
@@ -487,6 +488,16 @@ class DshRemoteRelayBackend
 
   /// Chinese UI text for a `RemoteFailure.code` (see dsh_remote `state.dart`).
   static HostLinkError describe(remote.RemoteFailure failure, [String? hostName]) {
+    // Both RemoteServerApi and RelayTransport mark HandshakeException this way.
+    // A socket reset alone does not tell us whether TLS was involved.
+    if (failure.code == 'CONNECTION_FAILED' && failure.message.startsWith('TLS handshake failed: ')) {
+      return HostLinkError(
+        failure.retryable ? HostLinkErrorKind.unreachable : HostLinkErrorKind.other,
+        appL10n.remoteErrTlsHandshake,
+        retryable: failure.retryable,
+        diagnosticCode: HostLinkDiagnosticCode.remoteTlsHandshake,
+      );
+    }
     final name = hostName == null ? appL10n.remoteHostFallback : appL10n.remoteQuotedHostName(hostName);
     final detail = '${failure.code}: ${failure.message}';
     HostLinkError e(HostLinkErrorKind kind, String message, {bool? retryable}) => HostLinkError(

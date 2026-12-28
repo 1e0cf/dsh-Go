@@ -31,7 +31,7 @@ import { accessSync, constants, statSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { bundledClaude, claudeSdkInstalledVersion, useInstalledClaudeSdk } from './claude-sdk.js';
+import { bundledClaude, claudeSdkInstalledVersion, missingClaudeRuntime, useInstalledClaudeSdk } from './claude-sdk.js';
 import { CliEnvironmentManager, dshCliEnv, fallbackLocateExecutable, normalizeEnv, pathKeyOf, splitPathEnv } from './cli-env.js';
 import { CliPaths } from './cli-paths.js';
 import { WslScanner, indexWslMatches } from './wsl-scan.js';
@@ -39,6 +39,7 @@ import { installationOf, installAgent } from './agent-install.js';
 import { CustomAcpAgents, customAgentRow } from './custom-acp.js';
 import { cleanAgentDiagnostic } from './diagnostics.js';
 import { activeApiKey, agyApiKeyEnv, API_KEY_BACKENDS, listApiKeys, removeApiKey, saveApiKey, useApiKey } from './api-keys.js';
+import { codexCatalogOrigin, codexModelCatalog, codexModelIds } from './codex-models.js';
 import { attachCustomAcpEnv, attachPresetAcpChannel, channelHomeSlug, cleanChannelHome, resolveAcpChannelEnv, resolveQwenArgs } from './acp-env.js';
 import { detectOAuth, nativeProtocolOf } from './oauth-detect.js';
 import { Asks, permissionOf } from './asks.js';
@@ -82,18 +83,24 @@ const MAX_IMAGES = 200;
 const MAX_QUEUED = 20;
 /** What changes the context's size or its window. */
 const CONTEXT_MOVES = new Set(['turn.end', 'compaction.end', 'model.changed']);
+// Different agents can number their attempts from the same starting point.
+const attemptKey = event => event.parentCallId === undefined
+  ? `a/${event.attemptId}`
+  : `lane/${JSON.stringify([event.parentCallId, event.attemptId])}`;
 /** What an event supersedes in the session's feed once it is there (hive/feed.js). */
 const notesOf = event => {
   switch (event.type) {
-    case 'assistant.delta': return { k: `a/${event.attemptId}` };
+    case 'assistant.delta': return { k: attemptKey(event) };
     case 'assistant.message':
-      return event.parentCallId === undefined && event.attemptId !== undefined && event.canonical !== false
-        ? { x: `a/${event.attemptId}` }
-        : undefined;
-    case 'assistant.attempt.end': return { x: `a/${event.attemptId}` };
+      return event.attemptId !== undefined && event.canonical !== false ? { x: attemptKey(event) } : undefined;
+    case 'assistant.attempt.end': return { x: attemptKey(event) };
     case 'tool.output': return { k: `o/${event.parentCallId ?? ''}/${event.callId}` };
     case 'tool.result': return { x: `o/${event.parentCallId ?? ''}/${event.callId}` };
-    case 'context.usage': case 'host.state': return { k: event.type, x: event.type };
+    case 'context.usage': {
+      const key = event.parentCallId === undefined ? event.type : `context.usage/${event.parentCallId}`;
+      return { k: key, x: key };
+    }
+    case 'host.state': return { k: event.type, x: event.type };
   }
   return undefined;
 };
@@ -107,12 +114,13 @@ const peerMessagesOf = events => events.flatMap(event => {
 });
 /** A session's retained events, without what only feed readers are told. */
 const logOf = live => [...live.feed.entries.values()].map(([, event]) => event).filter(event => !event.type.startsWith('host.'));
-const FOLLOW_GRACE_MS = 15_000; // from a session's view to its reader
+const FOLLOW_GRACE_MS = 15_000; // from open to attachment, or from a feed view to its reader
 const IMAGE_EVENTS = new Set(['user.message', 'assistant.message', 'tool.result']);
 // Capabilities the App only needs to know exist.
 const FLAGS = ['permissions', 'questions', 'compact', 'init', 'context', 'tasks', 'account', 'fork', 'rewind', 'goals', 'subagents', 'rename'];
+const resting = ({ session, activeTurn, queue, cancellation }) => session.status === 'idle' && !activeTurn && queue.length === 0 && !cancellation;
 // Optional methods of a capability, each its own flag: a session may have one without the other.
-const METHODS = { subagentHistory: ['subagents', 'history'], mcpReconnect: ['mcp', 'reconnect'], mcpToggle: ['mcp', 'toggle'] };
+const METHODS = { sessionFork: ['fork', 'fork'], subagentHistory: ['subagents', 'history'], mcpReconnect: ['mcp', 'reconnect'], mcpToggle: ['mcp', 'toggle'] };
 
 const withTimeout = (promise, ms, fallback) => {
   let timer;
@@ -120,9 +128,12 @@ const withTimeout = (promise, ms, fallback) => {
     .finally(() => clearTimeout(timer));
 };
 
+const canArchiveSessions = backend => backend?.id === 'codex' &&
+  backend.catalog?.deleteAction === 'archive' && typeof backend.catalog.delete === 'function';
 const kindOf = id => (id.startsWith('acp:') ? 'acp' : 'native');
 const optional = (name, value) => (value === undefined ? {} : { [name]: value });
 const levelOf = level => ({ id: level.id, label: level.label, ...optional('description', level.description) });
+const effortOf = effort => effort === undefined ? null : { current: effort.current() ?? null, levels: effort.levels().map(levelOf) };
 const commandOf = command => ({ name: command.name, ...optional('description', command.description), ...optional('argumentHint', command.argumentHint) });
 const imageOf = ref => ({ id: ref.id, width: ref.width, height: ref.height, ...optional('mediaType', ref.mediaType), ...optional('name', ref.name) });
 const commandsOf = async capabilities => (capabilities.commands === undefined ? [] : (await capabilities.commands.list().catch(() => [])).map(commandOf));
@@ -175,7 +186,8 @@ export class AgentHub {
   #detected = new Map();
   #detecting = new Set();
   #detectPending = new Map();
-  #detectSeq = new Map();
+  #latestDetection = new Map();
+  #preparingDetection = new Map();
   #querying = new Set();
   #catalogs = new Map();
   #dshCache = new Map();
@@ -552,7 +564,7 @@ export class AgentHub {
         ...(version ? { version } : {}),
       };
     }
-    return { installed: false, cliFound: false, status: 'not-installed' };
+    return this.#normalizeDetection(backend, { installed: false, cliFound: false, status: 'not-installed' });
   }
 
   #normalizeDetection(backend, raw, { overridePath } = {}) {
@@ -572,6 +584,15 @@ export class AgentHub {
       out.source ??= 'override';
       out.executablePath ??= overridePath;
     }
+    // A successful SDK import does not mean npm installed the bundled CLI.
+    if (backend.id === 'claude' && out.installed && !out.executablePath) {
+      const missing = missingClaudeRuntime(this.#dataRoot);
+      if (missing) return { installed: false, cliFound: false, status: 'not-installed', hint: `Missing Claude binary from ${missing}.` };
+    }
+    // Pi signs in through its own CLI; only the ACP adapter starts sessions.
+    if (backend.id === 'acp:pi' && out.status === 'not-installed' && this.#login.installed(backend.id)) {
+      return { ...out, cliFound: true, status: 'needs-component', hint: 'npm install --global pi-acp' };
+    }
     if (out.status === 'broken' && !out.diagnostic && out.hint) {
       out.diagnostic = cleanAgentDiagnostic(out.hint);
     }
@@ -589,26 +610,10 @@ export class AgentHub {
     this.#settingsSynced = true;
   }
 
-  /** Every backend with detection and optional WSL snapshot (`routes.js`, `commands.js`). */
-  async listSnapshot({ locale, refresh = false, cwd = process.cwd(), only, mode, wsl } = {}) {
-    if (only !== undefined && (!Array.isArray(only) || only.some(id => typeof id !== 'string' || !id || id.length > 128))) {
-      throw new AgentError('bad-request', 'only must be an array of backend ids');
-    }
-    if (mode !== undefined && mode !== 'fast' && mode !== 'full') {
-      throw new AgentError('bad-request', 'mode must be fast or full');
-    }
-    if (wsl !== undefined && typeof wsl !== 'boolean') {
-      throw new AgentError('bad-request', 'wsl must be a boolean');
-    }
-    const { module, backends } = await this.#backends();
-    if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+  async #prepareDetection(module, { only, refresh, fast, probesAny }) {
     await this.#syncSettingsOnce();
     await this.#cliPaths.all().catch(() => {});
     if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
-
-    const fast = mode === 'fast';
-    const probesAny = only === undefined || only.length > 0;
-    const includeWsl = wsl === false ? false : wsl === true ? true : probesAny;
 
     let envSnapshot;
     if (probesAny) {
@@ -627,6 +632,37 @@ export class AgentHub {
       }));
       if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
     }
+    return envSnapshot;
+  }
+
+  /** Every backend with detection and optional WSL snapshot (`routes.js`, `commands.js`). */
+  async listSnapshot({ locale, refresh = false, cwd = process.cwd(), only, mode, wsl } = {}) {
+    if (only !== undefined && (!Array.isArray(only) || only.some(id => typeof id !== 'string' || !id || id.length > 128))) {
+      throw new AgentError('bad-request', 'only must be an array of backend ids');
+    }
+    if (mode !== undefined && mode !== 'fast' && mode !== 'full') {
+      throw new AgentError('bad-request', 'mode must be fast or full');
+    }
+    if (wsl !== undefined && typeof wsl !== 'boolean') {
+      throw new AgentError('bad-request', 'wsl must be a boolean');
+    }
+    const { module, backends } = await this.#backends();
+    if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+    const fast = mode === 'fast';
+    const probesAny = only === undefined || only.length > 0;
+    const includeWsl = wsl === false ? false : wsl === true ? true : probesAny;
+
+    // The drawer can ask for history while this explicit scan is still
+    // resolving PATH. Share its preparation without probing any extra CLI.
+    const preparing = this.#prepareDetection(module, { only, refresh, fast, probesAny });
+    const selected = fast ? [] : [...backends.keys()].filter(id => kindOf(id) === 'acp' && (!only || only.includes(id)));
+    for (const id of selected) this.#preparingDetection.set(id, preparing);
+    let envSnapshot;
+    try { envSnapshot = await preparing; }
+    finally {
+      for (const id of selected) if (this.#preparingDetection.get(id) === preparing) this.#preparingDetection.delete(id);
+    }
+    if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
 
     const shouldRefreshWsl = refresh && (only === undefined || wsl === true);
     const wslPromise = includeWsl
@@ -654,7 +690,8 @@ export class AgentHub {
           detection = await this.#detect(backend, host, { refresh, cwd, locale: lang, envSnapshot, module });
         }
       }
-      const install = detection?.installed === false && detection?.status !== 'checking' && installationOf(backend.id, module);
+      const install = detection?.installed === false && detection?.status !== 'checking' &&
+        installationOf(backend.id, module, detection.status === 'needs-component');
       const apiKey = API_KEY_BACKENDS.has(backend.id) ? activeApiKey(this.#dataDir(backend.id), backend.id) : undefined;
       const activeChannel = activeChannelSummary(join(this.#dataRoot, 'model-channels.json'), id => this.#dataDir(id), backend.id);
       const oauth = detectOAuth(backend.id, {
@@ -677,6 +714,7 @@ export class AgentHub {
         ...(apiKey ? { apiKey } : {}),
         activeChannel,
         oauth,
+        ...(canArchiveSessions(backend) ? { canArchiveSessions: true } : {}),
         // ACP detection may clear its catalog while another list uses the previous result.
         resumable: kindOf(backend.id) === 'acp' ? detection?.installed === true : backend.catalog !== undefined,
       };
@@ -719,7 +757,7 @@ export class AgentHub {
 
   #invalidateDetection(id) {
     this.#detected.delete(id);
-    this.#detectSeq.set(id, (this.#detectSeq.get(id) ?? 0) + 1);
+    this.#latestDetection.delete(id);
     for (const key of this.#detectPending.keys()) {
       if (key.startsWith(`${id}\0`)) this.#detectPending.delete(key);
     }
@@ -788,16 +826,16 @@ export class AgentHub {
     const key = `${backend.id}\0${cwd}\0${locale}`;
     const existing = refresh ? undefined : this.#detectPending.get(key);
     if (existing !== undefined) return existing;
-    const seq = (this.#detectSeq.get(backend.id) ?? 0) + 1;
-    this.#detectSeq.set(backend.id, seq);
     const pending = this.#probe(backend, host, { envSnapshot, module }).then(detection => {
-      if (!this.#disposed && this.#detectSeq.get(backend.id) === seq) {
+      if (!this.#disposed && this.#latestDetection.get(backend.id) === pending) {
         this.#detected.set(backend.id, { at: Date.now(), cwd, locale, detection });
       }
       return detection;
     }).finally(() => {
       if (this.#detectPending.get(key) === pending) this.#detectPending.delete(key);
+      if (this.#latestDetection.get(backend.id) === pending) this.#latestDetection.delete(backend.id);
     });
+    this.#latestDetection.set(backend.id, pending);
     this.#detectPending.set(key, pending);
     return pending;
   }
@@ -974,6 +1012,16 @@ export class AgentHub {
     });
   }
 
+  // Gateway sessions follow route edits immediately. Direct sessions keep
+  // their launch profile, and explicit Codex catalogs own their own menus.
+  #refreshCodexModels(channel) {
+    if (channel?.transport !== 'gateway') return;
+    const ids = codexModelIds(channel);
+    for (const live of this.#live.values()) {
+      if (live.viaGateway && live.channelModels) live.channelModels = ids;
+    }
+  }
+
   saveChannel(raw) {
     return this.#changeChannels(async (channels, backends) => {
       const result = await channels.save(raw, {
@@ -981,6 +1029,7 @@ export class AgentHub {
         ensureGateway: target => this.#ensureGateway(target),
       });
       for (const backendId of result.channel?.uses ?? []) {
+        if (backendId === 'codex') this.#refreshCodexModels(result.channel);
         this.#gateway?.notifyRouteChange(backendId);
         if (backendId === 'acp:pi') this.#gateway?.notifyRouteChange(`acp:pi:${result.channel.id}`);
       }
@@ -988,7 +1037,14 @@ export class AgentHub {
     });
   }
 
-  async useChannel(id, backendId, on, { restartLive = false } = {}) {
+  useChannel(id, backendId, on, options) {
+    // A Codex launch can already be reading the old channel's model limits
+    // before it appears in #live. Finish that launch before switching routes.
+    const change = () => this.#useChannel(id, backendId, on, options);
+    return backendId === 'codex' ? this.#withOpening(change) : change();
+  }
+
+  async #useChannel(id, backendId, on, { restartLive = false } = {}) {
     const livesBefore = [...this.#live.values()].filter(live => live.backendId === backendId);
     const outcome = await this.#changeChannels(async (channels, backends) => {
       const targetIds = targetIdsOf(backends);
@@ -1019,18 +1075,37 @@ export class AgentHub {
           this.#pinnedGatewayRoutes.delete(backendId);
         }
       }
+      // Compare with the original launch, not the menu refreshed by a
+      // previous switch or save. A new chat may already use the new limits.
+      const staleCatalogs = new Set();
+      if (backendId === 'codex' && nowGateway && livesBefore.some(live => live.viaGateway && live.channelModels)) {
+        const active = rows.find(channel => channel.id === activeByBackend[backendId]);
+        const origin = codexCatalogOrigin(active, () =>
+          this.#gateway?.codexModelsTarget?.(channels.resolveForBackend(backendId)));
+        for (const live of livesBefore) {
+          if (!live.viaGateway || !live.channelModels) continue;
+          if (live.catalogOrigin !== origin) staleCatalogs.add(live);
+        }
+        this.#refreshCodexModels(active);
+      }
       if (!keptPinnedRoute) this.#gateway?.notifyRouteChange(backendId);
       if (backendId === 'acp:pi' && id) this.#gateway?.notifyRouteChange(`acp:pi:${id}`);
       return {
         channel: used.channel,
         channels: rows,
         targets: targetIds.map(tid => this.#targetView(tid, backends.get(tid), activeByBackend[tid] ?? null, gatewayByBackend[tid] === true)),
-        nowGateway,
+        nowGateway, staleCatalogs,
       };
     });
+    // Use the same set for an immediate restart and for the app's confirmation
+    // dialog. Another client can start (or reopen) a session while it is shown.
+    const restartLives = backendId === 'codex' && outcome.nowGateway
+      ? livesBefore.filter(live => !live.viaGateway || outcome.staleCatalogs.has(live))
+      : null;
     const canHotSwitch = livesBefore.length > 0
       && backendId !== 'acp:pi'
       && outcome.nowGateway
+      && !outcome.staleCatalogs.size
       && livesBefore.every(live => live.viaGateway === true);
     let hotSwitched = false;
     let restartRequired = false;
@@ -1040,7 +1115,8 @@ export class AgentHub {
     } else if (livesBefore.length > 0) {
       if (restartLive) {
         this.#pinnedGatewayRoutes.delete(backendId);
-        closedLive = (await this.closeAll(backendId)).closed;
+        const closed = restartLives ? await this.#closeLives(restartLives) : await this.closeAll(backendId);
+        closedLive = closed.closed;
       } else {
         restartRequired = true;
       }
@@ -1055,6 +1131,10 @@ export class AgentHub {
       gateway: this.gatewayStatus(),
       hotSwitched,
       restartRequired,
+      ...(restartRequired && restartLives ? {
+        restartInstances: Object.fromEntries(restartLives.map(live => [live.key, live.instanceId])),
+      } : {}),
+      ...(restartRequired && outcome.staleCatalogs.size ? { catalogRestartRequired: true } : {}),
       closedLive,
     };
   }
@@ -1138,6 +1218,8 @@ export class AgentHub {
   async #installBackend(backend, module, job) {
     const envSnapshot = await this.#cliEnv.resolve().catch(() => undefined);
     const result = await installAgent(backend.id, module, this.#dataRoot, {
+      piInstalled: backend.id === 'acp:pi' && this.#login.installed(backend.id),
+      hasClaudeCli: () => this.#login.installed('claude'),
       env: envSnapshot?.env,
       signal: this.#stopInstall.signal,
       installTimeoutMs: this.#installTimeoutMs,
@@ -1164,14 +1246,38 @@ export class AgentHub {
     if (backend === undefined) throw new AgentError('unknown-backend', `unknown backend ${backendId}`);
     let preview;
     if (backend.catalog?.preview) preview = await backend.catalog.preview(sessionId, { cwd, limit });
-    else if (backendId === 'acp:dsh') preview = await dshPreview(dshStoreHome(this.#cliEnvDelta().DSH_HOME), sessionId, limit);
-    else throw new AgentError('unsupported', `${backendId} cannot preview a saved session`);
+    else if (backendId === 'acp:dsh') {
+      // A saved conversation can open before list() has found DSH_HOME.
+      if (!this.#cliEnv.lastResolvedAt && !process.env.DSH_HOME) await this.#cliEnv.resolve().catch(() => {});
+      preview = await dshPreview(dshStoreHome(this.#cliEnvDelta().DSH_HOME), sessionId, limit);
+    } else throw new AgentError('unsupported', `${backendId} cannot preview a saved session`);
     // null survives JSON; a session the backend cannot read is not an empty one.
     if (preview === undefined) return null;
     return {
       events: preview.events.map(event => (IMAGE_EVENTS.has(event.type) && event.images?.length ? { ...event, images: event.images.map(imageOf) } : event)),
       hasEarlier: preview.hasEarlier,
     };
+  }
+
+  #withOpening(run) {
+    const step = this.#opening.then(run);
+    this.#opening = step.catch(() => {});
+    return step;
+  }
+
+  // Share the open queue so a concurrent resume cannot mount the thread
+  // between checking its owner and handing it to Codex for archiving.
+  archiveSession(backendId, sessionId, cwd) {
+    return this.#withOpening(async () => {
+      const backend = (await this.#backends()).backends.get(backendId);
+      if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+      if (!canArchiveSessions(backend)) throw new AgentError('unsupported', 'session archiving is unavailable');
+      if (this.#live.has(`${backendId}/${sessionId}`)) {
+        throw new AgentError('session-live', 'cannot archive a live session');
+      }
+      await backend.catalog.delete(sessionId, cwd);
+      this.#catalogs.delete(backendId);
+    });
   }
 
   /** The backend's own session catalog (resume picker), when it has one. */
@@ -1181,23 +1287,30 @@ export class AgentHub {
     if (backend === undefined) throw new AgentError('unknown-backend', `unknown backend ${backendId}`);
     const scope = cwd || null;
     let scopes = this.#catalogs.get(backendId);
-    // Detection can temporarily clear the catalog without invalidating its successful rows.
-    if (backend.catalog === undefined) return cached ? (scopes?.get(scope)?.rows ?? []) : [];
+    // ACP clears the catalog while detecting. Keep cache hits immediate and
+    // let their shared refresh (or a cold read) await the existing probe.
+    if (!backend.catalog && !this.#latestDetection.has(backendId) && !this.#preparingDetection.has(backendId)) {
+      return cached ? (scopes?.get(scope)?.rows ?? []) : [];
+    }
     if (!scopes) this.#catalogs.set(backendId, scopes = new Map());
     let entry = scopes.get(scope);
     if (!entry) scopes.set(scope, entry = { sequence: 0, committed: 0 });
     const current = () => this.#catalogs.get(backendId) === scopes;
     const query = async () => {
       const sequence = ++entry.sequence;
-      if (kindOf(backendId) === 'acp' && typeof this.#vendor?.fileChannelTokens === 'function') {
+      if (!backend.catalog && !this.#latestDetection.has(backendId)) await this.#preparingDetection.get(backendId);
+      if (!backend.catalog) await this.#latestDetection.get(backendId);
+      if (current() && backend.catalog && kindOf(backendId) === 'acp' && typeof this.#vendor?.fileChannelTokens === 'function') {
         await this.#channelOp(channels =>
           channels.syncGatewayForBackend(backendId, target => this.#ensureGateway(target)));
       }
+      if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+      if (!current() || !backend.catalog) return [];
+      // Keep the storage root paired with this request even if the CLI
+      // environment refreshes before session/list returns.
+      const dshHome = backendId === 'acp:dsh' ? dshStoreHome(this.#cliEnvDelta().DSH_HOME) : undefined;
       const query = backend.catalog.list(cwd ? { cwd } : { allProjects: true })
-        .then(raw => normalizeCatalogRows(raw, {
-          backendId, cwd, dshCache: this.#dshCache,
-          dshHome: backendId === 'acp:dsh' ? this.#cliEnvDelta().DSH_HOME : undefined,
-        }));
+        .then(raw => normalizeCatalogRows(raw, { backendId, cwd, dshCache: this.#dshCache, dshHome }));
       const querying = query.catch(() => {}).finally(() => this.#querying.delete(querying));
       this.#querying.add(querying);
       const rows = await query;
@@ -1242,9 +1355,7 @@ export class AgentHub {
     for (;;) {
       // One start at a time: capacity check, eviction, open and publish cannot interleave,
       // but waiting for a busy slot releases `#opening` so other starts/reattaches are never blocked.
-      const step = this.#opening.then(() => this.#start(options));
-      this.#opening = step.catch(() => {});
-      const result = await step;
+      const result = await this.#withOpening(() => this.#start(options));
       if (typeof result === 'string') return result;
       try { await result.wait; }
       finally {
@@ -1292,14 +1403,20 @@ export class AgentHub {
       await this.close(victim.key, { park: !this.#idle(victim) });
     }
     if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
-    let viaGateway = false;
+    let viaGateway = false, launchChannel;
     if (typeof this.#vendor?.fileChannelTokens === 'function') {
       viaGateway = await this.#channelOp(channels =>
-        channels.syncGatewayForBackend(backendId, target => this.#ensureGateway(target)));
+        channels.syncGatewayForBackend(backendId, target => this.#ensureGateway(target), channel => {
+          if (backendId === 'codex') launchChannel = channel;
+        }));
     }
     const cwd = target.kind === 'create' ? target.cwd : target.cwd ?? process.cwd();
     const mcpKey = this.#mcpKeys.get(requestedKey) ?? randomUUID();
-    const own = await this.#mcpServers?.(cwd, mcpKey), lent = await this.#peerServer?.lend();
+    // An ACP-only command may reject session/new even for the built-in
+    // peers server. Skip the leases too, not just the launch arguments.
+    const hostMcp = this.#specs.get(backendId)?.hostMcp !== false;
+    const own = hostMcp ? await this.#mcpServers?.(cwd, mcpKey) : undefined;
+    const lent = hostMcp ? await this.#peerServer?.lend() : undefined;
     const leases = [];
     let leasesEnded = false;
     const endLeases = () => {
@@ -1317,7 +1434,7 @@ export class AgentHub {
     };
     for (const server of own ?? []) addServer(server);
     if (lent?.server) addServer(lent.server);
-    for (const lender of this.#mcpLenders) {
+    for (const lender of hostMcp ? this.#mcpLenders : []) {
       let lease;
       try { lease = await lender.lend(cwd, mcpKey); }
       catch (error) {
@@ -1340,10 +1457,22 @@ export class AgentHub {
     const ephemeralPrefs = persistPrefs === false && backendId === 'codex'
       ? this.#sessionOnlyCodexPrefs(backendId)
       : undefined;
-    let session;
+    let session, launchProfile, probeTarget;
     try {
       const host = this.#host(backendId, cwd, locale, servers, { envSnapshot });
-      session = ephemeralPrefs ? await backend.open(target, host, { prefs: ephemeralPrefs }) : await backend.open(target, host);
+      const options = backendId === 'codex' ? {
+        ...(ephemeralPrefs ? { prefs: ephemeralPrefs } : {}),
+        modelCatalog: request => codexModelCatalog(host.dataDir, request, {
+          debug: host.debug,
+          // A save can land during launch. Use the profile read by the
+          // backend and the upstream actually queried by the gateway.
+          fetchImpl: viaGateway ? (url, init) => this.#gateway.fetchCodexModels(
+            url, init, target => { probeTarget = target; },
+          ) : undefined,
+          onChannelModels: models => { launchProfile = { models, windows: request.windows }; },
+        }),
+      } : undefined;
+      session = await backend.open(target, host, options);
     }
     catch (error) { endLeases(); throw error; }
     const key = `${backendId}/${session.ref.sessionId}`;
@@ -1361,7 +1490,8 @@ export class AgentHub {
       // Reserve one feed slot for the single compacted host.state entry so logOf(live) still retains MAX_LOG events.
       key, backendId, label: backend.descriptor?.label ?? backendId, session, viaGateway, ephemeralPrefs: Boolean(ephemeralPrefs), feed: this.node.feed(`s/${key}`, { maxEntries: MAX_LOG + 1 }), awaited: 0, claiming: Boolean(waitForSlot), settled: new Map(), lent, leases, endLeases, images: new Map(), submissions: new Map(), clients: new Set(), lastActive: startedAt, startedAt,
       staged: new StagedImages(), inputImages: new Map(), cost: new SessionCost(), asks: new Asks(() => this.#peers?.asking()),
-      instructionFiles: new Map(),
+      instructionFiles: new Map(), channelModels: launchProfile?.models,
+      catalogOrigin: launchChannel && launchProfile && codexCatalogOrigin(launchChannel, () => probeTarget, launchProfile),
       queue: [], // ACP only: inputs waiting for the turn to end, oldest first ({input, staged, sent})
       model: null, effort: undefined, title: null,
       desiredMode: undefined, autoApprove: false, syntheticBypass: false, autoApprovedIds: new Set(), pendingPermissions: new Map(), modeEvents: 0,
@@ -1396,8 +1526,16 @@ export class AgentHub {
     this.#trackPermissions(live, history);
     live.cost.accept(history);
     for (const event of this.#withContext(live, history)) this.#log(live, this.#relay(live, event));
-    this.#tellState(live, { instanceId: live.instanceId, activeTurn: live.activeTurn, cost: live.cost.snapshot() });
-    live.feed.onLeft = () => { live.lastActive = Date.now(); this.#notifySlot(); if (this.#idleMs === 0) this.#reap(); };
+    this.#tellState(live);
+    live.feed.onLeft = () => {
+      live.awaited = 0;
+      live.lastActive = Date.now();
+      this.#notifySlot();
+      if (this.#idleMs === 0) this.#reap();
+    };
+    // The caller needs the returned key before it can attach. Peer launches
+    // already hold a slot until their first submission.
+    if (this.#idleMs === 0 && session.status === 'idle' && !live.claiming) this.#awaitReader(live);
     this.#live.set(key, live);
     this.#closedLogs.delete(key);
     this.#mcpKeys.set(key, mcpKey);
@@ -1423,9 +1561,18 @@ export class AgentHub {
     }
   }
 
+  #awaitReader(live) {
+    const until = Date.now() + FOLLOW_GRACE_MS;
+    live.awaited = until;
+    if (this.#idleMs === 0) setTimeout(() => {
+      if (this.#live.get(live.key) === live && live.awaited === until) this.#reap();
+    }, FOLLOW_GRACE_MS + 1).unref?.();
+  }
+
   /** Attach to a live session: its log so far, then every later batch. */
-  attach(key, listener) {
+  attach(key, listener, { snapshot = false } = {}) {
     const live = this.#require(key);
+    if (!snapshot) live.awaited = 0;
     live.clients.add(listener);
     live.lastActive = Date.now();
     return {
@@ -1443,8 +1590,7 @@ export class AgentHub {
   async view(key) {
     const live = this.#require(key), capabilities = await this.capabilities(key);
     if (this.#live.get(key) !== live) throw new AgentError('not-live', 'this session is no longer running on the host');
-    live.awaited = Date.now() + FOLLOW_GRACE_MS;
-    if (this.#idleMs === 0) setTimeout(() => this.#reap(), FOLLOW_GRACE_MS + 1).unref?.();
+    this.#awaitReader(live);
     return { key, feed: `${this.node.id}/s/${key}`, submissions: [...live.submissions.values()].map(entry => entry.receipt), ...this.#describe(live), capabilities };
   }
 
@@ -1453,14 +1599,27 @@ export class AgentHub {
   async prepareAttachment(key) {
     const live = this.#require(key);
     const capabilities = await this.capabilities(key);
-    return listener => {
+    return (listener, options) => {
       if (this.#live.get(key) !== live) throw new AgentError('not-live', 'this session is no longer running on the host');
-      return { ...this.attach(key, listener), capabilities };
+      return { ...this.attach(key, listener, options), capabilities };
     };
   }
 
-  async capabilities(key) {
+  async capabilities(key, { refreshModels = false } = {}) {
     const live = this.#require(key), { capabilities } = live.session;
+    // Claude resolves CC Switch aliases and supported modes against the catalog
+    // filled by list(). Read all three controls from that same catalog.
+    const models = capabilities.models === undefined ? null : {
+      options: await capabilities.models.list(refreshModels ? { refresh: true } : undefined).catch(() => {
+        if (refreshModels) throw new AgentError('model-list-failed', 'could not refresh the available models');
+        return [];
+      }),
+      current: capabilities.models.current().model,
+    };
+    if (models && live.channelModels?.length) {
+      const byId = new Map(models.options.map(row => [row.id, row]));
+      models.options = live.channelModels.map(id => byId.get(id) ?? { id, label: id });
+    }
     let modes = null;
     if (capabilities.modes !== undefined) {
       const options = [...capabilities.modes.list()];
@@ -1477,13 +1636,10 @@ export class AgentHub {
       // Input sent while a turn runs waits for it: Claude and Codex queue it themselves, ACP in this hub.
       queues: true,
       images: imageLimits(capabilities.images?.limits),
-      models: capabilities.models === undefined ? null : {
-        current: capabilities.models.current().model,
-        options: await capabilities.models.list().catch(() => []),
-      },
+      models,
       modes,
       ...(live.syntheticBypass ? { syntheticBypass: true } : {}),
-      effort: capabilities.effort === undefined ? null : { current: capabilities.effort.current() ?? null, levels: capabilities.effort.levels().map(levelOf) },
+      effort: effortOf(capabilities.effort),
       commands: await commandsOf(capabilities),
       auth: capabilities.auth === undefined ? null : { login: typeof capabilities.auth.login === 'function' },
     };
@@ -1743,13 +1899,26 @@ export class AgentHub {
     }
     const live = this.#require(key);
     const prevModel = live.model;
-    const result = await this.#capability(key, 'models', 'cannot switch models').set({ model });
-    if (this.#live.get(key) === live) {
+    const models = this.#method(key, 'models', 'set', 'cannot switch models');
+    let result;
+    try {
+      result = await models.set({ model });
+    } catch (error) {
+      live.refusedModel = model;
+      throw error;
+    }
+    live.refusedModel = result?.kind === 'refused' ? model : undefined;
+    if (result?.kind === 'switched' && this.#live.get(key) === live) {
       if (live.model === prevModel) {
         const current = live.session.capabilities.models?.current?.()?.model;
-        live.model = current && current !== prevModel ? current : model;
+        live.model = current && (live.backendId === 'acp:dsh' || current !== prevModel) ? current : model;
       }
       this.#peers?.asking();
+      // Claude and ACP can change or clear the available levels with the
+      // model. Read the same local snapshot as attach without another query.
+      if (live.backendId === 'claude' || kindOf(live.backendId) === 'acp') {
+        return { ...result, effort: effortOf(live.session.capabilities.effort) };
+      }
     }
     return result;
   }
@@ -1830,13 +1999,26 @@ export class AgentHub {
       throw new AgentError('unsupported', 'has no effort levels');
     }
     const live = this.#require(key);
+    const capability = this.#capability(key, 'effort', 'has no effort levels');
+    // ACP accepts explicit values only. Default leaves the session's current level alone.
+    if (effort === null && kindOf(live.backendId) === 'acp') return;
     const prevEffort = live.effort;
-    const result = await this.#capability(key, 'effort', 'has no effort levels').set(effort);
+    const result = await capability.set(effort);
     if (this.#live.get(key) === live) {
       if (live.effort === prevEffort) live.effort = effort ?? null;
       this.#peers?.asking();
     }
     return result;
+  }
+
+  // Let the backend persist the branch. Only the original stays attached.
+  async forkSession(key) {
+    const live = this.#require(key);
+    const fork = this.#method(key, 'fork', 'fork', 'cannot fork');
+    if (!resting(live)) throw new AgentError('busy', 'the session must be idle to fork');
+    const copy = await fork.fork();
+    this.#catalogs.delete(live.backendId);
+    return copy;
   }
 
   async compact(key) {
@@ -1960,9 +2142,9 @@ export class AgentHub {
     return result;
   }
 
-  async close(key, { park = false } = {}) {
+  async close(key, { park = false, instanceId } = {}) {
     const live = this.#live.get(key);
-    if (live === undefined) return;
+    if (live === undefined || (instanceId !== undefined && live.instanceId !== instanceId)) return;
     this.#live.delete(key);
     this.#prunePinnedGatewayRoute(live.backendId);
     live.unsubscribe?.();
@@ -1975,6 +2157,10 @@ export class AgentHub {
   async closeAll(backendId) {
     const lives = [...this.#live.values()]
       .filter(live => backendId === undefined || live.backendId === backendId);
+    return this.#closeLives(lives);
+  }
+
+  async #closeLives(lives) {
     await Promise.all(lives.map(async live => {
       await this.close(live.key);
       // Another close notification can retire this instance before its turn here.
@@ -1988,6 +2174,7 @@ export class AgentHub {
     this.#pinnedGatewayRoutes.clear();
     this.#notifySlot();
     this.#detectPending.clear();
+    this.#latestDetection.clear();
     this.#catalogs.clear();
     clearInterval(this.#reaper);
     this.#neighbours?.dispose();
@@ -2029,7 +2216,8 @@ export class AgentHub {
   #receive(live, batch) {
     if (this.#live.get(live.key) !== live) return;
     batch = this.#filterModeEvents(live, batch);
-    const disposed = live.session.status === 'disposed' || batch.some(event => event.type === 'session.status' && event.status === 'disposed');
+    const disposed = live.session.status === 'disposed' || batch.some(event =>
+      event.parentCallId === undefined && event.type === 'session.status' && event.status === 'disposed');
     if (batch.length === 0 && !disposed) return;
     this.#updateTurns(live, batch);
     if (disposed) {
@@ -2119,6 +2307,10 @@ export class AgentHub {
         out.push(event);
         continue;
       }
+      if (event.parentCallId !== undefined) {
+        out.push(event);
+        continue;
+      }
       if (event.type === 'session.ready' && live.desiredMode !== undefined) {
         const reported = event.permissionMode ?? event.mode;
         if (reported !== live.desiredMode) {
@@ -2178,7 +2370,7 @@ export class AgentHub {
    */
   #withContext(live, batch) {
     return batch.flatMap(event => {
-      if (event.type === 'context.usage') live.tellsContext = true;
+      if (event.type === 'context.usage' && event.parentCallId === undefined) live.tellsContext = true;
       if (live.tellsContext || event.type !== 'assistant.message' || event.parentCallId !== undefined || !event.usage) return [event];
       const { input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = event.usage;
       const used = input + output + cacheRead + cacheWrite;
@@ -2236,8 +2428,7 @@ export class AgentHub {
     live.lastActive = Date.now();
     const events = batch.map(event => this.#relay(live, event));
     for (const event of events) this.#log(live, event);
-    const message = { op: 'events', key: live.key, instanceId: live.instanceId, activeTurn: live.activeTurn, cost: live.cost.snapshot(), events };
-    this.#tellState(live, message);
+    const message = { op: 'events', key: live.key, ...this.#tellState(live), events };
     for (const client of live.clients) {
       if (this.#live.get(live.key) !== live) break;
       client(message);
@@ -2253,12 +2444,19 @@ export class AgentHub {
   }
 
   /** What clients get beside the events goes to feed readers as an entry of its own, when it changed or was trimmed out. */
-  #tellState(live, { instanceId, activeTurn, cost }) {
-    const state = { type: 'host.state', instanceId, activeTurn, cost }, text = JSON.stringify(state);
+  #tellState(live) {
+    const { instanceId, activeTurn, turnToken } = live;
+    // A delayed idle report must name the turn it ends. A cancel receipt
+    // alone does not clear activeTurn.
+    const fields = { instanceId, activeTurn, cost: live.cost.snapshot(),
+      ...(!activeTurn && turnToken > 0 && live.session.status === 'idle' ? { lastTurnToken: turnToken } : {}) };
+    const state = { type: 'host.state', ...fields }, text = JSON.stringify(state);
     const pos = live.feed.keys.get('host.state')?.at(-1);
-    if (text === live.state && pos !== undefined && live.feed.entries.has(pos)) return;
-    live.state = text;
-    this.#log(live, state);
+    if (text !== live.state || pos === undefined || !live.feed.entries.has(pos)) {
+      live.state = text;
+      this.#log(live, state);
+    }
+    return fields;
   }
 
   // ── peers (peers.js) ───────────────────────────────────────────────────────
@@ -2306,11 +2504,13 @@ export class AgentHub {
       if (!passive && rows.every(row => row.installed === undefined)) rows = await this.list();
       return rows.filter(row => row.installed && row.auth !== 'missing').map(({ id, label }) => ({ id, label }));
     };
-    const resting = ({ session, activeTurn, queue, cancellation }) => session.status === 'idle' && !activeTurn && queue.length === 0 && !cancellation;
     const describe = ({ key, backendId, label, title, model, effort, session, asks, desiredMode, syntheticBypass }) => {
       const asked = asks.list();
       const mode = desiredMode ?? session.capabilities.modes?.current?.();
-      const currentModel = model ?? session.capabilities.models?.current?.()?.model;
+      // ACP may acknowledge a switch before its selection changes. Re-read it at delivery.
+      const currentModel = backendId === 'acp:dsh'
+        ? session.capabilities.models?.current?.()?.model ?? model
+        : model ?? session.capabilities.models?.current?.()?.model;
       const currentEffort = effort !== undefined ? effort : session.capabilities.effort?.current?.();
       return {
         key, agent: backendId, label, title, cwd: session.cwd, busy: session.status !== 'idle',
@@ -2390,6 +2590,7 @@ export class AgentHub {
       stop: key => live(key)?.activeTurn && this.cancel(key, 'user', { instanceId: live(key).instanceId, turnToken: live(key).activeTurn.turnToken }),
       idle: key => live(key) !== undefined && resting(live(key)),
       describe: key => live(key) && describe(live(key)),
+      refusedModel: key => live(key)?.refusedModel,
       sessions: () => [...this.#live.values()].map(describe),
       read: async key => {
         if (live(key)) return peerMessagesOf(logOf(live(key)));
@@ -2514,7 +2715,9 @@ export class AgentHub {
 
   #updateMetadata(live, batch) {
     for (const event of batch) {
-      if ((event.type === 'session.ready' || event.type === 'model.changed') && event.model !== undefined) {
+      if (event.parentCallId !== undefined) continue;
+      if ((event.type === 'session.ready' || event.type === 'model.changed') &&
+          event.model !== undefined && event.model !== '<synthetic>') {
         const changed = live.model !== event.model;
         live.model = event.model;
         if (changed) this.#peers?.asking();

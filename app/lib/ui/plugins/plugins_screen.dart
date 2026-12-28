@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dsh_client/dsh_client.dart' show DshGoApi;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,7 @@ import '../common/ask_ai.dart';
 import '../common/brief_notice.dart';
 import '../common/segmented_pill.dart';
 import '../features/feature_kit.dart';
+import '../features/feature_widgets.dart' show DshFeatureOffline;
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import 'installed_tab.dart';
@@ -246,6 +248,13 @@ class _PluginsScreenState extends ConsumerState<PluginsScreen> {
             ),
           ),
         ),
+        if (host != null && host.kind == HostKind.relay && !host.client.canReachDshGo)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(l10n.pluginsRemoteNativeHint, style: Theme.of(context).textTheme.bodySmall),
+            ),
+          ),
         if (importHost != null)
           SliverToBoxAdapter(
             child: Padding(
@@ -262,7 +271,7 @@ class _PluginsScreenState extends ConsumerState<PluginsScreen> {
           ),
         switch (_tab) {
           PluginsTab.installed when host == null && ref.watch(pluginListViewProvider).value == null =>
-            const SliverToBoxAdapter(child: _NotConnected()),
+            const SliverToBoxAdapter(child: DshFeatureOffline(fallback: _NotConnected())),
           PluginsTab.installed => InstalledPluginsSliver(onBrowse: () => unawaited(_selectTab(PluginsTab.market))),
           PluginsTab.market => const MarketSliver(),
         },

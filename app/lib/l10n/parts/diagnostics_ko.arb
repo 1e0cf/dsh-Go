@@ -1,4 +1,10 @@
 {
+  "diagnosticsMemoryTitle": "앱 메인 프로세스 메모리",
+  "diagnosticsMemoryHint": "별도 엔진과 하위 프로세스는 제외해요. PSS는 공유 페이지를 비율에 따라 나누고 RSS는 전체를 계산하므로 두 값을 더하지 마세요.",
+  "diagnosticsMemoryJava": "Java 힙",
+  "diagnosticsMemoryNative": "네이티브 힙",
+  "diagnosticsMemoryGraphics": "그래픽",
+  "diagnosticsMemoryCode": "코드 및 리소스",
   "automaticDiagnosticsRecover": "로컬 기록 복구",
   "automaticDiagnosticsRecoverHint": "이 기기에 이미 있는 분석 기록만 복구하며 이전 오류는 건너뛰고 요청을 다시 보내지 않아요.",
   "automaticDiagnosticsTitle": "자동 장애 분석",

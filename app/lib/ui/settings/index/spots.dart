@@ -52,7 +52,10 @@ enum SpotCondition {
   petsShown,
 
   /// Only while 精简模式 hasn't put 社区 away.
-  communityShown;
+  communityShown,
+
+  /// The recovery entry follows the same switch as the tavern itself.
+  tavernShown;
 
   String label(L10n l10n) => switch (this) {
     localHost => l10n.searchNeedsLocal,
@@ -62,7 +65,7 @@ enum SpotCondition {
     openChat => l10n.searchNeedsChat,
     animationsOn => l10n.searchNeedsAnimations,
     workshopBuilt => l10n.searchNeedsWorkshop,
-    petsShown || communityShown => l10n.searchNeedsSlimShown,
+    petsShown || communityShown || tavernShown => l10n.searchNeedsSlimShown,
   };
 }
 
@@ -160,8 +163,8 @@ class SettingsPageMeta {
   final List<String> links;
   final SpotCondition? condition;
 
-  /// Whether [parent] draws a row for it. 全部功能 has none: the drawer opens
-  /// it, and search still finds it.
+  /// Whether [parent] draws a row for it by default. 全部功能 moves to the
+  /// hub only if its drawer button is hidden. Search always finds it.
   final bool row;
 
   /// Android's own (androidSystemFeaturesProvider), and so is all that is on
@@ -715,6 +718,13 @@ abstract final class Spots {
     freq: Freq.medium,
     link: 'chat-text-size',
   );
+  static final chatFollowWindow = SettingSpot(
+    'chat-follow-window',
+    page: SettingsPageId.hub,
+    group: _look,
+    title: (l) => l.hubSettingsChatFollowWindow,
+    keywords: (l) => l.hubSettingsChatFollowWindowHint,
+  );
   static final foldTurns = SettingSpot(
     'fold-turns',
     page: SettingsPageId.hub,
@@ -737,6 +747,14 @@ abstract final class Spots {
     keywords: (l) => l.searchKwHelp,
     condition: SpotCondition.nativeUi,
   );
+  static final tavernStorage = SettingSpot(
+    'tavern-card-storage',
+    page: SettingsPageId.diagnostics,
+    title: (l) => l.tavernCardStorage,
+    keywords: (l) => [l.tavernTitle, l.tavernBackup, l.tavernRestore].join(','),
+    condition: SpotCondition.tavernShown,
+  );
+
   static final community = SettingSpot(
     'community',
     page: SettingsPageId.hub,
@@ -833,6 +851,13 @@ abstract final class Spots {
     'phone-edge-glow',
     page: SettingsPageId.phone,
     title: (l) => l.phoneEdgeGlow,
+    keywords: (l) => l.searchKwPhoneEdgeGlow,
+    condition: SpotCondition.phoneControlOn,
+  );
+  static final phoneGlowOnActionOnly = SettingSpot(
+    'phone-glow-on-action-only',
+    page: SettingsPageId.phone,
+    title: (l) => l.phoneGlowOnActionOnly,
     keywords: (l) => l.searchKwPhoneEdgeGlow,
     condition: SpotCondition.phoneControlOn,
   );
@@ -961,6 +986,13 @@ abstract final class Spots {
     keywords: (l) => l.searchKwPetFade,
     androidOnly: true,
   );
+  static final petScreenshotHere = SettingSpot(
+    'pet-screenshot-here',
+    page: SettingsPageId.pets,
+    title: (l) => l.botsPetScreenshotHere,
+    keywords: (l) => l.botsPetScreenshotHereHint,
+    androidOnly: true,
+  );
   static final petOverlayShows = SettingSpot(
     'pet-overlay-shows',
     page: SettingsPageId.pets,
@@ -1009,6 +1041,12 @@ abstract final class Spots {
     title: (l) => l.hubHardwareEnterSends,
     keywords: (l) => l.hubHardwareEnterSendsHint,
   );
+  static final composerShortcut = SettingSpot(
+    'composer-shortcut',
+    page: SettingsPageId.interface,
+    title: (l) => l.hubComposerShortcut,
+    keywords: (l) => l.hubComposerShortcutHint,
+  );
   static final chatSuggestions = SettingSpot(
     'chat-suggestions',
     page: SettingsPageId.interface,
@@ -1026,6 +1064,12 @@ abstract final class Spots {
     page: SettingsPageId.interface,
     title: (l) => l.feelStreamHaptics,
     keywords: (l) => l.searchKwFeelHaptics,
+  );
+  static final feelLaunchHaptics = SettingSpot(
+    'feel-launch-haptics',
+    page: SettingsPageId.interface,
+    title: (l) => l.feelLaunchHaptics,
+    keywords: (l) => l.searchKwFeelLaunchHaptics,
   );
   // HarmonyOS has no player for them yet (lib/feel/feel.dart).
   static final feelSounds = SettingSpot(
@@ -1049,6 +1093,24 @@ abstract final class Spots {
     page: SettingsPageId.interface,
     title: (l) => l.hubQuickPanel,
     keywords: (l) => l.searchKwQuickPanel,
+  );
+  static final drawerFeaturesButton = SettingSpot(
+    'drawer-features-button',
+    page: SettingsPageId.interface,
+    title: (l) => l.hubDrawerFeaturesButton,
+    keywords: (l) => l.shellChatList,
+  );
+  static final drawerSmallGroupIcons = SettingSpot(
+    'drawer-small-group-icons',
+    page: SettingsPageId.interface,
+    title: (l) => l.hubDrawerSmallGroupIcons,
+    keywords: (l) => '${l.shellChatList} ${l.hubDrawerSmallGroupIconsHint}',
+  );
+  static final recentPluginCapsules = SettingSpot(
+    'recent-plugin-capsules',
+    page: SettingsPageId.interface,
+    title: (l) => l.hubRecentPluginCapsules,
+    keywords: (l) => l.plugslotsSurfaceComposerActions,
   );
   static final tableTint = SettingSpot(
     'table-tint',
@@ -1187,6 +1249,12 @@ abstract final class Spots {
     page: SettingsPageId.notifications,
     title: (l) => l.pluginsQuestions,
     keywords: (l) => l.searchKwNotifyQuestion,
+  );
+  static final notifyHideDetails = SettingSpot(
+    'notify-hide-details',
+    page: SettingsPageId.notifications,
+    title: (l) => l.notifyHideDetails,
+    keywords: (l) => l.searchKwNotifyHideDetails,
   );
   static final notifyLive = SettingSpot(
     'notify-live',
@@ -1375,6 +1443,18 @@ abstract final class Spots {
     title: (l) => l.starSettingsTitle,
     keywords: (l) => l.searchKwStar,
   );
+  static final contributors = SettingSpot(
+    'about-contributors',
+    page: SettingsPageId.about,
+    title: (l) => l.hubAboutContributors,
+    keywords: (l) => l.searchKwContributors,
+  );
+  static final projectLicense = SettingSpot(
+    'about-project-license',
+    page: SettingsPageId.about,
+    title: (l) => l.hubAboutProjectLicense,
+    keywords: (_) => 'AGPL,MIT,SDK',
+  );
   static final licenses = SettingSpot(
     'licenses',
     page: SettingsPageId.about,
@@ -1385,10 +1465,12 @@ abstract final class Spots {
 
 final _rows = <SettingSpot>[
   Spots.chatTextSize,
+  Spots.chatFollowWindow,
   Spots.foldTurns,
   Spots.language,
   Spots.askAi,
   Spots.community,
+  Spots.tavernStorage,
   Spots.agents,
   Spots.addProvider,
   Spots.permissionCurrent,
@@ -1400,6 +1482,7 @@ final _rows = <SettingSpot>[
   Spots.phoneConfirm,
   Spots.phoneAutoCollapse,
   Spots.phoneEdgeGlow,
+  Spots.phoneGlowOnActionOnly,
   Spots.phoneSystemIsland,
   Spots.phoneReturn,
   Spots.phoneBackgroundGuide,
@@ -1417,6 +1500,7 @@ final _rows = <SettingSpot>[
   Spots.petOutsideApp,
   Spots.petDisplayWhen,
   Spots.petOverlayFade,
+  Spots.petScreenshotHere,
   Spots.petOverlayShows,
   Spots.petOverlayFraming,
   Spots.petMake,
@@ -1424,12 +1508,17 @@ final _rows = <SettingSpot>[
   Spots.slimMode,
   Spots.uiMode,
   Spots.hardwareEnterSends,
+  Spots.composerShortcut,
   Spots.chatSuggestions,
   Spots.feelHaptics,
   Spots.feelStreamHaptics,
+  Spots.feelLaunchHaptics,
   Spots.feelSounds,
   Spots.feelLaunchSound,
   Spots.quickPanel,
+  Spots.drawerFeaturesButton,
+  Spots.drawerSmallGroupIcons,
+  Spots.recentPluginCapsules,
   Spots.tableTint,
   Spots.webApp,
   Spots.openWeb,
@@ -1450,6 +1539,7 @@ final _rows = <SettingSpot>[
   Spots.notifyFailed,
   Spots.notifyApproval,
   Spots.notifyQuestion,
+  Spots.notifyHideDetails,
   Spots.notifyLive,
   Spots.notifySystem,
   Spots.shareConfig,
@@ -1477,4 +1567,6 @@ final _rows = <SettingSpot>[
   Spots.updateAuto,
   Spots.star,
   Spots.licenses,
+  Spots.contributors,
+  Spots.projectLicense,
 ];

@@ -25,10 +25,18 @@ class _ManageWatch extends HiveWatch {
   }
 
   final removed = <(String, String)>[];
+  final sent = <(String, String?)>[];
   final renamed = <(String, String, String)>[];
   final rebound = <({String room, String seat, String? agent, String? session, String? cwd, String? mode})>[];
   final deleted = <String>[];
   Object? renameError;
+  DshException? sendError;
+
+  @override
+  Future<void> say(String room, String text, {String? to, List<HiveAttachment> attachments = const []}) async {
+    sent.add((text, to));
+    if (sendError case final error?) throw error;
+  }
 
   @override
   Future<void> removeSeat(String room, String seat) async => removed.add((room, seat));
@@ -150,6 +158,87 @@ Future<void> _pumpApp(WidgetTester tester, Widget home, {List<Override> override
 
 void main() {
   setUpAll(loadTestFonts);
+
+  testWidgets('a removed addressee cannot silently turn a directed draft into a broadcast', (tester) async {
+    final s = _buildScenario();
+    await _pumpApp(
+      tester,
+      const RoomPage(room: 'r1'),
+      overrides: [
+        hiveSourcesProvider.overrideWithValue([s.source]),
+      ],
+    );
+    final dial = find.byType(HiveDial);
+    tester.widget<HiveDial>(dial).onChanged('codex');
+    await tester.pumpAndSettle();
+    final input = find.byType(TextField).last;
+    await tester.enterText(input, 'check with @Claude');
+    s.source.view.rooms['r1']!.know(
+      RoomRecord.fromJson({
+        'id': '5.pc.a',
+        'at': [5, 'pc'],
+        'time': hiveNow,
+        'by': 'you',
+        'seatRemove': 'codex',
+      })!,
+    );
+    ProviderScope.containerOf(tester.element(dial)).invalidate(hiveProvider);
+    await tester.pumpAndSettle();
+    expect(find.text('对谁说：Codex · 已失效'), findsOneWidget);
+    expect(tester.widget<HiveDial>(dial).selected, 'codex');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    expect(s.watch.sent, isEmpty);
+    expect(tester.widget<TextField>(input).controller!.text, 'check with @Claude');
+
+    await tester.tap(find.text('对谁说：Codex · 已失效'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<HiveDial>(dial).selected, isNull);
+    expect(s.watch.sent, isEmpty);
+    tester.widget<HiveDial>(dial).onChanged('claude');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    expect(s.watch.sent, [('check with @Claude', 'claude')]);
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+  });
+
+  testWidgets('a lost send receipt keeps the directed draft and a refresh never repeats the post', (tester) async {
+    final s = _buildScenario();
+    s.watch.sendError = const DshTransportException('link dropped');
+    await _pumpApp(
+      tester,
+      const RoomPage(room: 'r1'),
+      overrides: [
+        hiveSourcesProvider.overrideWithValue([s.source]),
+      ],
+    );
+    final dial = find.byType(HiveDial);
+    tester.widget<HiveDial>(dial).onChanged('codex');
+    await tester.pumpAndSettle();
+    final input = find.byType(TextField).last;
+    await tester.enterText(input, 'first');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('link dropped'), findsOneWidget);
+    s.watch.sendError = null;
+    tester.view.physicalSize = const Size(1688, 780);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    ProviderScope.containerOf(tester.element(dial)).invalidate(hiveProvider);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('link dropped'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<TextField>(input).controller!.text, 'first');
+    expect(s.watch.sent, [('first', 'codex')]);
+    await tester.enterText(input, 'second');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    expect(s.watch.sent, [('first', 'codex'), ('second', 'codex')]);
+    expect(find.textContaining('link dropped'), findsNothing);
+  });
 
   testWidgets('RoomSide seat actions rebind fresh session, switch agent, and remove seat with confirmation (#3873)', (
     tester,

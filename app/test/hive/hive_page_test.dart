@@ -4,11 +4,13 @@ import 'dart:convert';
 
 import 'package:dsh_app/desktop/platform.dart';
 import 'package:dsh_app/state/agent_backend_state.dart'
-    show AgentBackendChoiceController, agentBackendChoiceProvider, agentNewChatCwdProvider;
+    show AgentBackendChoiceController, StartupAgentController, agentBackendChoiceProvider, agentNewChatCwdProvider;
 import 'package:dsh_app/state/attachments.dart';
+import 'package:dsh_app/state/hive_front_state.dart';
 import 'package:dsh_app/state/hive_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
+import 'package:dsh_app/state/sessions_state.dart' show currentSessionProvider;
 import 'package:dsh_app/ui/hive/hive_files.dart';
 import 'package:dsh_app/ui/hive/hive_key.dart';
 import 'package:dsh_app/ui/hive/hive_panel.dart';
@@ -16,6 +18,10 @@ import 'package:dsh_app/ui/hive/hive_map.dart';
 import 'package:dsh_app/ui/hive/hive_page.dart';
 import 'package:dsh_app/ui/hive/hive_timeline.dart';
 import 'package:dsh_app/ui/hive/room_page.dart';
+import 'package:dsh_app/ui/hive/room_made.dart';
+import 'package:dsh_app/ui/hive/room_board.dart';
+import 'package:dsh_app/ui/hive/room_header.dart';
+import 'package:dsh_app/ui/hive/room_members.dart';
 import 'package:dsh_app/ui/hive/hive_recipient.dart';
 import 'package:dsh_app/ui/hive/hive_rooms.dart';
 import 'package:dsh_app/ui/hive/room_dock.dart';
@@ -78,7 +84,10 @@ class _Watch extends HiveWatch {
   }) async {
     final effectiveAgents = members != null && members.isNotEmpty ? [for (final m in members) m.agent] : agents;
     final effectiveFirst = members != null && members.isNotEmpty
-        ? [for (final m in members) if (m.first) m.agent]
+        ? [
+            for (final m in members)
+              if (m.first) m.agent,
+          ]
         : first;
     this.first.add(effectiveFirst);
     opened.add((effectiveAgents, each, folders));
@@ -108,6 +117,24 @@ class _Said extends HiveWatch {
   Future<void> say(String room, String text, {String? to, List<HiveAttachment> attachments = const []}) async {
     said.add((room, attachments.length, text));
     await gate?.future;
+  }
+}
+
+class _PreviewWatch extends _Watch {
+  final reviews = <(String, String)>[];
+
+  @override
+  Future<void> addTask(String room, String title, {String? to}) async {
+    reviews.add((room, title));
+  }
+
+  HiveMadePreview? file;
+  int reads = 0;
+
+  @override
+  Future<HiveMadePreview> roomMadePreview(String room, String task, String path) async {
+    reads++;
+    return file ?? (throw const DshProtocolException('gone'));
   }
 }
 
@@ -149,15 +176,18 @@ void main() {
     bool still = false,
     List<HiveSource>? sources,
     bool across = true,
+    int Function()? clock,
     List<Override> more = const [],
   }) async {
     usePhoneView(tester);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          hiveSourcesProvider.overrideWith((ref) => sources?.toList() ?? hiveSample(quiet: quiet, more: ref.watch(_more))),
+          hiveSourcesProvider.overrideWith(
+            (ref) => sources?.toList() ?? hiveSample(quiet: quiet, more: ref.watch(_more)),
+          ),
           settingsProvider.overrideWith(() => _Settings(across)),
-          hiveClockProvider.overrideWithValue(() => hiveNow),
+          hiveClockProvider.overrideWithValue(clock ?? () => hiveNow),
           agentNewChatCwdProvider.overrideWithValue('/work/dsh-app'),
           ...more,
         ],
@@ -176,6 +206,221 @@ void main() {
     );
     await run(tester, 300);
   }
+
+  testWidgets('a finished file is re-read on reopen and refresh, including changes and large builds (#4209)', (
+    tester,
+  ) async {
+    final watch = _PreviewWatch();
+    final pc = hiveSample()[1];
+    final source = HiveSource(host: pc.host, name: pc.name, phone: pc.phone, view: pc.view, watch: watch);
+    final log = pc.view.rooms['r1']!;
+    final room = HiveRoom(id: 'r1', source: source, log: log, view: log.view(), cells: const {});
+    final task = room.view.tasks['t1']!, made = task.made[1];
+    final file = find.text('Open file');
+    Future<void> show() async {
+      await tester.tap(file);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> refresh() async {
+      await tester.tap(find.byTooltip('刷新文件'));
+      await tester.pumpAndSettle();
+    }
+
+    await open(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) =>
+              TextButton(onPressed: () => showRoomMade(context, room, task, made), child: const Text('Open file')),
+        ),
+      ),
+    );
+    final first = 'A' * made.size, next = 'B' * made.size;
+    watch.file = (bytes: utf8.encode(first), size: made.size, mtimeMs: null, changed: false);
+    await show();
+    expect(find.text(first), findsOneWidget);
+    expect(find.textContaining('重新核对'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    watch.file = (bytes: utf8.encode(next), size: made.size, mtimeMs: 1700000000000, changed: true);
+    await show();
+    expect(watch.reads, 2);
+    expect(find.text(next), findsOneWidget);
+    expect(find.text(first), findsNothing);
+    expect(find.textContaining('重新核对'), findsOneWidget);
+    expect(find.textContaining('修改时间为 '), findsOneWidget);
+
+    watch.file = (bytes: null, size: 4 << 20, mtimeMs: 1700000000000, changed: true);
+    await refresh();
+    expect(find.textContaining('4.0 MB'), findsOneWidget);
+    expect(find.textContaining('仅显示文件信息'), findsOneWidget);
+    expect(find.text(next), findsNothing);
+    watch.file = null;
+    await refresh();
+    expect(find.textContaining('文件不在了'), findsOneWidget);
+    expect(find.textContaining('修改时间为 '), findsNothing);
+    watch.file = (bytes: utf8.encode('old host'), size: 8, mtimeMs: null, changed: false);
+    await refresh();
+    expect(watch.reads, 5);
+    expect(find.text('old host'), findsOneWidget);
+    expect(find.textContaining('重新核对'), findsOneWidget);
+  });
+
+  testWidgets('board distinguishes member reports from files and surfaces unfinished checks (#4209)', (tester) async {
+    final watch = _PreviewWatch(), pc = hiveSample()[1];
+    final sources = [HiveSource(host: pc.host, name: pc.name, phone: false, view: pc.view, watch: watch)];
+    final model = HiveModel.of(sources);
+    final room = model.rooms.firstWhere((room) => room.id == 'r1');
+    final task = room.view.tasks['t1']!;
+    task.report = {
+      'summary': '已做脚本检查',
+      'changed': ['build.dart'],
+      'checks': [
+        {'name': '编译', 'state': 'passed'},
+        {'name': '安装', 'state': 'failed'},
+        {'name': '验收', 'state': 'skipped'},
+      ],
+      'remaining': ['尚未生成本次安装包'],
+    };
+    await open(
+      tester,
+      Scaffold(
+        body: RoomTaskList(room: room, model: model, now: hiveNow, most: double.infinity),
+      ),
+      sources: sources,
+    );
+    expect(find.text('待复核'), findsOneWidget);
+    await tester.tap(find.text(task.title));
+    await tester.pumpAndSettle();
+    expect(find.text('成员自述'), findsOneWidget);
+    expect(find.text('已做脚本检查'), findsOneWidget);
+    expect(find.textContaining('build.dart'), findsOneWidget);
+    expect(find.text('通过 · 编译'), findsOneWidget);
+    expect(find.text('未通过 · 安装'), findsOneWidget);
+    expect(find.text('跳过 · 验收'), findsOneWidget);
+    expect(find.textContaining('尚未生成本次安装包'), findsOneWidget);
+    expect(find.text('duplicate-submit.md'), findsOneWidget);
+    expect(watch.reviews, isEmpty);
+    final review = find.widgetWithText(TextField, '新建复核任务，写下要检查的内容');
+    await tester.ensureVisible(review);
+    await tester.enterText(review, '核对本次安装包');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(watch.reviews, [('r1', '复核 t1 · 核对本次安装包')]);
+  });
+
+  testWidgets('refresh rebuilds the active hive watch without leaving the page (#4392)', (tester) async {
+    final client = DshClient(DshConnection(Uri.parse('http://127.0.0.1:1')));
+    addTearDown(client.close);
+    final sample = hiveSample().first;
+    final watch = _Watch();
+    await open(
+      tester,
+      const HivePage(),
+      sources: [
+        HiveSource(host: sample.host, name: sample.name, phone: true, view: sample.view, client: client, watch: watch),
+      ],
+      more: [hiveWatchProvider(client).overrideWith((ref) => _Watch())],
+    );
+    final page = tester.element(find.byType(HivePage));
+    final container = ProviderScope.containerOf(page, listen: false);
+    final sub = container.listen(hiveWatchProvider(client), (_, _) {});
+    final before = sub.read();
+    await tester.tap(find.byTooltip(MaterialLocalizations.of(page).refreshIndicatorSemanticLabel));
+    await tester.pump();
+    expect(sub.read(), isNot(same(before)));
+    expect(find.byType(HivePage), findsOneWidget);
+    expect(watch.opened, isEmpty);
+    sub.close();
+  });
+
+  void hideHive(WidgetTester tester) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+  }
+
+  void resumeHive(WidgetTester tester) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  }
+
+  for (final (name, home, period) in [
+    ('hive', const HivePage() as Widget, 5),
+    ('room', const RoomPage(room: 'r1'), 10),
+  ]) {
+    testWidgets('#4090 $name stops its clock behind a full page and in the background', (tester) async {
+      final timers = <Timer, int>{};
+      await runZoned(
+        () async {
+          var now = hiveNow;
+          await open(tester, home, clock: () => now);
+          await run(tester, 4200);
+          List<int> active() => [
+            for (final entry in timers.entries)
+              if (entry.key.isActive) entry.value,
+          ];
+          expect(active(), contains(period * 1000));
+          if (home is HivePage) expect(active(), contains(55));
+          final context = tester.element(find.byWidget(home));
+          final navigator = Navigator.of(context);
+          unawaited(showDialog<void>(context: context, builder: (_) => const AlertDialog()));
+          await run(tester, 400);
+          expect(active(), contains(period * 1000));
+          navigator.pop();
+          await run(tester, 400);
+          unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())));
+          await run(tester, 600);
+          expect(active(), isEmpty);
+          navigator.pop();
+          await run(tester, 600);
+          expect(active(), contains(period * 1000));
+          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+          expect(active(), contains(period * 1000));
+          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+          expect(active(), isEmpty);
+          now += 60000;
+          resumeHive(tester);
+          await tester.pump();
+          expect(active().where((ms) => ms == period * 1000), hasLength(1));
+          if (home is HivePage) expect(tester.widget<HiveTimeline>(find.byType(HiveTimeline)).now, now);
+          await tester.pumpWidget(const SizedBox());
+          expect(active(), isEmpty);
+        },
+        zoneSpecification: ZoneSpecification(
+          createPeriodicTimer: (_, parent, zone, duration, callback) {
+            final timer = parent.createPeriodicTimer(zone, duration, callback);
+            if (duration.inSeconds == period || duration.inMilliseconds == 55) timers[timer] = duration.inMilliseconds;
+            return timer;
+          },
+        ),
+      );
+    });
+  }
+
+  testWidgets('#4090 replay pauses in the background, resumes once and respects returning to live', (tester) async {
+    await open(tester, const HivePage());
+    HiveTimeline timeline() => tester.widget<HiveTimeline>(find.byType(HiveTimeline));
+    timeline().onSeek(0.25);
+    timeline().onRelease();
+    await tester.pump();
+    final point = timeline().head!;
+    hideHive(tester);
+    await tester.pump(const Duration(minutes: 1));
+    resumeHive(tester);
+    await tester.pump();
+    expect(timeline().head, point);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(timeline().head, point + 10000);
+    timeline().onLive();
+    hideHive(tester);
+    resumeHive(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(timeline().head, isNull);
+  });
 
   testWidgets('a hive at rest draws nothing more', (tester) async {
     await open(tester, const HivePage(), quiet: true);
@@ -389,6 +634,59 @@ void main() {
     expect(said, hasLength(1));
   });
 
+  test('startup preferences arriving late cannot overwrite the agent picked in a room', () async {
+    const host = HostRef.computer('fresh');
+    final key = AgentBackendChoiceController.keyFor(host);
+    SharedPreferences.setMockInitialValues({StartupAgentController.keyFor(host): 'claude'});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    container.read(activeHostProvider.notifier).select(host);
+    await container.read(agentBackendChoiceProvider.notifier).select('codex');
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(agentBackendChoiceProvider), 'codex');
+    expect((await SharedPreferences.getInstance()).getString(key), 'codex');
+  });
+
+  testWidgets('the selected panel follows its conversation and draft when two DSH sessions reorder', (tester) async {
+    final sources = hiveSample();
+    await open(tester, const HivePage(), sources: sources);
+    final map = find.byType(HiveMap);
+    final container = ProviderScope.containerOf(tester.element(map));
+    tester.widget<HiveMap>(map).onPick!('ssh:pc/dsh');
+    await run(tester, 600);
+    final field = find.descendant(of: find.byType(HivePanel), matching: find.byType(TextField));
+    await tester.enterText(field, 'for room one only');
+    final sessions = sources[1].view.sessions;
+    sessions.insert(0, sessions.removeAt(sessions.indexWhere((s) => s.key == 'dsh/2')));
+    container.invalidate(hiveSourcesProvider);
+    await run(tester, 600);
+    final panel = tester.widget<HivePanel>(find.byType(HivePanel));
+    expect(panel.model.who(panel.cell)?.session, 'dsh/1');
+    expect(tester.widget<TextField>(field).controller!.text, 'for room one only');
+    sessions.removeWhere((s) => s.key == 'dsh/1');
+    container.invalidate(hiveSourcesProvider);
+    await run(tester, 600);
+    expect(tester.widget<HivePanel>(find.byType(HivePanel)).cell, isNull);
+  });
+
+  testWidgets('a members sheet uses the device order at selection time', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final sources = hiveSample();
+    await open(tester, const RoomPage(room: 'r1'), sources: sources);
+    final header = find.byType(RoomHeader);
+    final container = ProviderScope.containerOf(tester.element(header));
+    tester.widget<RoomHeader>(header).onMembers();
+    await run(tester, 600);
+    sources.setAll(0, sources.reversed.toList());
+    container.invalidate(hiveSourcesProvider);
+    await run(tester, 600);
+    final members = tester.widget<RoomMembers>(find.byType(RoomMembers).last);
+    members.onEnter(members.model.who(members.room.cells['dsh'])!);
+    await run(tester, 600);
+    expect(container.read(activeHostProvider), const HostRef.ssh('pc'));
+    expect(container.read(currentSessionProvider), '1');
+  });
+
   test('an explicit choice beats late preferences and writes to the selected computer', () async {
     const desk = HostRef.computer('desk'), other = HostRef.computer('other');
     final key = AgentBackendChoiceController.keyFor(desk), otherKey = AgentBackendChoiceController.keyFor(other);
@@ -406,6 +704,140 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(key), 'codex');
     expect(prefs.getString(otherKey), 'dsh');
+  });
+
+  for (final back in [false, true]) {
+    testWidgets('late hive navigation cannot replace a newer chat after a host switch (return: $back)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      late WidgetRef ref;
+      await open(
+        tester,
+        Consumer(
+          builder: (_, value, _) {
+            ref = value;
+            return const Scaffold(body: Text('here'));
+          },
+        ),
+      );
+      final model = HiveModel.of(hiveSampleAcross());
+      final host = ref.read(activeHostProvider.notifier);
+      host.select(HostRef.local);
+      final opening = openHiveSession(
+        ref,
+        Navigator.of(ref.context),
+        model,
+        const HiveCell(id: 'local:local/dsh', device: 0, agent: 'dsh', name: 'DSH'),
+        from: 'Hive',
+      );
+      host.select(const HostRef.ssh('other'));
+      if (back) host.select(HostRef.local);
+      ref.read(currentSessionProvider.notifier).select('new-chat');
+      await opening;
+      expect(ref.read(currentSessionProvider), 'new-chat');
+      await run(tester, 500);
+      expect(find.byType(HiveOver), findsNothing);
+    });
+  }
+
+  testWidgets('two overlapping room jumps on the same host leave the last DSH conversation selected', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    late WidgetRef ref;
+    await open(
+      tester,
+      Consumer(
+        builder: (_, value, _) {
+          ref = value;
+          return const Scaffold(body: Text('here'));
+        },
+      ),
+    );
+    final model = HiveModel.of(hiveSample());
+    Future<void> jump(String session) => openHiveSession(
+      ref,
+      Navigator.of(ref.context),
+      model,
+      model.cells.values.singleWhere((cell) => cell.session == session),
+      from: 'Hive',
+    );
+    await Future.wait([jump('dsh/1'), jump('dsh/2')]);
+    expect(ref.read(currentSessionProvider), '2');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a room receipt after retyping identical words keeps the new draft', (tester) async {
+    final gate = Completer<void>(), said = <(String, int, String)>[];
+    await open(tester, const RoomPage(room: 'r1'), sources: withFiles(_Said(said, gate)));
+    final input = find.byType(TextField).last;
+    await tester.enterText(input, 'again');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await run(tester, 200);
+    await tester.enterText(input, '');
+    await tester.enterText(input, 'again');
+    gate.complete();
+    await run(tester, 300);
+    expect(said, [('r1', 0, 'again')]);
+    expect(tester.widget<TextField>(input).controller!.text, 'again');
+  });
+
+  testWidgets('room tabs switch in place and keep drafts and notification focus separate', (tester) async {
+    await open(tester, const RoomPage(room: 'r1'));
+    final container = ProviderScope.containerOf(tester.element(find.byType(RoomPage)), listen: false);
+    Finder tab(String id) => find.byKey(ValueKey('room-tab-$id'));
+    Finder field() => find.byType(TextField).last;
+    expect(container.read(hiveFrontProvider), 'r1');
+    expect(tester.getTopLeft(tab('r2')).dy, tester.getTopLeft(tab('r1')).dy);
+    await tester.enterText(field(), 'first room');
+    await tester.tap(tab('r2'));
+    await run(tester, 300);
+    expect(container.read(hiveFrontProvider), 'r2');
+    expect(tester.widget<TextField>(field()).controller!.text, isEmpty);
+    await tester.enterText(field(), 'second room');
+    tester.view.physicalSize = Size(1240, 800) * tester.view.devicePixelRatio;
+    await run(tester, 300);
+    expect(tester.getTopLeft(tab('r2')).dx, tester.getTopLeft(tab('r1')).dx);
+    expect(tester.getTopRight(tab('r2')).dx, lessThan(tester.getTopLeft(field()).dx));
+    await tester.tap(tab('r1'));
+    await run(tester, 300);
+    expect(container.read(hiveFrontProvider), 'r1');
+    expect(tester.widget<TextField>(field()).controller!.text, 'first room');
+    await tester.tap(tab('r2'));
+    await run(tester, 300);
+    expect(tester.widget<TextField>(field()).controller!.text, 'second room');
+    expect(find.byType(RoomPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a room draft survives a lost connection and stays with its room', (tester) async {
+    final room = ValueNotifier('r1');
+    addTearDown(room.dispose);
+    final sources = hiveSample();
+    await open(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: room,
+        builder: (_, id, _) => RoomPage(room: id),
+      ),
+      sources: sources,
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(RoomPage)), listen: false);
+    Finder field() => find.byType(TextField).last;
+    await tester.enterText(field(), 'draft one');
+    room.value = 'r2';
+    await run(tester, 300);
+    expect(tester.widget<TextField>(field()).controller!.text, isEmpty);
+    await tester.enterText(field(), 'draft two');
+    room.value = 'r1';
+    await run(tester, 300);
+    expect(tester.widget<TextField>(field()).controller!.text, 'draft one');
+    final offline = sources.removeLast();
+    container.invalidate(hiveSourcesProvider);
+    await run(tester, 300);
+    expect(find.byType(TextField), findsNothing);
+    sources.add(offline);
+    container.invalidate(hiveSourcesProvider);
+    await run(tester, 300);
+    expect(tester.widget<TextField>(field()).controller!.text, 'draft one');
   });
 
   testWidgets('a room keeps its draft and selection across both layout changes', (tester) async {
@@ -426,6 +858,38 @@ void main() {
     await tester.tap(find.text('图片'));
     await run(tester, 800);
   }
+
+  testWidgets('a room that reconnects while sending keeps one pending receipt for text and files', (tester) async {
+    final gate = Completer<void>(), said = <(String, int, String)>[];
+    final sources = withFiles(_Said(said, gate));
+    await open(
+      tester,
+      const RoomPage(room: 'r1'),
+      sources: sources,
+      more: [attachmentPickerProvider.overrideWithValue(_Picker())],
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(RoomPage)), listen: false);
+    await pick(tester);
+    final input = find.byType(TextField).last;
+    await tester.enterText(input, 'in flight');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await run(tester, 200);
+    final offline = sources.removeLast();
+    container.invalidate(hiveSourcesProvider);
+    await run(tester, 300);
+    sources.add(offline);
+    container.invalidate(hiveSourcesProvider);
+    await run(tester, 300);
+    expect(tester.widget<TextField>(input).controller!.text, 'in flight');
+    expect(tester.widget<HiveFileTray>(find.byType(HiveFileTray)).files, hasLength(1));
+    await tester.tap(find.byTooltip('发送'));
+    gate.complete();
+    await run(tester, 300);
+    expect(said, [('r1', 1, 'in flight')]);
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    expect(tester.widget<HiveFileTray>(find.byType(HiveFileTray)).files, isEmpty);
+  });
 
   testWidgets('a late receipt keeps the next words and only the newly added attachment', (tester) async {
     final gate = Completer<void>(), said = <(String, int, String)>[];
@@ -645,11 +1109,7 @@ void main() {
       final pcView = HiveHostView(
         id: 'pc-1',
         name: 'StudyPC',
-        agents: const [
-          (id: 'claude', label: 'Claude'),
-          (id: 'codex', label: 'Codex'),
-          (id: 'acp:dsh', label: 'DSH'),
-        ],
+        agents: const [(id: 'claude', label: 'Claude'), (id: 'codex', label: 'Codex'), (id: 'acp:dsh', label: 'DSH')],
         sessions: const [],
         rooms: const {},
         talk: const [],
@@ -741,77 +1201,80 @@ void main() {
     },
   );
 
-  testWidgets('desktop HivePage renders online paired phones without a hive feed cleanly and opens their device panel', (
-    tester,
-  ) async {
-    debugDesktop = true;
-    addTearDown(() => debugDesktop = false);
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1180, 760);
-    addTearDown(tester.view.reset);
+  testWidgets(
+    'desktop HivePage renders online paired phones without a hive feed cleanly and opens their device panel',
+    (tester) async {
+      debugDesktop = true;
+      addTearDown(() => debugDesktop = false);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1180, 760);
+      addTearDown(tester.view.reset);
 
-    final pcView = HiveHostView(
-      id: 'pc-1',
-      name: 'StudyPC',
-      agents: const [
-        (id: 'claude', label: 'Claude'),
-        (id: 'codex', label: 'Codex'),
-        (id: 'acp:dsh', label: 'DSH'),
-      ],
-      sessions: const [],
-      rooms: const {},
-      talk: const [],
-    );
-    final sources = [
-      HiveSource(host: HostRef.thisComputer, name: '这台电脑', phone: true, view: pcView, watch: _Watch(initial: pcView)),
-      const HiveSource(
-        host: HostRef.computer('device:gw-p1'),
-        name: '小米 14',
-        phone: false,
-        mobileDevice: true,
-        direct: false,
-        view: HiveHostView.empty,
-      ),
-      const HiveSource(
-        host: HostRef.computer('device:gw-p2'),
-        name: 'Pixel 9',
-        phone: false,
-        mobileDevice: true,
-        direct: false,
-        view: HiveHostView.empty,
-      ),
-    ];
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          hiveSourcesProvider.overrideWithValue(sources),
-          settingsProvider.overrideWith(() => _Settings(true)),
-          hiveClockProvider.overrideWithValue(() => hiveNow),
-          agentNewChatCwdProvider.overrideWithValue('/work/dsh-app'),
-        ],
-        child: MaterialApp(
-          theme: testTheme(Brightness.light),
-          locale: const Locale('zh', 'CN'),
-          supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: const HivePage(),
+      final pcView = HiveHostView(
+        id: 'pc-1',
+        name: 'StudyPC',
+        agents: const [(id: 'claude', label: 'Claude'), (id: 'codex', label: 'Codex'), (id: 'acp:dsh', label: 'DSH')],
+        sessions: const [],
+        rooms: const {},
+        talk: const [],
+      );
+      final sources = [
+        HiveSource(
+          host: HostRef.thisComputer,
+          name: '这台电脑',
+          phone: true,
+          view: pcView,
+          watch: _Watch(initial: pcView),
         ),
-      ),
-    );
-    await run(tester, 1800);
-    expect(tester.takeException(), isNull);
-    expect(SchedulerBinding.instance.transientCallbackCount, 0);
-    expect(find.text('3 台设备 · 3 个 Agent'), findsOneWidget);
-    expect(find.text('小米 14'), findsOneWidget);
-    expect(find.text('Pixel 9'), findsOneWidget);
+        const HiveSource(
+          host: HostRef.computer('device:gw-p1'),
+          name: '小米 14',
+          phone: false,
+          mobileDevice: true,
+          direct: false,
+          view: HiveHostView.empty,
+        ),
+        const HiveSource(
+          host: HostRef.computer('device:gw-p2'),
+          name: 'Pixel 9',
+          phone: false,
+          mobileDevice: true,
+          direct: false,
+          view: HiveHostView.empty,
+        ),
+      ];
 
-    await tester.tap(find.text('小米 14'));
-    await run(tester, 500);
-    expect(find.text('已连接'), findsOneWidget);
-    expect(find.text('这里还没有 Agent'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            hiveSourcesProvider.overrideWithValue(sources),
+            settingsProvider.overrideWith(() => _Settings(true)),
+            hiveClockProvider.overrideWithValue(() => hiveNow),
+            agentNewChatCwdProvider.overrideWithValue('/work/dsh-app'),
+          ],
+          child: MaterialApp(
+            theme: testTheme(Brightness.light),
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: const HivePage(),
+          ),
+        ),
+      );
+      await run(tester, 1800);
+      expect(tester.takeException(), isNull);
+      expect(SchedulerBinding.instance.transientCallbackCount, 0);
+      expect(find.text('3 台设备 · 3 个 Agent'), findsOneWidget);
+      expect(find.text('小米 14'), findsOneWidget);
+      expect(find.text('Pixel 9'), findsOneWidget);
+
+      await tester.tap(find.text('小米 14'));
+      await run(tester, 500);
+      expect(find.text('已连接'), findsOneWidget);
+      expect(find.text('这里还没有 Agent'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<void> run(WidgetTester tester, int milliseconds, {int step = 16}) async {

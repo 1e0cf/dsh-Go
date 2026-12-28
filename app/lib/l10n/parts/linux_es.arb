@@ -17,6 +17,7 @@
   "linuxStageTools": "Instalando herramientas",
   "linuxEngineOffline": "El motor local no está en ejecución. Inícialo antes de activar Linux.",
   "linuxRequestFailed": "No se pudo comunicar con el motor. Inténtalo de nuevo en un momento.",
+  "linuxAssetsUnavailable": "Este paquete de la aplicación no incluye componentes de Linux utilizables. Usa una versión que los incluya. Reiniciar la aplicación o reinstalar Linux no los añadirá.",
   "linuxRestartRequired": "Linux se ha detenido. Reabre la app para volver a activarlo.",
   "linuxReopenApp": "Reabrir la app",
   "linuxReopenFailed": "No se pudo reabrir la app automáticamente. Ciérrala y ábrela de nuevo.",

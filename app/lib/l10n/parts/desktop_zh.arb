@@ -83,6 +83,7 @@
   "desktopJoinFailed": "没有加入，链接可能已失效",
   "desktopHiveRooms": "群",
   "desktopHiveActivity": "动态",
+  "desktopDshNpmMissing": "这台电脑上找不到 npm。请安装含 npm 的 Node.js，重启这台电脑上的 DSH Go 后重试。",
   "desktopDshRunning": "在运行",
   "desktopDshFound": "已找到",
   "desktopNeedsPart": "还差一个运行组件",

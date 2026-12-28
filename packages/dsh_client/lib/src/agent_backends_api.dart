@@ -57,8 +57,10 @@ class AgentBackendInfo {
     this.hint,
     this.stale = false,
     this.loginInSession = false,
+    this.installKind,
     this.installVersion,
     this.resumable = false,
+    this.canArchiveSessions = false,
     this.apiKey,
     this.activeChannel,
     this.oauth,
@@ -87,8 +89,10 @@ class AgentBackendInfo {
       hint: asString(map['hint']),
       stale: asBool(map['stale']) ?? false,
       loginInSession: asBool(map['loginInSession']) ?? false,
+      installKind: _nonEmptyString(asMap(map['install'])?['kind']),
       installVersion: asString(asMapOrEmpty(map['install'])['version']),
       resumable: asBool(map['resumable']) ?? false,
+      canArchiveSessions: asBool(map['canArchiveSessions']) ?? false,
       apiKey: map['apiKey'] == null ? null : AgentApiKey.fromJson(map['apiKey']),
       activeChannel: activeChannelMap == null ? null : AgentActiveChannelSummary.fromJson(activeChannelMap),
       oauth: asString(map['oauth']),
@@ -127,9 +131,13 @@ class AgentBackendInfo {
   /// A missing sign-in can be done after the session opens.
   final bool loginInSession;
 
-  /// The Host can install the missing component itself (the Claude SDK).
+  /// Installer advertised by the Host, e.g. `npm-global` or `claude-sdk`.
+  final String? installKind;
+
+  /// The version the Host will install.
   final String? installVersion;
   final bool resumable;
+  final bool canArchiveSessions;
 
   /// The API key new sessions run on instead of the account sign-in (no tail here).
   final AgentApiKey? apiKey;
@@ -200,10 +208,10 @@ class AgentBackendInfo {
     'hint': ?hint,
     if (stale) 'stale': true,
     if (loginInSession) 'loginInSession': true,
-    if (installVersion != null) 'install': {'version': installVersion},
+    if (installVersion != null || installKind != null) 'install': {'kind': ?installKind, 'version': ?installVersion},
     if (resumable) 'resumable': true,
-    if (apiKey case final key?)
-      'apiKey': {'id': key.id, 'name': key.name, 'keyTail': ?key.keyTail},
+    if (canArchiveSessions) 'canArchiveSessions': true,
+    if (apiKey case final key?) 'apiKey': {'id': key.id, 'name': key.name, 'keyTail': ?key.keyTail},
     if (activeChannel case final channel?)
       'activeChannel': {
         'id': channel.id,
@@ -235,6 +243,13 @@ AgentTurnTarget? _turnOf(JsonMap map) {
   return instanceId == null || token == null ? null : (instanceId: instanceId, turnToken: token);
 }
 
+AgentTurnTarget? _endedTurnOf(JsonMap map) {
+  if (!map.containsKey('activeTurn') || map['activeTurn'] != null) return null;
+  final instanceId = asString(map['instanceId']);
+  final token = asInt(map['lastTurnToken']);
+  return instanceId == null || token == null ? null : (instanceId: instanceId, turnToken: token);
+}
+
 DateTime? _positiveEpochMs(Object? ms) => switch (asInt(ms)) {
   final value? when value > 0 => DateTime.fromMillisecondsSinceEpoch(value),
   _ => null,
@@ -261,6 +276,7 @@ class AgentSessionCost {
 class AgentLiveSession {
   const AgentLiveSession({
     required this.key,
+    this.instanceId,
     required this.backendId,
     required this.sessionId,
     required this.cwd,
@@ -278,6 +294,7 @@ class AgentLiveSession {
     final map = asMapOrEmpty(json);
     return AgentLiveSession(
       key: asString(map['key']) ?? '',
+      instanceId: asString(map['instanceId']),
       backendId: asString(map['backendId']) ?? '',
       sessionId: asString(map['sessionId']) ?? '',
       cwd: asString(map['cwd']) ?? '',
@@ -306,6 +323,7 @@ class AgentLiveSession {
 
   /// `<backendId>/<sessionId>`: the handle the channel addresses it by.
   final String key;
+  final String? instanceId;
   final String backendId;
   final String sessionId;
   final String cwd;
@@ -403,17 +421,35 @@ class AgentSessionSummary {
 
 /// A selectable option (a model, a mode, an effort level).
 class AgentOption {
-  const AgentOption({required this.id, required this.label, this.description});
+  const AgentOption({required this.id, required this.label, this.description, this.group, this.groupName});
 
   factory AgentOption.fromJson(Object? json) {
     final map = asMapOrEmpty(json);
     final id = asString(map['id']) ?? '';
-    return AgentOption(id: id, label: asString(map['label']) ?? id, description: asString(map['description']));
+    return AgentOption(
+      id: id,
+      label: asString(map['label']) ?? id,
+      description: asString(map['description']),
+      group: asString(map['group']),
+      groupName: asString(map['groupName']),
+    );
   }
 
   final String id;
   final String label;
   final String? description;
+
+  /// Optional ACP category metadata. The option id remains the switch target.
+  final String? group;
+  final String? groupName;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    'description': ?description,
+    'group': ?group,
+    'groupName': ?groupName,
+  };
 }
 
 /// A slash command the backend offers.
@@ -505,6 +541,7 @@ class AgentSessionCapabilities {
     this.mcpToggle = false,
     this.rename = false,
     this.fork = false,
+    this.sessionFork = false,
     this.rewind = false,
   });
 
@@ -539,6 +576,7 @@ class AgentSessionCapabilities {
       mcpToggle: asBool(map['mcpToggle']) ?? false,
       rename: asBool(map['rename']) ?? false,
       fork: asBool(map['fork']) ?? false,
+      sessionFork: asBool(map['sessionFork']) ?? false,
       rewind: asBool(map['rewind']) ?? false,
     );
   }
@@ -593,30 +631,35 @@ class AgentSessionCapabilities {
   /// The session can be renamed ([AgentChannel.rename]).
   final bool rename;
 
-  /// The backend can fork or rewind the session; the Host has no op for either yet.
+  /// Backend capabilities only. Older hosts advertise these without an op.
   final bool fork;
   final bool rewind;
+
+  /// The Host can persist a fork through [AgentChannel.forkSession].
+  final bool sessionFork;
 
   bool get canSwitchModel => models.isNotEmpty;
 
   /// [effort] null clears it (the backend's default); omitted keeps it.
   AgentSessionCapabilities copyWith({
     String? model,
+    List<AgentOption>? models,
     String? mode,
     bool? syntheticBypass,
     Object? effort = _keep,
+    List<AgentOption>? efforts,
     List<AgentCommand>? commands,
   }) => AgentSessionCapabilities(
     permissions: permissions,
     questions: questions,
     imageLimits: imageLimits,
     model: model ?? this.model,
-    models: models,
+    models: models ?? this.models,
     mode: mode ?? this.mode,
     modes: modes,
     syntheticBypass: syntheticBypass ?? this.syntheticBypass,
     effort: identical(effort, _keep) ? this.effort : effort as String?,
-    efforts: efforts,
+    efforts: efforts ?? this.efforts,
     commands: commands ?? this.commands,
     compact: compact,
     init: init,
@@ -632,6 +675,7 @@ class AgentSessionCapabilities {
     mcpToggle: mcpToggle,
     rename: rename,
     fork: fork,
+    sessionFork: sessionFork,
     rewind: rewind,
   );
 }
@@ -689,13 +733,14 @@ class AgentContextUsage {
 
 /// An attached session: its identity, capabilities and the log so far.
 class AgentAttachment {
-  const AgentAttachment({required this.session, required this.capabilities, required this.events});
+  const AgentAttachment({required this.session, required this.capabilities, required this.events, this.idle = false});
 
   factory AgentAttachment.fromJson(Object? json) {
     final map = asMapOrEmpty(json);
     final caps = AgentSessionCapabilities.fromJson(map['capabilities']);
     return AgentAttachment(
       session: AgentLiveSession.fromJson(map),
+      idle: map['status'] == 'idle' && map.containsKey('activeTurn') && map['activeTurn'] == null,
       capabilities: asBool(map['syntheticBypass']) == true && !caps.syntheticBypass
           ? caps.copyWith(syntheticBypass: true)
           : caps,
@@ -705,6 +750,9 @@ class AgentAttachment {
 
   final AgentLiveSession session;
   final AgentSessionCapabilities capabilities;
+
+  /// Explicit in the snapshot. A missing status or cancel target says nothing.
+  final bool idle;
 
   /// The session's settled log plus whatever is still streaming, in order.
   final List<JsonMap> events;
@@ -756,12 +804,15 @@ sealed class AgentChannelPush {
 
 /// New events of an attached session.
 final class AgentEventsPush extends AgentChannelPush {
-  const AgentEventsPush(this.key, this.events, {this.turn, this.cost, this.reset = false});
+  const AgentEventsPush(this.key, this.events, {this.turn, this.endedTurn, this.cost, this.reset = false});
   final String key;
   final List<JsonMap> events;
 
   /// The turn running after these events (null: none).
   final AgentTurnTarget? turn;
+
+  /// An idle report for this specific turn, when the Host identifies it.
+  final AgentTurnTarget? endedTurn;
   final AgentSessionCost? cost;
 
   /// [events] are the whole log again, not what came after the last ones.
@@ -812,6 +863,7 @@ class AgentChannel {
   Future<bool>? _linked;
   bool? _linkedValue;
   final _detachSeq = <String, int>{};
+  final _forking = <String, Future<String>>{};
   Future<WebSocket>? _socket;
   var _nextId = 1;
   var _closed = false;
@@ -853,6 +905,10 @@ class AgentChannel {
         'lang': lang,
         'mode': ?mode,
       });
+
+  /// Archive a stored session using the backend's own archive operation.
+  Future<void> archiveSession(String backend, String sessionId, {String? cwd}) =>
+      request('session-archive', {'backend': backend, 'sessionId': sessionId, 'cwd': ?cwd});
 
   /// [sessionId]'s recent history without starting its agent. Null when the
   /// Host cannot read it: resuming it is the way to its history then. Throws
@@ -909,7 +965,9 @@ class AgentChannel {
         }
       }
       if (ok && !_feeds.isLinked) {
-        throw _closed ? const DshClosedException('agent channel closed') : const DshTransportException('agent link ended');
+        throw _closed
+            ? const DshClosedException('agent channel closed')
+            : const DshTransportException('agent link ended');
       }
       _linkedValue = ok;
       return ok;
@@ -937,8 +995,8 @@ class AgentChannel {
     _ => false,
   };
 
-  /// Ends the session on the Host (its process stops).
-  Future<void> close(String key) => request('close', {'key': key});
+  /// Ends the session on the Host, optionally only if it is still the same instance.
+  Future<void> close(String key, {String? instanceId}) => request('close', {'key': key, 'instanceId': ?instanceId});
 
   /// Ends every live session of [backend] (all backends when null), working
   /// ones too; how many there were.
@@ -1043,8 +1101,17 @@ class AgentChannel {
       });
 
   /// Whether the switch happened; the backend may refuse.
-  Future<bool> setModel(String key, String model) async =>
-      asMapOrEmpty(await request('model', {'key': key, 'model': model}))['kind'] == 'switched';
+  Future<bool> setModel(String key, String model) async => (await switchModel(key, model)).switched;
+
+  /// Newer Hosts return Claude and ACP effort controls inline.
+  /// An absent field (older Hosts) keeps the existing controls.
+  Future<({bool switched, AgentSessionCapabilities? controls})> switchModel(String key, String model) async {
+    final reply = asMapOrEmpty(await request('model', {'key': key, 'model': model}));
+    return (
+      switched: reply['kind'] == 'switched',
+      controls: reply.containsKey('effort') ? AgentSessionCapabilities.fromJson(reply) : null,
+    );
+  }
 
   /// Switches permission mode and returns the effective mode plus whether the
   /// Host enabled synthetic auto-approval fallback (defaults for older Hosts).
@@ -1056,12 +1123,23 @@ class AgentChannel {
     );
   }
 
-  /// Null goes back to the backend's default.
+  /// Null resets supported backends. ACP requires an explicit level id.
   Future<void> setEffort(String key, String? effort) => request('effort', {'key': key, 'effort': effort});
 
   Future<void> compact(String key) => request('compact', {'key': key}, timeout: const Duration(minutes: 5));
 
   Future<void> init(String key) => request('init', {'key': key});
+
+  /// Copies this live session into history without attaching the copy.
+  /// Reopening the details panel during the request must not create two branches.
+  Future<String> forkSession(String key) => _forking.putIfAbsent(key, () async {
+    try {
+      final result = asMapOrEmpty(await request('session-fork', {'key': key}));
+      return asString(result['sessionId']) ?? (throw const DshProtocolException('missing fork session id'));
+    } finally {
+      unawaited(_forking.remove(key));
+    }
+  });
 
   Future<AgentHandoff> handoff(String key) async => AgentHandoff.fromJson(await request('handoff', {'key': key}));
 
@@ -1152,6 +1230,11 @@ class AgentChannel {
     }
   }
 
+  Future<AgentSessionCapabilities> sessionCapabilities(String key, {bool refreshModels = false}) async =>
+      AgentSessionCapabilities.fromJson(
+        await request('capabilities', {'key': key, if (refreshModels) 'refreshModels': true}),
+      );
+
   Future<List<AgentCommand>> commands(String key) async => asListOrEmpty(
     asMapOrEmpty(await request('commands', {'key': key}))['commands'],
   ).map(AgentCommand.fromJson).toList(growable: false);
@@ -1229,17 +1312,24 @@ class AgentChannel {
   Future<AgentApiKeys> removeApiKey(String backend, String id) async =>
       AgentApiKeys.fromJson(await request('api-key-remove', {'backend': backend, 'keyId': id}));
 
-  Future<List<AgentCustomAgent>> customAgents() async => asListOrEmpty(
-    asMapOrEmpty(await request('custom-agents', {}))['agents'],
-  ).map(AgentCustomAgent.fromJson).toList(growable: false);
+  Future<({List<AgentCustomAgent> agents, bool canDisableHostMcp})> customAgentSettings() async {
+    final result = asMapOrEmpty(await request('custom-agents', {}));
+    return (
+      agents: asListOrEmpty(result['agents']).map(AgentCustomAgent.fromJson).toList(growable: false),
+      canDisableHostMcp: result['canDisableHostMcp'] == true,
+    );
+  }
+
+  Future<List<AgentCustomAgent>> customAgents() async => (await customAgentSettings()).agents;
 
   Future<AgentCustomAgent> addCustomAgent({
     required String label,
     required String command,
     required List<String> args,
+    bool hostMcp = true,
   }) async => AgentCustomAgent.fromJson(
     await request('custom-agent-add', {
-      'agent': {'label': label, 'command': command, 'args': args},
+      'agent': {'label': label, 'command': command, 'args': args, if (!hostMcp) 'hostMcp': false},
     }),
   );
 
@@ -1307,6 +1397,7 @@ class AgentChannel {
             asString(message['key']) ?? '',
             asListOrEmpty(message['events']).map(asMapOrEmpty).toList(growable: false),
             turn: _turnOf(message),
+            endedTurn: _endedTurnOf(message),
             cost: AgentSessionCost.fromJson(message['cost']),
           ),
         );

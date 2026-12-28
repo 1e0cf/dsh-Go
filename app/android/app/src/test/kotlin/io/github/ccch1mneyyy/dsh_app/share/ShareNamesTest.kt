@@ -128,6 +128,17 @@ class ShareNamesTest {
         expected.forEach { (orientation, turn) -> assertEquals("EXIF $orientation", turn, ShareImages.upright(orientation)) }
     }
 
+    @Test fun sharesAndDropsOnlyReadAnotherProvidersContent() {
+        val own = "app.dsh"
+        assertTrue(externalShareSource("content", "other.files", own))
+        assertTrue(externalShareSource("content", "10@other.files", own))
+        assertFalse(externalShareSource("file", "other.files", own))
+        assertFalse(externalShareSource("content", null, own))
+        assertFalse(externalShareSource("content", own, own))
+        assertFalse(externalShareSource("content", "$own.files", own))
+        assertFalse(externalShareSource("content", "0@$own.files", own))
+    }
+
     @Test fun onlyStillImagesAreScaled() {
         assertTrue(ShareImages.scalable("image/jpeg"))
         assertTrue(ShareImages.scalable("image/heic"))

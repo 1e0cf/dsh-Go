@@ -8,6 +8,9 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.view.DragAndDropPermissions
+import android.view.DragEvent
+import android.view.View
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -80,6 +83,13 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding
         binding.addOnNewIntentListener(this)
+        binding.activity.findViewById<View>(android.R.id.content)?.setOnDragListener { _, event ->
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> ready && event.localState == null
+                DragEvent.ACTION_DROP -> takeDrop(event)
+                else -> false
+            }
+        }
         val launch = binding.activity.intent ?: return
         if (launch.getBooleanExtra(EXTRA_TAKEN, false)) return
         if ((launch.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
@@ -91,6 +101,7 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = onAttachedToActivity(binding)
 
     override fun onDetachedFromActivity() {
+        activity?.activity?.findViewById<View>(android.R.id.content)?.setOnDragListener(null)
         activity?.removeOnNewIntentListener(this)
         activity = null
     }
@@ -107,6 +118,27 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
             type = intent.type,
         )
         if (share.text == null && share.streams.isEmpty()) return true
+        enqueue(share)
+        return true
+    }
+
+    /** Only a real drop can target the open draft. Capture it before copying,
+     * and hold the system's temporary URI grant only until that copy finishes. */
+    private fun takeDrop(event: DragEvent): Boolean {
+        val clip = event.clipData ?: return false
+        val streams = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }.distinct()
+        if (streams.isEmpty()) return false
+        val grant = activity?.activity?.requestDragAndDropPermissions(event) ?: return false
+        val share = Received(null, null, streams, null)
+        methods.invokeMethod("dropTarget", null, object : MethodChannel.Result {
+            override fun success(result: Any?) = enqueue(share, result as? String, grant)
+            override fun error(code: String, message: String?, details: Any?) = success(null)
+            override fun notImplemented() = success(null)
+        })
+        return true
+    }
+
+    private fun enqueue(share: Received, target: String? = null, grant: DragAndDropPermissions? = null) {
         worker.execute {
             val event = try {
                 read(share)
@@ -114,9 +146,11 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
                 mapOf("text" to share.text, "subject" to share.subject, "files" to emptyList<Any>(),
                     "skipped" to share.streams.map { skip(null, "unreadable") })
             }
-            main.post { deliver(event) }
+            main.post {
+                grant?.release()
+                deliver(if (target == null) event else event + ("dropTarget" to target))
+            }
         }
-        return true
     }
 
     private class Received(val text: String?, val subject: String?, val streams: List<Uri>, val type: String?)
@@ -162,7 +196,9 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
     private class Item(val file: File?, val name: String?, val mime: String?, val problem: String? = null)
 
     private fun readOne(uri: Uri, slot: File, fallbackType: String?): Item {
-        if (!readable(uri)) return Item(null, null, null, "unreadable")
+        if (!externalShareSource(uri.scheme, uri.authority, context.packageName)) {
+            return Item(null, null, null, "unreadable")
+        }
         val resolver = context.contentResolver
         var name: String? = null
         var size = -1L
@@ -233,14 +269,6 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
         else -> MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
     }
 
-    /** Another app's `content:` URI. */
-    private fun readable(uri: Uri): Boolean {
-        if (uri.scheme?.lowercase() != "content") return false
-        val authority = uri.authority ?: return false
-        val own = context.packageName
-        return authority.split(';').none { it == own || it.startsWith("$own.") }
-    }
-
     private fun skip(name: String?, reason: String): Map<String, Any?> = mapOf("name" to name, "reason" to reason)
 
     // Delivery
@@ -308,4 +336,10 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
             return text.ifEmpty { null }?.take(MAX_TEXT_CHARS)
         }
     }
+}
+
+/** Only another app's content: URI. A provider can have an Android user prefix (0@authority). */
+internal fun externalShareSource(scheme: String?, authority: String?, own: String): Boolean {
+    if (scheme?.lowercase() != "content" || authority.isNullOrEmpty()) return false
+    return authority.substringAfterLast('@').split(';').none { it == own || it.startsWith("$own.") }
 }

@@ -437,6 +437,28 @@ void main() {
     expect(tester.getSize(find.byType(NativeComposerBar)).height, 0);
   });
 
+  testWidgets('long press reveals an ellipsized status without activating its panel', (tester) async {
+    usePhoneView(tester);
+    final bridge = FakeBridge(contributions([usagePlugin()]));
+    await tester.pumpWidget(bar(bridge));
+    await pumpFrames(tester);
+    const line = '本对话已使用一万二千个令牌，今日累计使用三万六千个令牌，剩余额度还可以继续使用';
+    bridge.socket.push({
+      't': 'data',
+      'sub': bridge.socket.subOf('cost')!['sub'],
+      'rev': '1',
+      'data': {'text': line},
+    });
+    await pumpFrames(tester);
+    final strip = find.byType(ComposerStrip);
+    expect(find.descendant(of: strip, matching: find.byTooltip(line)), findsOneWidget);
+    await tester.longPress(strip);
+    await pumpFrames(tester);
+    expect(find.text(line, findRichText: true), findsNWidgets(2));
+    expect(find.byType(NativePanelPage), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
   testWidgets('the status line shows the plugin data in its tone, and opens its panel', (tester) async {
     usePhoneView(tester);
     final bridge = FakeBridge(contributions([usagePlugin()]));

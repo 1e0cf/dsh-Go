@@ -84,6 +84,7 @@ String? humanizeRuntimeError(String? raw) {
   for (final prefix in const ['install failed: ', 'start failed: ']) {
     if (text.startsWith(prefix)) text = text.substring(prefix.length);
   }
+  if (RuntimeNotice.localized(text, appL10n) case final message?) return message;
   if (text.startsWith('runtime_upgrade_blocked:')) {
     return switch (text.substring('runtime_upgrade_blocked:'.length)) {
       'base' => appL10n.phoneRuntimeUpgradeBase,
@@ -93,7 +94,8 @@ String? humanizeRuntimeError(String? raw) {
       _ => appL10n.phoneRuntimeUpgradeManifest,
     };
   }
-  if (text == 'no startup token received within 180s') return appL10n.phoneStartupTokenTimeout;
+  final timeout = RegExp(r'^no startup token received within ([0-9]+)s$').firstMatch(text);
+  if (timeout != null) return appL10n.phoneStartupTokenTimeout(timeout[1]!);
   if (RegExp(r'^token seen but port [0-9]+ never accepted connections$').hasMatch(text)) {
     return appL10n.phoneStartupPortNotReady;
   }

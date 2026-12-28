@@ -269,8 +269,14 @@ object LiveActivity {
     @Volatile private var islandAt = 0L
     @Volatile private var islandChecking = false
 
-    /** Told (on the live thread) when [islandShows] changes. */
+    /** Told when [islandShows] or disclosure of phone progress changes. */
     @Volatile var islandListener: (() -> Unit)? = null
+
+    // A phone task can start before the Flutter engine or before its preferences finish loading.
+    @Volatile private var hideDetails: Boolean? = null
+    internal fun hidePhoneDetails(ctx: Context): Boolean =
+        hideDetails ?: ctx.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            .getBoolean("flutter.notify_hide_details", false)
 
     private val applyNow = Runnable { apply() }
     private val holdCancel = Runnable {
@@ -293,18 +299,29 @@ object LiveActivity {
         packId: String?,
         agent: LiveContent?,
         forceRefresh: Boolean = false,
+        hideDetails: Boolean? = null,
     ) {
         val ctx = attach(context)
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(K_ENABLED, true) != enabled) prefs.edit().putBoolean(K_ENABLED, enabled).apply()
         this.packId = packId?.takeIf { it.isNotEmpty() && it != "none" }
         this.agent = agent
+        val privacyChanged = hideDetails != null && this.hideDetails != hideDetails
+        if (privacyChanged) {
+            this.hideDetails = hideDetails
+            islandListener?.invoke()
+            if (PhoneControl.peek()?.liveTask() != null) DshService.updateNotification(ctx)
+        }
         if (forceRefresh) {
             XiaomiFocus.invalidate()
             islandAt = 0L
             forceNext = true
         }
-        refresh(ctx, immediate = forceRefresh)
+        if (privacyChanged && hideDetails == true) {
+            // Don't keep the previous conversation visible during a turn-end hold.
+            handler.removeCallbacks(applyNow)
+            handler.post { apply(explicitClear = true) }
+        } else refresh(ctx, immediate = forceRefresh || privacyChanged)
     }
 
     /** Explicitly clears any active live notification immediately without waiting for [RESULT_HOLD_MS]. */
@@ -662,7 +679,7 @@ object LiveActivity {
     }
 
     private fun phoneContent(ctx: Context): LiveContent? {
-        val task = PhoneControl.peek()?.liveTask() ?: return null
+        val task = PhoneControl.peek()?.notificationTask() ?: return null
         if (task.id != phoneTask) {
             phoneTask = task.id
             phoneSince = System.currentTimeMillis()

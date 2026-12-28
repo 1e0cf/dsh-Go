@@ -69,6 +69,7 @@
       }
     }
   },
+  "botsCreateChatForTeam": "创建对话并设置团队",
   "botsAgentTeam": "智能体团队",
   "botsSubagentRunningCount": "{count} 个子代理，{running} 个运行中",
   "@botsSubagentRunningCount": {
@@ -716,6 +717,9 @@
   "botsPetDisplayWhen": "显示时机",
   "botsPetWhenActive": "有事时显示",
   "botsPetAlways": "一直显示",
+  "botsPetScreenshotHere": "截图追加到当前对话",
+  "botsPetScreenshotHereHint": "用桌宠截图提问时，先放进当前对话的草稿。没有当前对话时新建草稿，不会自动发送。",
+  "botsPetOverlayOpacity": "悬浮不透明度",
   "botsPetFadeIdle": "闲着时变淡",
   "botsPetFadeIdleHint": "没事时宠物和伙伴会淡一些，少挡屏幕",
   "botsPetOverlayShows": "悬浮窗里显示",

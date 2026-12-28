@@ -60,10 +60,7 @@ class _AgentFeeds {
     for (final old in _sessions.values.where((s) => !s.followed).take(math.max(0, _sessions.length - _keep)).toList()) {
       _sessions.remove(old.key);
     }
-    await session.follow().timeout(
-      timeout,
-      onTimeout: () => throw const DshTransportException('agent session did not answer'),
-    );
+    await session.follow(timeout);
     return session.attachment(view);
   }
 
@@ -96,11 +93,13 @@ class _SessionFeed {
   int? _told;
   bool _resetPending = false;
   JsonMap? _state;
+  int _statePos = 0;
+  bool _awaitingState = false;
 
   bool get followed => _sub != null;
 
   /// Completes once everything up to the Host's answer is here.
-  Future<void> follow() {
+  Future<void> follow(Duration timeout) {
     _sub ??= _node.subscribe(
       feed,
       _take,
@@ -109,7 +108,18 @@ class _SessionFeed {
     );
     final ready = _ready ??= Completer<void>()..future.ignore();
     _settle();
-    return ready.future;
+    return ready.future.timeout(
+      timeout,
+      onTimeout: () {
+        // A new attach must send a new subscription, even on the same link.
+        const error = DshTransportException('agent session timed out');
+        if (identical(_ready, ready) && !ready.isCompleted) {
+          ready.completeError(error);
+          leave();
+        }
+        throw error;
+      },
+    );
   }
 
   /// The link went away: the subscription goes on where it was once there is
@@ -121,6 +131,9 @@ class _SessionFeed {
   }
 
   void leave() {
+    if (_ready case final ready? when !ready.isCompleted) {
+      ready.completeError(const DshClosedException('agent attachment detached'));
+    }
     pause();
     _sub?.close();
     _sub = null;
@@ -130,12 +143,25 @@ class _SessionFeed {
     if (change.reset) {
       _copy.restart(change.epoch, change.floor ?? 0);
       _state = null;
+      _statePos = 0;
+      _awaitingState = false;
       if (_told == null) _resetPending = true;
     }
     _copy.accept(entries);
     _aim ??= change.head;
     for (final entry in entries) {
-      if (asMap(entry.body) case final event? when event['type'] == 'host.state') _state = event;
+      final event = asMap(entry.body);
+      if (event?['type'] == 'host.state') {
+        _state = event;
+        _statePos = entry.pos;
+        _awaitingState = false;
+      } else if (event?['type'] == 'turn.start' && event?['parentCallId'] == null) {
+        // A new turn and its host.state can straddle two feed chunks.
+        // Neither the previous idle report nor its cancel target applies.
+        _state = null;
+        _statePos = 0;
+        _awaitingState = true;
+      }
     }
     _settle();
     if (_told != null) _tell(reset: change.reset);
@@ -150,7 +176,9 @@ class _SessionFeed {
     const gone = DshRemoteException('agent-backends/not-live', 'this session is no longer running on the Host');
     if (_ready case final ready? when !ready.isCompleted) ready.completeError(gone);
     if (_told != null) _push(AgentClosedPush(key, 'ended'));
-    _told = null;
+    // The same key can be resumed on this link. Discard the old answer,
+    // including a not-live failure that arrived before the first snapshot.
+    pause();
     _sub = null;
   }
 
@@ -177,7 +205,19 @@ class _SessionFeed {
       _told = at;
       _tell(reset: reset);
     });
-    return AgentAttachment.fromJson({...view, ...?_state, 'events': _eventsAfter(0)});
+    final snapshot = {...view, ...?_state, 'events': _eventsAfter(0)};
+    // The feed may advance between the RPC view and attachment. An idle
+    // snapshot cannot conclude a start whose own state is still in flight.
+    if (_awaitingState && snapshot['activeTurn'] == null) snapshot.remove('activeTurn');
+    final active = _turnOf(view), ended = _endedTurnOf(snapshot);
+    if (active != null && ended != null && active.instanceId == ended.instanceId) {
+      if (ended.turnToken >= active.turnToken) {
+        snapshot['status'] = 'idle';
+      } else {
+        snapshot['activeTurn'] = view['activeTurn'];
+      }
+    }
+    return AgentAttachment.fromJson(snapshot);
   }
 
   void _tell({bool reset = false}) {
@@ -195,6 +235,7 @@ class _SessionFeed {
         key,
         _eventsAfter(from),
         turn: _turnOf(state),
+        endedTurn: _statePos > from ? _endedTurnOf(state) : null,
         cost: AgentSessionCost.fromJson(state['cost']),
         reset: reset,
       ),

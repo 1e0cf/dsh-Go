@@ -644,6 +644,20 @@ void main() {
     expect(room.a.argsOf('agentPresets/select'), hasLength(1));
   });
 
+  test('a stale binding never selects a preset on or archives a work session', () async {
+    _savedA();
+    final room = _Room();
+    await room.loaded();
+    room.a.held['session/projections'] = (_) async => const RpcOk({
+      'values': {'agentPreset': 'miles-pm'},
+    });
+    final binding = await room.sessions.ensure();
+    expect(binding.sessionId, 'a-created');
+    expect(room.a.argsOf('workspace/archiveSession'), isEmpty);
+    expect(room.a.argsOf('agentPresets/select').single['agentId'], 'a-created');
+    expect(room.sessions.of(HostRef.local)?.sessionId, 'a-created');
+  });
+
   test('a missing preset recovers in place; a denied projection does not fabricate deletion', () async {
     final room = _Room();
     await room.loaded();

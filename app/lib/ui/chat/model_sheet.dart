@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/models_state.dart';
+import '../../state/provider_order_state.dart';
 import '../../state/settings_state.dart';
 import '../common/app_sheet.dart';
 import '../common/edge_fade.dart';
@@ -31,6 +32,8 @@ import '../providers/providers_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'composer.dart';
+
+part 'model_search.dart';
 
 /// 模型名的短写:去掉重复的厂商路径(`deepseek/deepseek-…`)和 "DeepSeek-" 前缀,连字符换空格,
 /// 首字母大写。`DeepSeek-V4-Pro` → `V4 Pro`;`deepseek/deepseek-v4.1-flash` → `V4.1 Flash`。
@@ -513,6 +516,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
 
   /// The channel being browsed; null follows the selected model's.
   String? _channel;
+  bool _searching = false;
 
   /// Closes the sheet once the effort thumb has landed.
   Timer? _close;
@@ -528,27 +532,26 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
     if (!_active || view.readOnly) return;
     final available = findModel(view.value, ModelSelection(provider: model.provider, model: model.id));
     if (available == null || !identical(available, model)) return;
-    final keep = _selection?.reasoningEffort;
-    final supported = model.efforts.any((e) => e.id == keep);
     final next = ModelSelection(
       provider: model.provider,
       model: model.id,
-      reasoningEffort: supported ? keep : startingEffort(model),
+      reasoningEffort: effortForModel(model, _selection?.reasoningEffort),
     );
     setState(() {
       _selection = next;
       _channel = model.provider;
+      _searching = false;
     });
     if (!widget.confirmSelection) widget.onSelected(next);
   }
 
-  void _pickEffort(String effort) {
+  void _pickEffort(String? effort) {
     final view = ref.read(modelListViewProvider);
     if (!_active || view.readOnly) return;
     final current = _selection;
     if (current == null) return;
     final available = findModel(view.value, current);
-    if (available == null || !available.efforts.any((entry) => entry.id == effort)) return;
+    if (available == null || (effort != null && !available.efforts.any((entry) => entry.id == effort))) return;
     final next = ModelSelection(provider: current.provider, model: current.model, reasoningEffort: effort);
     setState(() => _selection = next);
     if (widget.confirmSelection) return;
@@ -602,7 +605,21 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
         );
       } else {
         picking = true;
-        body = _picker(groups, findModel(catalog, _selection), readOnly: view.readOnly || !active);
+        final selected = findModel(catalog, _selection);
+        final readOnly = view.readOnly || !active;
+        if (_searching) {
+          return UiTrace(
+            scope: 'models',
+            child: _ModelSearch(
+              groups: groups,
+              selected: selected,
+              hint: readListHeading(l10n.engineProviderSearchModels, view.status),
+              onBack: () => setState(() => _searching = false),
+              onPick: readOnly ? null : _pickModel,
+            ),
+          );
+        }
+        body = _picker(groups, selected, readOnly: readOnly);
       }
     }
 
@@ -614,7 +631,17 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            SheetTitleBar(catalog == null ? l10n.viewModelSelect : readListHeading(l10n.viewModelSelect, view.status)),
+            SheetTitleBar(
+              catalog == null ? l10n.viewModelSelect : readListHeading(l10n.viewModelSelect, view.status),
+              actions: [
+                if (picking)
+                  SheetIconButton(
+                    icon: AppIcons.search,
+                    tooltip: l10n.engineProviderSearchModels,
+                    onPressed: () => setState(() => _searching = true),
+                  ),
+              ],
+            ),
             if (active && catalog != null && !view.readOnly && officialCatalogUnavailable(catalog))
               TextButton.icon(
                 onPressed: () => ref.invalidate(modelCatalogProvider),
@@ -658,6 +685,8 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
   Widget _picker(List<ProviderGroup> groups, ModelInfo? selected, {required bool readOnly}) {
     final shownId = _channel ?? selected?.provider;
     final shown = groups.firstWhere((g) => g.id == shownId, orElse: () => groups.first);
+    final channels = inProviderOrder(groups, ref.watch(providerOrderProvider(null)), (group) => group.id);
+    final models = inProviderOrder(shown.models, ref.watch(providerOrderProvider(shown.id)), (model) => model.id);
     final efforts = selected?.efforts ?? const <ReasoningEffort>[];
     final quick = AppMotion.of(context, AppMotion.quick);
     const inset = SheetTitleBar.inset;
@@ -669,7 +698,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
         if (groups.length > 1)
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 16),
-            child: _ChannelBar(groups: groups, shown: shown.id, onChanged: (id) => setState(() => _channel = id)),
+            child: _ChannelBar(groups: channels, shown: shown.id, onChanged: (id) => setState(() => _channel = id)),
           )
         else
           SheetSectionLabel(shown.name),
@@ -688,7 +717,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
               child: ModelCardGrid<ModelInfo>(
                 key: ValueKey(shown.id),
                 entries: [
-                  for (final model in shown.models)
+                  for (final model in models)
                     (
                       value: model,
                       key: _cardKey(model),
@@ -712,7 +741,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
             duration: quick,
             layoutBuilder: (current, previous) =>
                 Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
-            child: efforts.length < 2
+            child: efforts.isEmpty
                 ? const SizedBox(key: ValueKey('none'), width: double.infinity)
                 : Column(
                     key: const ValueKey('effort'),
@@ -723,10 +752,15 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
                       SheetSectionLabel(appL10n.viewModelEffort),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: inset),
-                        child: SegmentedPill<String>(
+                        child: SegmentedPill<String?>(
+                          key: ObjectKey(selected),
+                          slider: true,
                           height: 40,
-                          segments: [for (final e in efforts) PillSegment(e.id, effortLabel(e.id, e.name))],
-                          selected: _selection?.reasoningEffort ?? selected?.defaultEffort ?? efforts.first.id,
+                          segments: [
+                            PillSegment(null, appL10n.commonDefault),
+                            for (final e in efforts) PillSegment(e.id, effortLabel(e.id, e.name)),
+                          ],
+                          selected: _selection?.reasoningEffort,
                           onChanged: readOnly
                               ? null
                               : (effort) {

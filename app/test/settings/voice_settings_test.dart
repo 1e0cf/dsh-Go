@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:dsh_app/l10n/l10n.dart';
+import 'package:dsh_app/speech/speech_settings.dart';
 import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/state/streaming_asr_state.dart';
 import 'package:dsh_app/state/voice_settings.dart';
 import 'package:dsh_app/state/voice_state.dart';
@@ -11,6 +13,7 @@ import 'package:dsh_app/ui/settings/voice_settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,7 +23,10 @@ import '../phone/support.dart' show FixedActiveHost, FixedHosts;
 
 void main() {
   setUpAll(loadTestFonts);
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
   tearDown(() => AppLocale.use(AppLocale.zhCN));
 
   test('saved route is ready before first use and persists across provider recreation', () async {
@@ -71,6 +77,36 @@ void main() {
     }
 
     const engine = ValueKey('voice-mode-engine');
+
+    testWidgets('idle hang-up starts off and the chosen interval survives a reload', (tester) async {
+      await page(tester, 'android', height: 4000);
+      final container = ProviderScope.containerOf(tester.element(find.byType(VoiceSettingsPage)));
+      expect(container.read(callSettingsProvider).idleMinutes, 0);
+      final control = find.byKey(const ValueKey('speech-call-idle'));
+      expect(control, findsOneWidget);
+      await tester.tap(find.descendant(of: control, matching: find.text('10')));
+      await tester.pumpAndSettle();
+      expect(container.read(callSettingsProvider).idleMinutes, 10);
+      container.invalidate(callSettingsProvider);
+      await tester.pumpAndSettle();
+      expect((await container.read(callSettingsProvider.notifier).ready()).idleMinutes, 10);
+    });
+
+    testWidgets('long press on an empty draft can be disabled independently of recognition', (tester) async {
+      await page(tester, 'android');
+      final container = ProviderScope.containerOf(tester.element(find.byType(VoiceSettingsPage)));
+      for (var i = 0; i < 20 && !container.read(settingsProvider).loaded; i++) {
+        await tester.pump();
+      }
+      expect(container.read(settingsProvider).loaded, isTrue);
+      expect(container.read(settingsProvider).holdEmptyFieldToTalk, isTrue);
+      final mode = container.read(voiceSettingsProvider);
+      expect(find.text(zh.voiceHoldEmptyField), findsOneWidget);
+      await tester.tap(find.text(zh.voiceHoldEmptyField));
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).holdEmptyFieldToTalk, isFalse);
+      expect(container.read(voiceSettingsProvider), mode);
+    });
 
     testWidgets('系统 says it is the system\'s, and Chinese only when that is all it takes', (tester) async {
       await page(tester, 'ohos', languages: const ['zh-CN']);

@@ -27,11 +27,12 @@ import '../../state/chat_state.dart';
 import '../../state/connection_state.dart';
 import '../../state/fork_prompt_receipt.dart' show firstOwnForkPrompt;
 import '../../companion/companion_reply.dart' show companionHasMarks, companionWithoutMarks;
-import '../../companion/companion_state.dart' show companionSessionFilterProvider;
+import '../../companion/companion_state.dart' show companionPresetId, companionSessionFilterProvider;
 import '../../state/hosts_state.dart' show HostKind, HostRef, activeHostProvider;
 import '../../state/models_state.dart' show accountRouteFor, deepSeekAccountRoute, modelCatalogProvider;
 import '../../state/regenerate.dart';
 import '../../state/reply_versions_state.dart';
+import '../../state/session_modes.dart';
 import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
 import '../../ui_config/ui_config.dart' show UiHideItem, uiHiddenProvider;
@@ -48,6 +49,7 @@ import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import '../update/update_sheet.dart' show checkForUpdates;
 import 'agent/agent_mark.dart';
+import 'chat_column.dart';
 import 'chat_rows.dart';
 import 'chat_rows_cache.dart';
 import 'media/media_paths.dart';
@@ -431,6 +433,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     final inputs = (
       foldTurns,
       compactTools,
+      _expandDetails,
       artifacts,
       s.items,
       s.approvals,
@@ -478,7 +481,13 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     final oldestTurn = s.turns.firstOrNull?.startSeq;
     if (oldestTurn != null) _oldestRowSeq = math.min(_oldestRowSeq ?? oldestTurn, oldestTurn);
     final prepended = previousOldest != null && _oldestRowSeq != null && _oldestRowSeq! < previousOldest;
-    _rows = _rowCache.update(s, foldTurns: foldTurns, artifacts: artifacts, compactTools: compactTools);
+    _rows = _rowCache.update(
+      s,
+      foldTurns: foldTurns,
+      artifacts: artifacts,
+      compactTools: compactTools,
+      expandTools: _expandDetails,
+    );
     _index = _rowCache.index;
     // Only a draft streaming on keeps the other rows' widgets: anything else
     // may change what a row shows beyond its own item (running, pending,
@@ -946,10 +955,19 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     }
     if (versionFlags?.needsPrompt == true && s.controlReady && !s.loading) _restoreVersionBinding(host);
     // Her conversation reads as talk: marks out, what she used folded away.
-    _hers = ref.watch(companionSessionFilterProvider)(host, widget.sessionId);
+    final preset = ref.watch(sessionModesProvider(widget.sessionId).select((m) => m.agentPreset));
+    _hers = ref.watch(companionSessionFilterProvider)(host, widget.sessionId, agentPreset: preset);
+    // A companion log can be read on another device without binding the room there.
+    final hideMarks = _hers || preset == companionPresetId;
+    if (_hideCompanionMarks != hideMarks) {
+      _hideCompanionMarks = hideMarks;
+      _forgetBuiltRows();
+    }
+    final fold = _hers || ref.watch(settingsProvider.select((s) => s.foldCompletedTurns));
+    _expandDetails = !fold && ref.watch(settingsProvider.select((s) => s.expandProcessDetails));
     _deriveRows(
       s,
-      foldTurns: _hers || ref.watch(settingsProvider.select((s) => s.foldCompletedTurns)),
+      foldTurns: fold,
       artifacts: ref.watch(sessionArtifactsProvider(widget.sessionId)),
       compactTools: _hers,
     );
@@ -978,12 +996,15 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
         (fences) => fences.map((f) => '${f.package}/${f.id}:${f.languages.join('+')}').join(','),
       ),
     );
-    if (motion != _builtMotion ||
+    final followWindow = ChatColumn.followsWindow(context);
+    if (followWindow != _followWindow ||
+        motion != _builtMotion ||
         locale != _builtLocale ||
         shapes != _builtShapes ||
         divider != _builtDivider ||
         dividerColor != _builtDividerColor ||
         fenceKey != _builtFenceKey) {
+      _followWindow = followWindow;
       _builtMotion = motion;
       _builtLocale = locale;
       _builtShapes = shapes;
@@ -1102,7 +1123,9 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
               // 浮层与阅读列边缘、与输入条之间都是 12(和顶栏、输入条同一层);
               // 手机上阅读列就是整屏宽。
               Positioned(
-                right: math.max(0.0, (constraints.maxWidth - AppSpace.readingWidth) / 2) + AppSpace.floatInset,
+                right: _followWindow
+                    ? AppSpace.floatInset
+                    : math.max(0.0, (constraints.maxWidth - AppSpace.readingWidth) / 2) + AppSpace.floatInset,
                 bottom: widget.bottomInset + 12,
                 child: _jumpButton(s),
               ),
@@ -1160,6 +1183,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     gap: gap,
     fresh: fresh,
     shapes: _builtShapes,
+    followWindow: _followWindow,
     divider: divided ? _builtDivider : ThemeTurnDivider.none,
     dividerColor: _builtDividerColor,
     snapPadding: row.key == _snapPaddingKey,
@@ -1289,10 +1313,13 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
 
   /// This is the companion's conversation (伙伴小屋).
   bool _hers = false;
+  bool _hideCompanionMarks = false;
+  bool _expandDetails = false;
+  bool _followWindow = false;
 
   Widget _reply(AssistantChatItem item, bool showActions, TurnTrace? footnote) {
     // Her expression and action marks move her in the room; here they are not words.
-    if (_hers && companionHasMarks(item.text, streaming: item.streaming)) {
+    if (_hideCompanionMarks && companionHasMarks(item.text, streaming: item.streaming)) {
       item = replyWithText(item, companionWithoutMarks(item.text, streaming: item.streaming));
     }
     // A picture a media card shows is not drawn again in the reply.
@@ -1311,6 +1338,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     final message = AssistantMessage(
       key: _builtFenceKey.isEmpty ? null : ValueKey('dsh-reply|${item.id}|$_builtFenceKey'),
       item: item,
+      expandThinking: _expandDetails,
       showActions: showActions,
       onBranch: branchable ? () => _branch(item) : null,
       branching: _forkingId == item.id,
@@ -1341,7 +1369,10 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
                 items: s.items,
                 messageId: item.id,
                 running: s.running,
-                pending: [for (final p in s.pending) p.text],
+                pending: [
+                  for (final p in s.pending)
+                    if (!p.failed) p.text,
+                ],
               ),
         onReply: chat.send,
         onAskResend: chat.send,
@@ -1732,7 +1763,11 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
         },
       ),
       PendingRow(:final prompt) => _pendingBubble(prompt),
-      AssistantRow(:final item, :final showActions, :final footnote) => _reply(item, showActions, footnote),
+      // A dsh-ui block can include an editable free-text answer.
+      AssistantRow(:final item, :final showActions, :final footnote) => _InlineEditorReveal(
+        onShow: _revealInlineEditor,
+        child: _reply(item, showActions, footnote),
+      ),
       TurnFootnoteRow(:final trace) => Bleed(
         horizontal: 8,
         child: Align(alignment: Alignment.centerLeft, child: _footnote(trace)),
@@ -1740,6 +1775,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       ToolCallRow(:final item, :final card) => ToolRow(
         item: item,
         card: card,
+        expandByDefault: _expandDetails,
         onRespond: _respond,
         onAllowAll: _allowAll,
         autoAnswered: _autoAnswered,
@@ -1785,6 +1821,7 @@ Widget _chatRowFrame(
   ThemeTurnDivider divider = ThemeTurnDivider.none,
   Color? dividerColor,
   bool snapPadding = false,
+  bool followWindow = false,
   required Widget child,
 }) {
   final gutter = shapes.gutter;
@@ -1799,7 +1836,7 @@ Widget _chatRowFrame(
     key: ValueKey<String>(row.key),
     child: Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: AppSpace.readingWidth),
+        constraints: BoxConstraints(maxWidth: followWindow ? double.infinity : AppSpace.readingWidth),
         // 撑满阅读宽度:否则短行(用户气泡、提示行)会被 Center 居中。
         child: row is AssistantRow
             // 等待和思考算过程行,正文不算:接上正文时间距缓缓让开,回复不跳。

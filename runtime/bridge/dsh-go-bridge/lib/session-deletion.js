@@ -31,17 +31,24 @@ export function createSessionDeletion(ctx, { readBody, send, onSessionDeleted })
   // The seam walks the chat's whole subagent tree and calls these once per session.
   // Public idle includes maintenance: validate the owned lifecycle too, before
   // disposing any member. Log admission is checked again with the whole tree leased.
-  const hooks = (services) => ({
+  const pendingRemovals = new Map();
+  const hooks = (services, rootId, cold = []) => ({
     validate: async (sessionId, options) => {
       await services.lifecycle.dshGoValidateForDeletion(sessionId, options);
       const activity = await ctx.waterfall("workspace/session-activity", { sessionId }, () => Promise.resolve([]));
       if (activity.length) throw Object.assign(new Error("Session has active work."), { code: "session-active" });
     },
     dispose: async (sessionId, { cascade = false } = {}) => {
+      // Live instances already produce api-session/removed via session/disposed.
+      const sessions = ctx.get("sessions");
+      if (sessions && sessions.get(sessionId) === undefined) cold.push(sessionId);
       await services.lifecycle.dshGoDisposeForDeletion(sessionId, { cascade });
     },
     inspectTasks: (sessionId) => services.schedule.dshGoInspectDeletion(sessionId),
     cleanup: async (sessionId) => {
+      // Only cleanup sees a committed tree. A retry skips dispose, so keep its
+      // cold IDs until cleanup succeeds, not across completed requests.
+      if (cold.length) pendingRemovals.set(rootId, cold);
       await services.cache.dshGoForget(sessionId);
       await services.query.dshGoForget(sessionId);
       await services.workspace.dshGoForget(sessionId);
@@ -91,7 +98,14 @@ export function createSessionDeletion(ctx, { readBody, send, onSessionDeleted })
         return true;
       }
       try {
-        await services.persistence.dshGoDeletion.delete(id, hooks(services));
+        await services.persistence.dshGoDeletion.delete(id, hooks(services, id));
+        const removed = pendingRemovals.get(id) ?? [];
+        pendingRemovals.delete(id);
+        for (const sessionId of removed) {
+          // Cordis aggregates listener exceptions. Observers cannot undo a deletion.
+          try { ctx.emit("api-session/removed", sessionId); }
+          catch (error) { ctx.logger?.warn?.(`session deletion: removal listener failed (${error?.message ?? error})`); }
+        }
         send(res, 200, { deleted: true, sessionId: id });
       } catch (error) {
         const code = Object.hasOwn(STATUS, error?.code) ? error.code

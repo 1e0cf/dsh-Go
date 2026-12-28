@@ -1379,7 +1379,7 @@
             "composerAction": { "const": 10 },
             "messageAction": { "const": 12 },
             "panelTitle": { "const": 16 },
-            "stripText": { "const": 24 },
+            "stripText": { "const": 60 },
             "toast": { "const": 40 },
             "composerTool": { "const": 8 },
             "sessionAction": { "const": 12 },

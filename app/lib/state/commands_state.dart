@@ -10,6 +10,7 @@ import 'android_features.dart';
 import 'connection_state.dart';
 import 'features_state.dart';
 import 'hosts_state.dart';
+import 'usage_state.dart';
 
 /// Where a slash command runs.
 enum SlashCommandKind {
@@ -196,6 +197,7 @@ List<SlashCommand> mergeSlashCommands(
   List<SlashCommand> plugins = const [],
   List<SlashCommand> skills = const [],
   bool harmony = false,
+  bool contextNearlyFull = false,
 }) {
   final app = appSlashCommands(harmony: harmony);
   final seen = <String>{for (final c in app) c.name.toLowerCase()};
@@ -208,6 +210,11 @@ List<SlashCommand> mergeSlashCommands(
   }
   for (final c in skills) {
     if (seen.add(c.name.toLowerCase())) all.add(c);
+  }
+  // Keep the recovery command from the usage warning reachable even if
+  // commands/list is incomplete. Never replace a registered command.
+  if (contextNearlyFull && !seen.contains('compact')) {
+    all.add(slashCommandFromJson(const {'name': 'compact'})!);
   }
   int rank(SlashCommand c) {
     final i = _order.indexOf(c.name);
@@ -319,13 +326,22 @@ final hostCommandsProvider = FutureProvider.autoDispose.family<List<SlashCommand
   }
 });
 
-/// The session's skills as palette rows (none for a new chat).
+/// A new chat can preview a recent catalog from the same directory and preset.
 final skillCommandsProvider = Provider.autoDispose.family<List<SlashCommand>, String?>((ref, sessionId) {
-  if (sessionId == null) return const [];
-  final skills = ref.watch(skillsProvider(sessionId)).value ?? const [];
+  final skills = sessionId == null
+      ? ref.watch(recentSkillsForNewChatProvider)
+      : ref.watch(skillsProvider(sessionId)).value ?? const <SkillInfo>[];
   return [
     for (final s in skills)
-      SlashCommand(name: s.name, label: s.name, description: s.description, hint: '', kind: SlashCommandKind.skill),
+      SlashCommand(
+        name: s.name,
+        label: s.name,
+        description: sessionId == null
+            ? [appL10n.chatRecent, if (s.description.isNotEmpty) s.description].join(' · ')
+            : s.description,
+        hint: '',
+        kind: SlashCommandKind.skill,
+      ),
   ];
 });
 
@@ -352,6 +368,8 @@ final slashCommandsProvider = Provider.autoDispose.family<List<SlashCommand>, St
   final host = ref.watch(hostCommandsProvider(sessionId)).value ?? const [];
   return mergeSlashCommands(
     host,
+    contextNearlyFull:
+        sessionId != null && ref.watch(sessionUsageProvider(sessionId).select((u) => u.contextNearlyFull)),
     plugins: ref.watch(nativeSlashCommandsProvider('dsh')),
     skills: ref.watch(skillCommandsProvider(sessionId)),
     harmony: ref.watch(operatingSystemProvider) == 'ohos',

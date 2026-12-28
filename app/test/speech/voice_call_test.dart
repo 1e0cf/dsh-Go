@@ -86,6 +86,129 @@ class _Rig {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('idle hang-up is opt-in and switching it off cancels the pending timer', (tester) async {
+    final rig = _Rig(background: true);
+    await rig.call.start();
+    rig.call.backgrounded();
+    await tester.pump(const Duration(hours: 2));
+    expect(rig.call.phase, CallPhase.listening);
+    rig.call.setIdleMinutes(5);
+    await tester.pump(const Duration(minutes: 4));
+    rig.call.setIdleMinutes(0);
+    await tester.pump(const Duration(minutes: 10));
+    expect(rig.call.phase, CallPhase.listening);
+    rig.call.setIdleMinutes(5);
+    await tester.pump(const Duration(minutes: 4));
+    rig.audio.emit(const MicLevel(0.01));
+    await tester.pump(const Duration(minutes: 1));
+    expect(rig.call.ended, CallEnd.idle);
+    rig.call.dispose();
+    expect(rig.audio.calls.where((event) => event == 'callStop'), hasLength(1));
+  });
+
+  testWidgets('speech, recognition, waiting for the model and playback never count as idle', (tester) async {
+    final recognition = Completer<void>();
+    final rig = _Rig(cloud: FakeCloud()..wait = recognition.future);
+    rig.call.setIdleMinutes(5);
+    await rig.call.start();
+    await tester.pump(const Duration(minutes: 4));
+    rig.audio.emit(const SpeechStart(over: false));
+    await tester.pump(const Duration(minutes: 6));
+    expect(rig.call.phase, CallPhase.hearing);
+    rig.audio.emit(Utterance(_Rig.second, const Duration(seconds: 1)));
+    await tester.pump(const Duration(minutes: 6));
+    expect(rig.call.phase, CallPhase.thinking);
+    recognition.complete();
+    await tester.pump();
+    await tester.pump(const Duration(minutes: 6));
+    expect(rig.call.phase, CallPhase.thinking);
+    rig.conversation.reply('reply', done: true);
+    rig.outs.single.emit(const SpeechOutStarted());
+    await tester.pump(const Duration(minutes: 6));
+    expect(rig.call.phase, CallPhase.speaking);
+    rig.outs.single.emit(const SpeechOutDone());
+    await tester.pump(const Duration(minutes: 4, seconds: 59));
+    expect(rig.call.phase, CallPhase.listening);
+    await tester.pump(const Duration(seconds: 1));
+    expect(rig.call.ended, CallEnd.idle);
+    rig.call.dispose();
+  });
+
+  for (final early in [true, false]) {
+    testWidgets('skipping ${early ? 'during recognition' : 'speech'} keeps the call active until the turn ends', (
+      tester,
+    ) async {
+      final recognition = Completer<void>();
+      final rig = _Rig(cloud: FakeCloud()..wait = recognition.future);
+      await rig.call.start();
+      rig.call.setIdleMinutes(5);
+      rig.audio.emit(const SpeechStart(over: false));
+      rig.audio.emit(Utterance(_Rig.second, const Duration(seconds: 1)));
+      if (early) {
+        rig.call.skip();
+        await tester.pump(const Duration(minutes: 6));
+        expect(rig.call.ended, isNull);
+      }
+      recognition.complete();
+      await tester.pump();
+      expect(rig.conversation.sent, hasLength(1));
+      rig.conversation.reply('我来查一下。');
+      if (!early) {
+        rig.outs.single.emit(const SpeechOutStarted());
+        rig.call.skip();
+        expect(rig.outs.single.stopped, isTrue);
+      }
+      await tester.pump(const Duration(minutes: 6));
+      expect(rig.call.ended, isNull);
+      expect(rig.conversation.interrupts, 0);
+      rig.conversation.reply('我来查一下。查到了。', done: true);
+      expect(rig.outs, hasLength(early ? 0 : 1));
+      await tester.pump(const Duration(minutes: 4, seconds: 59));
+      expect(rig.call.phase, CallPhase.listening);
+      await tester.pump(const Duration(seconds: 1));
+      expect(rig.call.ended, CallEnd.idle);
+      rig.call.dispose();
+    });
+  }
+
+  testWidgets('a playback failure does not start the idle timer while a reply is still streaming', (tester) async {
+    final rig = _Rig();
+    await rig.call.start();
+    rig.call.setIdleMinutes(5);
+    rig.audio.emit(const SpeechStart(over: false));
+    rig.audio.emit(Utterance(_Rig.second, const Duration(seconds: 1)));
+    await tester.pump();
+    rig.conversation.reply('partial');
+    rig.outs.single.emit(const SpeechOutFailed('playback'));
+    await tester.pump(const Duration(minutes: 10));
+    expect(rig.call.phase, CallPhase.listening);
+    rig.conversation.reply('partial', done: true);
+    await tester.pump(const Duration(minutes: 5));
+    expect(rig.call.ended, CallEnd.idle);
+    rig.call.dispose();
+  });
+
+  testWidgets('the last clip can fail before starting after an earlier error returned the call to listening', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await rig.call.start();
+    rig.call.setIdleMinutes(5);
+    rig.audio.emit(const SpeechStart(over: false));
+    rig.audio.emit(Utterance(_Rig.second, const Duration(seconds: 1)));
+    await tester.pump();
+    rig.conversation.reply('partial');
+    rig.outs.single.emit(const SpeechOutFailed('playback'));
+    rig.conversation.reply('partial reply', done: true);
+    await tester.pump(const Duration(minutes: 6));
+    expect(rig.call.ended, isNull);
+    expect(rig.outs, hasLength(2));
+    rig.outs.last.emit(const SpeechOutFailed('playback'));
+    await tester.pump(const Duration(minutes: 5));
+    expect(rig.call.ended, CallEnd.idle);
+    rig.call.dispose();
+  });
+
   test('persistent call stages contain no transcript, reply or audio content', () async {
     const channel = MethodChannel('dsh/diagnostics');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -253,6 +376,55 @@ void main() {
     rig.audio.emit(Utterance(_Rig.second, const Duration(milliseconds: 600)));
     await pumpEventQueue();
   }
+
+  test('speaker echo matching played words never becomes a new user turn', () async {
+    final rig = await speaking();
+    addTearDown(rig.call.dispose);
+    rig.outs.single.heard = '好的，我来详细说一说。';
+    await over(rig, '我来详细说一说');
+    expect(rig.conversation.sent, hasLength(1));
+    expect(rig.conversation.interrupts, 0);
+    expect(rig.outs.single.ducks, [true, false]);
+    expect(rig.call.phase, CallPhase.speaking);
+    await over(rig, '你来详细说一说');
+    expect(rig.conversation.sent.last, endsWith('你来详细说一说'));
+  });
+
+  test('live speaker echo does not cut in and a later real request still can', () async {
+    final rig = await speaking();
+    addTearDown(rig.call.dispose);
+    rig.outs.single.heard = '好的，我来详细说一说。';
+    rig.audio.emit(const SpeechStart(over: true));
+    rig.call.live('我来详细说一说');
+    expect(rig.conversation.interrupts, 0);
+    rig.call.live('我来详细说一说别的');
+    expect(rig.conversation.interrupts, 1);
+  });
+
+  test('echo after a hard cut is not forwarded or applied to the next speech', () async {
+    final rig = await speaking(makeVoice: () => FakeOut()..canDuck = false);
+    addTearDown(rig.call.dispose);
+    rig.outs.single.heard = '好的，我来详细说一说。';
+    await over(rig, '我来详细说一说');
+    expect(rig.conversation.sent, hasLength(1));
+    expect(rig.call.phase, CallPhase.listening);
+    await rig.say();
+    expect(rig.conversation.sent.last, endsWith('我来详细说一说'));
+    expect(rig.conversation.sent, hasLength(2));
+  });
+
+  test('earpiece and words not yet spoken still count as interruptions', () async {
+    final rig = await speaking();
+    addTearDown(rig.call.dispose);
+    await rig.call.setSpeaker(false);
+    rig.outs.single.heard = '好的，我来详细说一说。';
+    await over(rig, '我来详细说一说');
+    expect(rig.conversation.sent, hasLength(2));
+    final fresh = await speaking();
+    addTearDown(fresh.call.dispose);
+    await over(fresh, '我来详细说一说');
+    expect(fresh.conversation.sent, hasLength(2));
+  });
 
   test('agreement over her: she steps back, then carries on; nothing is sent', () async {
     final rig = await speaking();

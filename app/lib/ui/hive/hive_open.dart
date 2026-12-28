@@ -47,9 +47,18 @@ Future<void> openHiveSession(
   if (ref.read(activeHostProvider) != host.host) ref.read(activeHostProvider.notifier).select(host.host);
   final choice = ref.read(agentBackendChoiceProvider.notifier);
   final dsh = cell.agent == 'dsh';
+  final current = ref.read(currentSessionProvider.notifier);
+  final revision = current.selectionRevision;
+  final selecting = choice.select(dsh ? null : cell.agent);
+  final choiceRevision = choice.selectionRevision;
+  await selecting;
+  if (!ref.context.mounted ||
+      ref.read(activeHostProvider) != host.host ||
+      current.selectionRevision != revision ||
+      choice.selectionRevision != choiceRevision) {
+    return;
+  }
   if (session == null) {
-    await choice.select(dsh ? null : cell.agent);
-    if (!ref.context.mounted) return;
     if (dsh) {
       ref.read(currentSessionProvider.notifier).select(null);
     } else {
@@ -61,12 +70,8 @@ Future<void> openHiveSession(
   final id = session.substring(session.indexOf('/') + 1);
   final summary = host.view.sessions.where((each) => each.key == session).firstOrNull;
   if (dsh) {
-    await choice.select(null);
-    if (!ref.context.mounted) return;
     selectConversation(ref, id);
   } else {
-    await choice.select(cell.agent);
-    if (!ref.context.mounted) return;
     unawaited(
       ref
           .read(agentChatProvider.notifier)

@@ -175,7 +175,8 @@ class _Body extends StatelessWidget {
                 title: l10n.tavernInspectBudget,
                 value: Text('${prompt.remainingBudget} / ${prompt.budget}'),
               ),
-            ],
+            ] else if (record.status == TavernInspectionStatus.completed)
+              SettingsTile(title: l10n.tavernInspectPrompt, subtitle: l10n.tavernPromptMissing),
             // The numbers under the title, not beside it: beside, a long line
             // of them squeezed the title into a column.
             SettingsTile(

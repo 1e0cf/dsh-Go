@@ -87,7 +87,8 @@ class _PhoneDndPageState extends ConsumerState<PhoneDndPage> {
   /// The channel unfolded under its row: null until a row is tapped (till then
   /// the one in use unfolds while it isn't ready), off for none.
   PhonePrivilegedMode? _open;
-  bool _busy = false;
+  Object? _pending;
+  bool get _busy => _pending != null;
   bool _previewOpen = false;
   String? _error;
   late final AppLifecycleListener _lifecycle;
@@ -112,16 +113,18 @@ class _PhoneDndPageState extends ConsumerState<PhoneDndPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<bool> _run(Future<PhoneResult> Function() action, {String? done}) async {
-    if (!_ready || _busy) return false;
+  Future<bool> _run(Future<PhoneResult> Function() action, {String? done, bool closing = false}) async {
+    if (!_ready || (_busy && !closing)) return false;
+    // Closing supersedes the pending choice, including its late success or error notice.
+    final request = Object();
     setState(() {
-      _busy = true;
+      _pending = request;
       _error = null;
     });
     final result = await action();
-    if (!mounted) return false;
+    if (!mounted || _pending != request) return false;
     setState(() {
-      _busy = false;
+      _pending = null;
       _error = result.ok ? null : (result.reason ?? context.l10n.phoneActionFailedLater);
     });
     if (result.ok && done != null) showBriefNotice(context, done);
@@ -142,35 +145,24 @@ class _PhoneDndPageState extends ConsumerState<PhoneDndPage> {
   /// Not held back by a choice still pending: turning off is how a root
   /// prompt left unanswered is cancelled.
   Future<void> _close() async {
-    if (!_ready) return;
-    final l10n = context.l10n;
-    final result = await _phone.setPrivilegedMode(PhonePrivilegedMode.off);
-    if (!mounted) return;
-    if (result.ok) {
-      showBriefNotice(context, l10n.phoneDndDisabled);
-    } else {
-      setState(() => _error = result.reason ?? l10n.phoneActionFailedLater);
-    }
+    await _run(
+      () => _phone.setPrivilegedMode(PhonePrivilegedMode.off),
+      closing: true,
+      done: context.l10n.phoneDndDisabled,
+    );
   }
 
   /// Shizuku's or Sui's own permission dialog.
   Future<void> _authorize(PhonePrivilegedMode mode) async {
-    if (!_ready || _busy) return;
     final l10n = context.l10n;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final ok = await _phone.requestPrivilegedPermission(mode);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (!ok) {
-      setState(
-        () => _error = mode == PhonePrivilegedMode.sui
-            ? l10n.phoneDndSuiPermissionFailed
-            : l10n.phoneDndShizukuPermissionFailed,
+    await _run(() async {
+      final ok = await _phone.requestPrivilegedPermission(mode);
+      if (ok) return const PhoneResult(true);
+      return PhoneResult(
+        false,
+        mode == PhonePrivilegedMode.sui ? l10n.phoneDndSuiPermissionFailed : l10n.phoneDndShizukuPermissionFailed,
       );
-    }
+    });
   }
 
   Future<void> _openShizukuSite() async {
@@ -237,6 +229,18 @@ class _PhoneDndPageState extends ConsumerState<PhoneDndPage> {
   @override
   Widget build(BuildContext context) {
     ref.watch(phoneSettingsObservingProvider);
+    // A failed recheck can return the same reason as the live channel.
+    // Do not bring that warning back when the channel reconnects on its own.
+    ref.listen(phoneProvider.select((s) => s.status.background), (before, after) {
+      if (_error != null &&
+          before != null &&
+          !before.effectiveReady &&
+          after.effectiveReady &&
+          before.effectiveMode == after.effectiveMode &&
+          before.effectiveReason == _error) {
+        setState(() => _error = null);
+      }
+    });
     final l10n = context.l10n;
     final status = ref.watch(phoneProvider.select((s) => s.status));
     final bg = status.background;

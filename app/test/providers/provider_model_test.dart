@@ -488,6 +488,25 @@ void main() {
     });
   });
 
+  test('a pushed name refresh survives edits to model thinking levels', () async {
+    final backend = sampleBackend();
+    final app = ProviderContainer.test(overrides: providerOverrides(backend));
+    app.listen(customProvidersProvider, (_, _) {});
+    final provider = (await app.read(customProvidersProvider.future))!.byId(gateway.route)!;
+    final renamed = ProviderModelSpec.fromJson({...provider.models.first.toJson(), 'name': 'Custom name'})!;
+    await backend.update(gateway.route, models: [renamed, ...provider.models.skip(1)]);
+    backend.notifyChanged();
+    await app.pump();
+    await app.read(customProvidersProvider.future);
+    final actions = app.read(providerActionsProvider);
+    await actions.saveModel(provider, provider.models.first.withReasoningEfforts(['medium']));
+    await app.read(customProvidersProvider.future);
+    await actions.saveModel(provider, provider.models.last.withReasoningEfforts(['high']));
+    expect(backend.profiles.first.models.first.name, 'Custom name');
+    expect(backend.profiles.first.models.first.thinkingLevels, ['medium']);
+    expect(backend.profiles.first.models.last.thinkingLevels, ['high']);
+  });
+
   test('saving a model re-reads the model catalog', () async {
     final backend = sampleBackend();
     var reads = 0;

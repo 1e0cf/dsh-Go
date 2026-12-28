@@ -948,6 +948,7 @@ final petScopedStateProvider = Provider.family<PetState, PetScope>((ref, scope) 
     reduceMotion: ref.watch(performanceDefaultsProvider.select((p) => p.reduceMotion)),
     canStop: signals.runs.any((r) => PetTarget(r.host, r.root) == petTarget(global, signals) && r.host == activeHost),
     hosts: ref.watch(petHostChoicesProvider),
+    overlayOpacity: prefs.overlayOpacity,
     fade: prefs.fade,
     alertSound: ref.watch(petFeelProvider.select((f) => f.sounds)),
     alertHaptics: ref.watch(petFeelProvider.select((f) => f.haptics)),

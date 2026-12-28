@@ -1126,6 +1126,7 @@ class StudioComponentGroup extends _Group {
           onPick: () => unawaited(c.pickImage(ThemeImageSlot.assistantAvatar)),
           onClear: () => c.setImage(ThemeImageSlot.assistantAvatar, null),
         ),
+        if (p.assistantAvatar != null) const AssistantAvatarSizePicker(),
         StudioAssetRow(
           title: _t('我的头像', 'My avatar'),
           pickLabel: _t('选择我的头像', 'Pick my avatar'),

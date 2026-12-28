@@ -13,6 +13,8 @@ Two tabs: **Installed** and **Plugin market**. Installed shows your plugins and 
 
 The first time you open the plugin market, **Plugin marketplace risks and disclaimer** comes up: third-party plugins are submitted and maintained by their developers, and being listed or passing automated checks is no official endorsement or guarantee of safety. **I’ve read this. Continue** goes in and is not asked again; **Not now** stays out, and it asks again next time.
 
+When installed plugins have updates, tap **Update available** and the count to see just those plugins. Tap again to see all installed plugins.
+
 ## Install
 
 <!-- nav: commonSettings,hubPlugins,pluginsMarketTitle -->
@@ -66,10 +68,10 @@ Locked settings, read-only hosts and disconnected hosts can't be edited. If a sa
 
 Plugins with a native UI can appear in these places:
 
-- **Composer buttons**: capsules above the composer. Tapping one fills in the composer or runs an action; it never sends on its own.
+- **Composer buttons** appear above the composer. Tapping one fills in the composer or runs an action without sending a message. Press and hold a plugin button and drag it left or right to reorder it. Each host keeps its own order. Shortcuts from `ui.json` stay ahead of plugin buttons.
 - **Status line**: a live line above the capsules; several plugins take turns. Tap it to open the plugin's panel or run its action.
 - **Message menu**: touch and hold an AI reply; plugin actions are below, grouped by plugin.
-- **Panels**: on the **Plugins** tab of chat details, and in the Plugins group of All features.
+- **Panels** are available on the **Plugins** tab of the right sidebar and in All features. To reorder panels in the sidebar, hold a panel name at the top and drag it. Each host remembers its own order. You can also open a panel from its status line during a reply.
 - **Plus panel tools**: a plugin's tools in the composer's plus panel.
 - **Chat actions**: actions on this chat in the side panel's **Info**, with the plugin's name on the right.
 - **Turn notes**: a few words at the end of a reply's footnote.

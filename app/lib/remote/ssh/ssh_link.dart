@@ -401,12 +401,7 @@ class SshHostLink implements HostLink {
         hostHeader: endpoint.authority,
       );
     } on DshHttpException catch (e) {
-      throw HostLinkError(
-        HostLinkErrorKind.loginFailed,
-        e.statusCode == 401 ? appL10n.remoteErrDshTokenRejected : appL10n.remoteErrDshSignIn,
-        detail: e.statusCode == 401 ? null : '$e',
-        retryable: _config.dshMode == SshDshMode.managed && e.statusCode != 401,
-      );
+      throw HostLinkError.dshHandshake(e, retryable: _config.dshMode == SshDshMode.managed);
     } on DshException catch (e) {
       throw HostLinkError(
         HostLinkErrorKind.tunnelFailed, appL10n.remoteErrDshTunnel, detail: '$e',
@@ -449,7 +444,8 @@ class SshHostLink implements HostLink {
       final probe = transport.openTunnel('127.0.0.1', endpoint.port).then((channel) => channel.destroy());
       await probe.timeout(const Duration(seconds: 5));
     } catch (_) {
-      if (!identical(transport, _transport)) return;
+      // Restarting the engine replaces the endpoint even when SSH stays up.
+      if (!identical(transport, _transport) || !identical(endpoint, _endpoint)) return;
       _backoff.reset();
       _lostDsh(HostLinkError(HostLinkErrorKind.dshStartFailed, appL10n.remoteErrDshStopped, retryable: true));
     }
@@ -535,16 +531,29 @@ class SshHostLink implements HostLink {
     if (mux == DshConnectionState.connecting || mux == DshConnectionState.reconnecting) await _probeDsh();
   }
 
-  Future<bool> _ping(Duration timeout) async {
+  Future<bool> _ping(Duration timeout, {bool kicked = false}) async {
     final transport = _transport;
     if (transport == null || _closed) return false;
     try {
       await transport.ping(timeout: timeout);
+      if (!identical(transport, _transport)) return false;
       _missedPings = 0;
       return true;
     } catch (_) {
-      _missedPings++;
-      if (_missedPings >= 2 && identical(transport, _transport)) {
+      // A foreground check can finish after another event has already
+      // replaced the connection. Never charge that ping to the new SSH link.
+      if (!identical(transport, _transport)) return false;
+      if (kicked) {
+        _backoff.reset();
+        _lost(
+          HostLinkError(
+            HostLinkErrorKind.unreachable,
+            appL10n.remoteErrSshNetworkChanged,
+            retryable: true,
+            diagnosticCode: HostLinkDiagnosticCode.sshKickProbeFailed,
+          ),
+        );
+      } else if (++_missedPings >= 2) {
         _lost(
           HostLinkError(
             HostLinkErrorKind.unreachable,
@@ -655,20 +664,7 @@ class SshHostLink implements HostLink {
         // Network changed under us: a quick ping tells whether the socket
         // survived; a dead one triggers reconnect without waiting for the
         // regular keepalive.
-        unawaited(() async {
-          final alive = await _ping(const Duration(seconds: 5));
-          if (!alive) {
-            _backoff.reset();
-            _lost(
-              HostLinkError(
-                HostLinkErrorKind.unreachable,
-                appL10n.remoteErrSshNetworkChanged,
-                retryable: true,
-                diagnosticCode: HostLinkDiagnosticCode.sshKickProbeFailed,
-              ),
-            );
-          }
-        }());
+        unawaited(_ping(const Duration(seconds: 5), kicked: true));
       case HostLinkPhase.reconnecting:
         _backoff.reset();
         _delay.skip();
@@ -714,7 +710,11 @@ class SshHostLink implements HostLink {
 
 /// Connects just far enough to read the server's host key, without logging
 /// in: used to ask "trust this host?" before a host becomes active.
-Future<PresentedHostKey> fetchHostKey(SshHostConfig config, {SshTransportFactory? transportFactory}) async {
+Future<PresentedHostKey> fetchHostKey(
+  SshHostConfig config, {
+  SshTransportFactory? transportFactory,
+  Future<void>? cancelled,
+}) async {
   PresentedHostKey? seen;
   // A dummy password: verification happens before authentication, and the
   // verifier refuses, so nothing is ever sent.
@@ -724,6 +724,7 @@ Future<PresentedHostKey> fetchHostKey(SshHostConfig config, {SshTransportFactory
     username: config.user.trim(),
     auth: SshAuthMethod.password,
     secrets: const SshSecrets(password: 'x'),
+    cancelled: cancelled,
   );
   try {
     final transport = await (transportFactory ?? DartSshTransport.connect)(params, (key) {

@@ -104,9 +104,10 @@ enum class PetMenuItem {
          * what she is doing for you right now, and ways out of the way. [watching]: screen
          * watching is on; [tuck]: her own float is out (the pixel fallback has nothing to tuck).
          */
-        fun companion(push: PetPush?, watching: Boolean, tuck: Boolean): List<PetMenuItem> = buildList {
+        fun companion(push: PetPush?, watching: Boolean, tuck: Boolean, screenshots: Boolean = false): List<PetMenuItem> = buildList {
             add(ASK)
             add(ROOM)
+            if (screenshots) add(SCREENSHOT)
             add(if (watching) UNWATCH else WATCH)
             if (push?.canStop == true) add(STOP)
             if (tuck) add(TUCK)
@@ -172,6 +173,8 @@ data class PetPush(
     /** The app's 声音 / 触感 switches: what her result bubble may add when it stands in for the notification. */
     val alertSound: Boolean = true,
     val alertHaptics: Boolean = true,
+    /** Base window opacity, independent of the idle fade animation on the pet view. */
+    val overlayAlpha: Float = 1f,
 ) {
     /** Idle and asleep play a still frame with an occasional action; the rest plays at full speed. */
     val calm: Boolean get() = state == PetPack.IDLE || state == SLEEPING || state == ROAM
@@ -239,6 +242,7 @@ data class PetPush(
                 fade = m["fade"] != false,
                 alertSound = m["alertSound"] != false,
                 alertHaptics = m["alertHaptics"] != false,
+                overlayAlpha = ((m["overlayOpacity"] as? Number)?.toInt() ?: 100).coerceIn(5, 100) / 100f,
             )
         }
 

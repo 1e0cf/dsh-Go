@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:dsh_app/phone/operator/phone_operator_credentials.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/providers_state.dart';
 import 'package:dsh_app/ui/common/segmented_pill.dart';
 import 'package:dsh_app/ui/common/sheet_title_bar.dart';
@@ -150,6 +151,193 @@ Future<void> _manualModel(WidgetTester tester) async {
 
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  group('refreshing existing models', () {
+    const profile = ProviderProfile(
+      route: 'custom-stored',
+      displayName: 'My Gateway',
+      api: 'openai-completions',
+      baseUrl: 'https://gw.example.com/v1',
+      models: [
+        ProviderModelSpec(id: 'other', name: 'My other model'),
+        ProviderModelSpec(
+          id: 'flash',
+          name: 'Flash 1017',
+          contextWindow: 32000,
+          maxTokens: 4096,
+          input: ['text'],
+          extra: {
+            'reasoningEfforts': {'off': null, 'high': 'strong'},
+            'custom': true,
+          },
+        ),
+      ],
+    );
+    const updated = DiscoveredModel(
+      id: 'flash',
+      name: 'Flash 1214',
+      contextWindow: 128000,
+      maxTokens: 8192,
+      inputModalities: ['text', 'image'],
+    );
+
+    testWidgets('only checked metadata changes, keeping position and custom fields alongside additions', (
+      tester,
+    ) async {
+      final backend = FakeProviderBackend(
+        profiles: const [profile],
+        discoverResult: const [
+          updated,
+          DiscoveredModel(id: 'new'),
+          DiscoveredModel(id: 'new'),
+        ],
+      );
+      await _open(tester, backend, existing: CustomProvider.fromProfile(profile));
+      await tester.tap(find.text('获取模型'));
+      await settle(tester);
+      expect(find.text('new'), findsOneWidget);
+      expect(find.text('添加 1 个模型'), findsOneWidget);
+      await tester.tap(find.text('更新'));
+      await settle(tester);
+      expect(find.text('Flash 1017 → Flash 1214'), findsOneWidget);
+      expect(find.text('32000 → 128000'), findsOneWidget);
+      await tester.tap(find.text('Flash 1017 → Flash 1214'));
+      await settle(tester);
+      await tester.tap(find.text('最大输出'));
+      await settle(tester);
+      await tester.tap(find.text('文本 → 文本和图片'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, '确认'));
+      await settle(tester);
+      expect(backend.callNames, isNot(contains('update')));
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      final models = backend.profiles.single.models;
+      expect(models.map((m) => m.id), ['other', 'flash', 'new']);
+      expect(models.first.toJson(), profile.models.first.toJson());
+      expect(models[1].toJson(), {
+        ...profile.models[1].toJson(),
+        'name': 'Flash 1214',
+        'maxTokens': 8192,
+        'input': ['text', 'image'],
+      });
+      expect(models.last.input, ['text', 'image']);
+    });
+
+    Future<FakeProviderBackend> refreshWithPush(WidgetTester tester, ProviderModelSpec customized) async {
+      final backend = FakeProviderBackend(profiles: const [profile], discoverResult: const [updated]);
+      await _open(tester, backend, existing: CustomProvider.fromProfile(profile));
+      await tester.tap(find.text('获取模型'));
+      await settle(tester);
+      await tester.tap(find.text('更新'));
+      await settle(tester);
+      await tester.tap(find.text('Flash 1017 → Flash 1214'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, '确认'));
+      await settle(tester);
+      await backend.update(profile.route, models: [profile.models.first, customized]);
+      backend.notifyChanged();
+      await settle(tester);
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      return backend;
+    }
+
+    testWidgets('a pushed context edit survives a stale name-only refresh', (tester) async {
+      final customized = ProviderModelSpec.fromJson({...profile.models.last.toJson(), 'contextWindow': 1000000})!;
+      final backend = await refreshWithPush(tester, customized);
+      expect(backend.profiles.single.models.last.toJson(), {...customized.toJson(), 'name': 'Flash 1214'});
+      expect(backend.calls.lastWhere((c) => c.$1 == 'update').$2['expectedRevision'], backend.revision - 1);
+    });
+
+    testWidgets('a pushed name edit conflicts with an older name refresh', (tester) async {
+      final customized = ProviderModelSpec.fromJson({...profile.models.last.toJson(), 'name': 'Custom name'})!;
+      final backend = await refreshWithPush(tester, customized);
+      expect(backend.profiles.single.models.last.name, 'Custom name');
+      expect(backend.callNames.where((op) => op == 'update'), hasLength(1));
+      expect(find.textContaining('渠道刚被改过'), findsOneWidget);
+    });
+
+    testWidgets('metadata refresh compares inherited route limits and input before offering changes', (tester) async {
+      const inherited = ProviderProfile(
+        route: 'custom-inherited',
+        api: 'openai-completions',
+        baseUrl: 'https://gw.example.com/v1',
+        defaultContextWindow: 32000,
+        defaultMaxTokens: 4096,
+        defaultInput: ['text', 'image'],
+        models: [ProviderModelSpec(id: 'flash')],
+      );
+      final backend = FakeProviderBackend(
+        profiles: const [inherited],
+        discoverResult: const [
+          DiscoveredModel(id: 'flash', contextWindow: 64000, maxTokens: 4096, inputModalities: ['text']),
+        ],
+      );
+      await _open(tester, backend, existing: CustomProvider.fromProfile(inherited));
+      await tester.tap(find.text('获取模型'));
+      await settle(tester);
+      await tester.tap(find.text('更新'));
+      await settle(tester);
+      expect(find.text('32000 → 64000'), findsOneWidget);
+      expect(find.text('最大输出'), findsNothing);
+      await tester.tap(find.text('文本和图片 → 文本'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, '确认'));
+      await settle(tester);
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      expect(backend.profiles.single.models.single.toJson(), {
+        'id': 'flash',
+        'input': ['text'],
+      });
+    });
+
+    testWidgets('an update without additions works and never clears omitted fields', (tester) async {
+      final backend = FakeProviderBackend(
+        profiles: const [profile],
+        discoverResult: const [
+          DiscoveredModel(id: 'flash', name: 'flash', contextWindow: 64000),
+          DiscoveredModel(id: 'other', name: 'My other model'),
+        ],
+      );
+      await _open(tester, backend, existing: CustomProvider.fromProfile(profile));
+      await tester.tap(find.text('获取模型'));
+      await settle(tester);
+      expect(find.text('已添加'), findsOneWidget);
+      await tester.tap(find.text('更新'));
+      await settle(tester);
+      await tester.tap(find.text('上下文长度'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, '确认'));
+      await settle(tester);
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      expect(backend.profiles.single.models.last.toJson(), {...profile.models.last.toJson(), 'contextWindow': 64000});
+    });
+
+    testWidgets('select all new entries leaves unrequested changes alone', (tester) async {
+      final backend = FakeProviderBackend(
+        profiles: const [profile],
+        discoverResult: const [
+          updated,
+          DiscoveredModel(id: 'new'),
+        ],
+      );
+      await _open(tester, backend, existing: CustomProvider.fromProfile(profile));
+      await tester.tap(find.text('获取模型'));
+      await settle(tester);
+      await tester.tap(find.text('全不选'));
+      await settle(tester);
+      await tester.tap(find.text('全选'));
+      await settle(tester);
+      await tester.tap(find.text('添加 1 个模型'));
+      await settle(tester);
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      expect(backend.profiles.single.models[1].toJson(), profile.models[1].toJson());
+    });
+  });
+
   testWidgets('late discovery preserves an endpoint edited while loading', (tester) async {
     final backend = _DelayedDiscovery();
     await _open(tester, backend);
@@ -635,6 +823,19 @@ void main() {
       expect(find.textContaining('已补全为'), findsNothing);
     });
 
+    testWidgets('a discovered /v1 address reports its key rejection instead of the original 404', (tester) async {
+      final backend = FakeProviderBackend()
+        ..discoverFor = (url) => listingRefused(url!, url.endsWith('/v1') ? 401 : 404);
+      await _open(tester, backend);
+      await _type(tester, 'Base URL', 'https://gw.example.com');
+      await _type(tester, 'API Key', 'sk-wrong');
+      await tester.tap(find.text('获取模型'));
+      await settle(tester);
+      expect(find.text('API Key 无效或没有权限'), findsOneWidget);
+      await _type(tester, 'API Key', 'sk-replaced');
+      expect(find.text('API Key 无效或没有权限'), findsNothing);
+    });
+
     testWidgets('a refused fetch shows one Chinese line under the models', (tester) async {
       final backend = FakeProviderBackend()..discoverError = listingRefused('https://gw.example.com/v1', 401);
       await _open(tester, backend);
@@ -846,6 +1047,24 @@ void main() {
       expect(backend.stored['CUSTOM_CLAUDE_RELAY_API_KEY'], 'sk-relay');
       expect(vault.data, isEmpty);
     });
+  });
+
+  testWidgets('changing hosts disables the old credential draft until switching back', (tester) async {
+    final backend = sampleBackend(isLocal: false);
+    await _open(tester, backend, existing: CustomProvider.fromProfile(claudeRelay));
+    await _type(tester, 'API Key', 'fixture-key');
+    final app = ProviderScope.containerOf(tester.element(find.byType(ProviderFormPage)));
+    final first = app.read(activeHostProvider);
+    app.read(activeHostProvider.notifier).select(const HostRef.ssh('other'));
+    await settle(tester);
+    final save = find.widgetWithText(FilledButton, '保存');
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    expect(backend.stored.values, isNot(contains('fixture-key')));
+    app.read(activeHostProvider.notifier).select(first);
+    await settle(tester);
+    await tester.tap(save);
+    await settle(tester);
+    expect(backend.stored['CUSTOM_CLAUDE_RELAY_API_KEY'], 'fixture-key');
   });
 
   testWidgets('without an engine the form waits instead of failing', (tester) async {

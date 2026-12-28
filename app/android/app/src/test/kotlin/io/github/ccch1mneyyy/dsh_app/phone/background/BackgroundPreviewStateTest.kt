@@ -214,6 +214,41 @@ class BackgroundPreviewStateTest {
         assertNull(state.begin(400)!!.candidate)
     }
 
+    @Test fun textScreensUseScreenshotQualityAndBusyScreensStayWithinTheIpcBudget() {
+        val tried = mutableListOf<Int>()
+        fun encode(fitsAt: Int) = previewJpeg { quality, bytes ->
+            tried.add(quality)
+            if (quality > fitsAt) bytes.write(ByteArray(BackgroundPreviewState.MAX_BYTES))
+            bytes.write(quality)
+        }
+        assertArrayEquals(byteArrayOf(80), encode(80))
+        assertEquals(listOf(80), tried)
+        tried.clear()
+        assertArrayEquals(byteArrayOf(65), encode(65))
+        assertEquals(listOf(80, 65), tried)
+        assertArrayEquals(byteArrayOf(45), encode(45))
+        assertNull(encode(0))
+    }
+
+    @Test fun steadyEncodingDoesNotLoseEveryOtherPoll() {
+        val state = BackgroundPreviewState()
+        state.configure(true)
+        var poll = 0L
+        var delivered = 0
+        // Each poll reads the last published frame and starts at most one capture.
+        // A 25 ms capture should fit four deliveries per second at this budget.
+        while (poll <= 2_000) {
+            val ticket = state.begin(poll)
+            val next = poll + state.snapshot().pollIntervalMs
+            if (ticket != null) {
+                state.publish(ticket, frame(++delivered), poll + 25)
+                state.finish(ticket)
+            }
+            poll = next
+        }
+        assertTrue("Only $delivered captures in two seconds", delivered >= 8)
+    }
+
     @Test fun slowEncodeCannotCauseCloselySpacedPublishedFrames() {
         val state = BackgroundPreviewState(); state.configure(true)
         val first = state.begin(0)!!

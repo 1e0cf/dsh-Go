@@ -565,6 +565,31 @@ void main() {
       );
     });
 
+    test('RPC stages each picture through dsBot/call and sends the returned reference', () async {
+      final api = DsBotApi.of(client)!;
+      relay.handlers['dsBot/call'] = (args) => RpcOk({
+        'ok': true,
+        'value': args['endpoint'] == 'stage-image' ? {'id': 'picture'} : true,
+      });
+      final id = await api.stageImage(mediaType: 'image/png', data: 'YWJj', name: 'test.png');
+      await api.send('b', '', images: [id]);
+      expect(relay.calls.where((c) => c.$1 == 'dsBot/call').map((c) => c.$2), [
+        {
+          'endpoint': 'stage-image',
+          'payload': {'mediaType': 'image/png', 'data': 'YWJj', 'name': 'test.png'},
+        },
+        {
+          'endpoint': 'send',
+          'payload': {'sessionId': 'b', 'text': '', 'images': ['picture']},
+        },
+      ]);
+      relay.handlers['dsBot/call'] = (_) => const RpcOk({'ok': true, 'value': {}});
+      await expectLater(
+        api.stageImage(mediaType: 'image/png', data: 'YWJj', name: 'test.png'),
+        throwsA(isA<DshProtocolException>()),
+      );
+    });
+
     test('a host whose DS Bot has no Remote methods reads as missing', () async {
       relay.handlers.remove('dsBot/call');
       final api = DsBotApi(DsBotRpcTransport(client));

@@ -54,15 +54,29 @@ class _CompanionScreenRowState extends State<CompanionScreenRow> {
           status = l10n.companionScreenStatusAway;
         } else if (mutedUntil != null) {
           status = l10n.companionScreenMuted(companionClockText(mutedUntil));
-        } else if (state['accessibility'] != true && state['projection_active'] != true) {
+        } else if (state['accessibility'] != true &&
+            (state['projection_active'] != true || state['usage_access'] == false)) {
           status = l10n.companionScreenStatusBlind;
+        } else if (state['resident_active'] == false) {
+          status = l10n.companionScreenNotStarted;
         } else {
-          status = l10n.companionScreenStatusWatching(switch (state['frequency']) {
+          final watching = l10n.companionScreenStatusWatching(switch (state['frequency']) {
+            'silent' => l10n.companionScreenSilent,
             'quiet' => l10n.companionScreenQuiet,
             'chatty' => l10n.companionScreenChatty,
             'live' => l10n.companionScreenLive,
             _ => l10n.companionScreenNormal,
           });
+          // Android keeps the last reason until a line is shown. It does
+          // not describe the current model or permission state.
+          final last = switch (state['last_silent_reason']) {
+            'no_model' => l10n.companionScreenLastNoModel,
+            'quota' => l10n.companionScreenLastQuota,
+            'request_failed' => l10n.companionScreenLastRequestFailed,
+            'permission_required' => l10n.companionScreenLastPermission,
+            _ => null,
+          };
+          status = last == null || state['frequency'] == 'silent' ? watching : '$watching\n$last';
         }
         return SettingsTile(
           tinted: false,

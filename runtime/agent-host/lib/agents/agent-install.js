@@ -35,12 +35,14 @@ export const agyRelease = {
 };
 
 /** What installing `id` puts on this host, when the bridge can install it. */
-export function installationOf(id, module) {
+export function installationOf(id, module, piInstalled = false) {
   if (id === 'claude') return { kind: 'claude-sdk', version: module.CLAUDE_SDK_VERSION };
   if (id === 'codex') return { kind: 'npm-global', version: CODEX_VERSION, packages: [{ name: '@openai/codex', version: CODEX_VERSION }] };
   if (id === 'acp:pi') {
+    const adapter = { name: 'pi-acp', version: PI_ACP_VERSION };
+    if (piInstalled) return { kind: 'npm-global', version: adapter.version, packages: [adapter] };
     return { kind: 'npm-global', version: PI_VERSION,
-      packages: [{ name: '@earendil-works/pi-coding-agent', version: PI_VERSION }, { name: 'pi-acp', version: PI_ACP_VERSION }] };
+      packages: [{ name: '@earendil-works/pi-coding-agent', version: PI_VERSION }, adapter] };
   }
   // The release manifest names the version, so there is none to pin.
   if (id === 'acp:agy' && agyRelease.platform) return { kind: 'agy-release', version: 'latest' };
@@ -121,13 +123,13 @@ async function verifyUntilStopped(verify, signal) {
 }
 
 /** `verify()` detects the backend again; an install only counts once detection finds it. */
-export async function installAgent(id, module, dataRoot, { signal: shutdown, installTimeoutMs = 10 * 60_000, onProgress, verify, env } = {}) {
+export async function installAgent(id, module, dataRoot, { signal: shutdown, installTimeoutMs = 10 * 60_000, onProgress, verify, env, piInstalled, hasClaudeCli } = {}) {
   // Registry checks, retries, downloads and verification share one deadline per job.
   const deadline = AbortSignal.timeout(installTimeoutMs);
   const signal = shutdown ? AbortSignal.any([shutdown, deadline]) : deadline;
-  const spec = installationOf(id, module);
+  const spec = installationOf(id, module, piInstalled);
   if (id === 'claude') {
-    const result = await installClaudeSdk(dataRoot, spec.version, { signal, onProgress, env });
+    const result = await installClaudeSdk(dataRoot, spec.version, { signal, onProgress, env, hasClaudeCli });
     // The SDK reports every abort as cancellation in the final diagnostic.
     if (signal.reason?.name === 'TimeoutError' && !result.ok && Array.isArray(result.tail) && result.tail.length > 0) {
       result.tail[result.tail.length - 1] = 'SDK installation timed out.';

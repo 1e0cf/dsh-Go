@@ -853,7 +853,13 @@ void main() {
               child: ConversationPanel(sessionId: 's1', onOpen: (_) {}),
             ),
           ),
-          overrides: [..._harness().overrides, nativePanelsProvider.overrideWithValue(panels)],
+          overrides: [
+            ..._harness().overrides,
+            // Only panel placement is under test. The chat fixture has no
+            // bridge serving the live plugin catalog.
+            nativeBridgeProvider.overrideWithValue(null),
+            nativePanelsProvider.overrideWithValue(panels),
+          ],
         ),
       );
       await tester.pump();

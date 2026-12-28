@@ -525,6 +525,7 @@ void main() {
         host: fakeHost(relayClient, kind: HostKind.relay, label: '家里的 Mac · 远程'),
       );
       expect(find.text('家里的 Mac · 远程 · 经中转只能开关，安装请在那台电脑上进行'), findsOneWidget);
+      expect(find.textContaining('主机插件的原生按钮'), findsOneWidget);
       await openSheet(tester, 'novel-writer');
       await tester.tap(find.text('获取安装命令'));
       await tester.pumpAndSettle();

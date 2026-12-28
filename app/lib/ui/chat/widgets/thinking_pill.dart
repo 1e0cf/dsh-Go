@@ -61,6 +61,7 @@ class ThinkingPill extends StatefulWidget {
     this.active = false,
     this.streaming = false,
     this.growIn = false,
+    this.expandByDefault = false,
     this.meta,
   });
 
@@ -78,6 +79,7 @@ class ThinkingPill extends StatefulWidget {
   /// 接在等待的三个点后面出现:三行实时窗口从 0 长出来,而不是一帧多出来 ——
   /// 这一行的高度三个点已经占好了,窗口没法提前占。
   final bool growIn;
+  final bool expandByDefault;
 
   @override
   State<ThinkingPill> createState() => _ThinkingPillState();
@@ -93,7 +95,8 @@ String _firstLine(String text) {
 }
 
 class _ThinkingPillState extends State<ThinkingPill> {
-  bool _expanded = false;
+  bool? _toggled;
+  bool get _expanded => _toggled ?? widget.expandByDefault;
 
   /// Reasoning can grow while all four inputs to the header stay the same.
   (bool, bool, String, Widget?)? _headerInputs;
@@ -122,7 +125,7 @@ class _ThinkingPillState extends State<ThinkingPill> {
   void didUpdateWidget(ThinkingPill oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 一轮结束:过程收进摘要,亲手展开的全文也不留在外面。
-    if (oldWidget.streaming && !widget.streaming) _expanded = false;
+    if (oldWidget.streaming && !widget.streaming && !widget.expandByDefault) _toggled = null;
   }
 
   @override
@@ -184,10 +187,13 @@ class _ThinkingPillState extends State<ThinkingPill> {
     return Semantics(
       button: true,
       expanded: _expanded,
-      child: StreamRowFrame(onTap: () {
-        Feel.tick();
-        setState(() => _expanded = !_expanded);
-      }, child: header),
+      child: StreamRowFrame(
+        onTap: () {
+          Feel.tick();
+          setState(() => _toggled = !_expanded);
+        },
+        child: header,
+      ),
     );
   }
 
@@ -206,17 +212,19 @@ class _ThinkingPillState extends State<ThinkingPill> {
       if (!_expanded) return ThinkingTicker(text: widget.reasoning);
       // 展开后,点正文本身和点头部一样收起。只在展开态挂这层手势:实时窗口
       // 还要能长按选字/随列表滚动,不该多一个点击目标。
-      void collapse() => setState(() => _expanded = false);
+      void collapse() => setState(() => _toggled = false);
+      final automatic = _toggled == null && widget.expandByDefault;
       return _hasProviderScope(context)
           ? _TranslatableReasoning(
               text: widget.reasoning.trim(),
               active: active,
               holder: _translation,
+              automatic: automatic,
               onBodyTap: collapse,
             )
           : _CollapsibleReasoningBody(
               onCollapse: collapse,
-              child: MarkdownBody(text: widget.reasoning.trim(), streaming: active, secondary: true, selectable: false),
+              child: _reasoningText(context, widget.reasoning.trim(), active, automatic),
             );
     }
 
@@ -640,6 +648,12 @@ class _TranslationHolder {
   void dispose() => controller?.dispose();
 }
 
+// Automatic expansion must not fetch model-supplied Markdown images or
+// initialize interactive blocks. Explicit expansion keeps rich formatting.
+Widget _reasoningText(BuildContext context, String text, bool active, bool automatic) => automatic
+    ? Text(text, style: StreamRow.detail(context))
+    : MarkdownBody(text: text, streaming: active, secondary: true, selectable: false);
+
 /// 展开后的全文 + 翻译工具条。插件没开、当前模型的思考本来就是中文、或者
 /// 没连上引擎时,只有全文。
 class _TranslatableReasoning extends ConsumerStatefulWidget {
@@ -647,12 +661,14 @@ class _TranslatableReasoning extends ConsumerStatefulWidget {
     required this.text,
     required this.active,
     required this.holder,
+    required this.automatic,
     required this.onBodyTap,
   });
 
   final String text;
   final bool active;
   final _TranslationHolder holder;
+  final bool automatic;
 
   /// 点正文收起(等价于点头部);工具栏上的按钮不受这层手势影响。
   final VoidCallback onBodyTap;
@@ -729,13 +745,7 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
     final showing = holder.showTranslation && controller != null && !failed;
     final body = _CollapsibleReasoningBody(
       onCollapse: widget.onBodyTap,
-      child: MarkdownBody(
-        text: showing ? controller.text.trim() : widget.text,
-        streaming: widget.active,
-        secondary: true,
-        // 选择区由 _CollapsibleReasoningBody 套在收起手势的外面,单击才收得起来。
-        selectable: false,
-      ),
+      child: _reasoningText(context, showing ? controller.text.trim() : widget.text, widget.active, widget.automatic),
     );
     if (controller == null && !offered && !failed) return body;
 

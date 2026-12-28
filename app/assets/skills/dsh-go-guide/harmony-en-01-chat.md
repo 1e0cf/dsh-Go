@@ -11,6 +11,8 @@ Tap the menu button at the top left of the chat (or swipe in from the left edge)
 
 Type your message and tap the send button. The chat is created when you send the first message, so opening a new chat never leaves an empty one behind. With a hardware keyboard, Enter adds a line break and Ctrl+Enter or ⌘+Enter sends by default; you can switch Enter to send in Settings (see Hardware keyboard below).
 
+If a preset plugin fails to load when creating a chat and another preset is available, tap **Change** in the error message. Pick a preset for this chat only. Your text, attachments and model choice stay in place. Tap Send when ready. The host default stays the same.
+
 For a longer draft, hold `+` until it turns into `↑`, then release to edit in full screen. Slide away to cancel. A quick tap still opens the attachment menu. Enter adds a line break and send shortcuts are disabled. Tap **Done** or go back to keep your draft, references and attachments. Send from the regular message box when ready.
 
 ## Choose a model
@@ -26,7 +28,7 @@ Tap the plus button next to the composer and choose **Photos**, **Take photo** o
 
 Tap an image to view it full screen: pinch to zoom up to 8x, or double-tap to zoom to 2.5x and double-tap again to fit. Swipe left or right through images in the same attachment group, reply or tool output; tool image reads also preview inline in the chat stream, with thumbnail strips on folded tool groups and turn summaries. Workspace and web images in a reply form separate groups; while zoomed in, dragging pans instead of swiping. Save and the long-press menu apply to the current picture.
 
-When the composer is empty, press and hold it or the microphone to speak. Lift your finger to stop recording. The transcript goes into the composer without being sent. If there’s already text, a long press still selects it.
+When the composer is empty, press and hold it or the microphone to speak. Lift your finger to stop recording. The transcript goes into the composer without being sent. If there’s already text, a long press still selects it. To paste with a long press, open [Voice settings](dshgo://open/voice) and turn off **Hold the empty message field to talk**. You can still hold the microphone to speak.
 
 To dictate hands-free, tap the microphone, then tap Stop when you’re done. With a draft, hold Send to keep talking (while the AI works, choose **Keep talking** in the menu); the transcript is inserted at the cursor. Cancel to restore the draft.
 
@@ -58,6 +60,8 @@ If the host lacks the plugin, **Create** offers **Install on this host**. Config
 
 ## Commands
 
+In a new chat, `/` can show skills recently read on this connection for the same account, working directory and preset. Choosing one fills in the composer. With no preview, you can type `/skill-name task` directly. The host reads the full list once a chat exists.
+
 Type `/` in the composer for commands, or `@` to reference a file or another chat. Common commands:
 
 - `/compact`: compact earlier turns to free up context.
@@ -85,6 +89,8 @@ On DSH 0.3.0 or newer hosts, multi-step work shows a **Timeline** bar above the 
 - On supporting hosts, **Pause** or **Resume** a single task or the whole plan (DSH stops at a safe checkpoint and keeps progress), adjust **Priority**, or send a **Note** that DSH reads and answers at a safe point.
 
 ## Answer questions and approvals
+
+If the engine reports that an interrupted question has an unknown outcome, the app keeps the matching answer as an unsent draft in the current chat. Check the conversation before editing and resending it. The app never resends the answer automatically.
 
 - Question cards: choose an option or tap **Other answer**, then **Submit**. When exactly one question is waiting and there is no pending approval, attachment, quote or create mode, you can reply directly in the composer (**Send text as an answer** stays shown); with attachments, a quote, create mode or another hold-Send mode it sends a normal message. An **Answered** receipt stays in the chat.
 - Approval cards: review the command, files and reason, then tap **Allow once** or **Decline**. **Allow for chat** approves waiting and future ordinary tool approvals in this chat and shows **Auto-approving** above the composer (tap to turn off; resets on app restart). Chats in **Full access** or **Auto review** also show a permission pill above the composer; new-chat defaults live in [Settings](10-settings.md).

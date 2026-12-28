@@ -323,6 +323,15 @@ void main() {
       expect(find.text('用系统安装器安装'), findsNothing);
     });
 
+    testWidgets('package name mismatch directs to releases without retrying the same download', (tester) async {
+      await pump(tester, FakeUpdate(_offer(task: UpdateTaskPhase.failed, problem: UpdateProblem.notDsh)));
+      await _openSheet(tester);
+      expect(find.text('包名不匹配，不能覆盖安装'), findsOneWidget);
+      expect(find.text('打开发布页'), findsOneWidget);
+      expect(find.text('重试'), findsNothing);
+      expect(find.text('导出安装包'), findsNothing);
+    });
+
     testWidgets('signature mismatch offers the release page, not a retry', (tester) async {
       await pump(tester, FakeUpdate(_offer(task: UpdateTaskPhase.failed, problem: UpdateProblem.signature)));
       await _openSheet(tester);

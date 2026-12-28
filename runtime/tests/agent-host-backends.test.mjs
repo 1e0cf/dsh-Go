@@ -281,6 +281,25 @@ test('capabilities report effort levels, commands and which session controls exi
   } finally { await cleanup(); }
 });
 
+test('an explicit model refresh asks the backend again and reports failures without breaking attachment', async () => {
+  const fake = fakeModule();
+  const { hub, cleanup } = hubWith(fake);
+  try {
+    const socket = new FakeSocket();
+    serve(socket, hub);
+    const { key } = (await socket.request({ id: 1, op: 'open', backend: 'codex', target: { kind: 'create', cwd: '/w' } })).result;
+    const models = fake.opened[0].capabilities.models;
+    models.list = async ({ refresh } = {}) => refresh ? [{ id: 'new', label: 'Fresh' }] : [];
+    const query = { op: 'capabilities', key, refreshModels: true };
+    assert.deepEqual((await socket.request({ id: 2, ...query })).result.models.options, [{ id: 'new', label: 'Fresh' }]);
+    models.list = async () => { throw new Error('private provider error'); };
+    const failed = await socket.request({ id: 3, ...query });
+    assert.equal(failed.error.code, 'model-list-failed');
+    assert.doesNotMatch(JSON.stringify(failed), /private provider error/);
+    assert.deepEqual((await socket.request({ id: 4, op: 'capabilities', key })).result.models.options, []);
+  } finally { await cleanup(); }
+});
+
 test('the channel relays each session control, and a session without it answers unsupported', async () => {
   const fake = fakeModule();
   const { hub, cleanup } = hubWith(fake);
@@ -385,7 +404,17 @@ rl.on('line', line => {
   const m = JSON.parse(line)
   if (m.method === 'initialize') return send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {} } })
   if (m.method === 'session/new') return send({ id: m.id, result: { sessionId: 'acp-1' } })
+  const configOptions = model => [
+    { id: 'model', category: 'model', type: 'select', currentValue: model, options: [
+      { group: 'route-a', name: 'Primary', options: [{ value: 'large', name: 'Large', description: 'Long tasks' }] },
+      { group: 'route-b', name: 'Backup', options: [{ value: 'small', name: 'Small' }] },
+      { value: 'plain', name: 'Plain' },
+    ] },
+    ...(model === 'small' ? [] : [{ id: 'thinking', category: 'thought_level', type: 'select', currentValue: 'focus', options: [{value: 'focus', name: 'Focused'}] }]),
+  ]
+  if (m.method === 'session/set_config_option') return send({ id: m.id, result: { configOptions: configOptions(m.params.value) } })
   if (m.method === 'session/prompt') {
+    send({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'config_option_update', configOptions: configOptions('large') } } })
     send({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'pong: ' + m.params.prompt[0].text } } } })
     return send({ id: m.id, result: { stopReason: 'end_turn' } })
   }
@@ -416,6 +445,17 @@ rl.on('line', line => {
       await new Promise(resolve => setTimeout(resolve, 20));
     }
     assert.deepEqual(message?.blocks, [{ type: 'text', text: 'pong: ping' }]);
+    const caps = await socket.request({ id: 3, op: 'capabilities', key });
+    assert.deepEqual(caps.result.models.options, [
+      { id: 'large', label: 'Large', description: 'Long tasks', group: 'route-a', groupName: 'Primary' },
+      { id: 'small', label: 'Small', group: 'route-b', groupName: 'Backup' },
+      { id: 'plain', label: 'Plain' },
+    ]);
+    assert.equal(caps.result.effort.current, 'focus');
+    const switched = await socket.request({ id: 4, op: 'model', key, model: 'small' });
+    assert.equal(switched.result.kind, 'switched');
+    assert.equal(switched.result.effort, null, 'an ACP switch can drop the old model’s reasoning levels');
+
   } finally {
     await hub.dispose();
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* the agent may still hold its cwd on Windows */ }

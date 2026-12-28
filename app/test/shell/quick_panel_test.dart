@@ -344,8 +344,51 @@ void main() {
         await _swipe(tester, tester.getCenter(cell), const Offset(-6, 0), steps: 20);
         expect(table.pixels, greaterThan(90));
         expect(_panel, findsNothing);
+
+        // A new finger must still be able to pan back to the first column.
+        final from = Offset(150, tester.getCenter(cell).dy);
+        await _swipe(tester, from, const Offset(4, 0), steps: 40);
+        expect(table.pixels, closeTo(0, 1));
+        expect(_drawer, findsNothing);
       });
     }
+
+    testWidgets('a four-column reply on iOS can pan to the last column and back with a new finger', (tester) async {
+      await _pump(
+        tester,
+        size: const Size(402, 874),
+        reply: '''
+| 方案 | iPhone 能否使用 | 能否自动连点 | 适合程度 |
+| --- | --- | --- | --- |
+| iOS 语音控制 + 快捷指令 | 能 | 不能 | 仅适合打开 App |
+| DSH Go 手机操控 | 能 | 目前不适合秒杀 | 一般代办 |''',
+      );
+      tester.view
+        ..devicePixelRatio = 3
+        ..physicalSize = const Size(1206, 2622)
+        ..resetGestureSettings();
+      await tester.pump();
+      final first = find.textContaining('语音控制', findRichText: true).first;
+      final last = find.textContaining('仅适合打开', findRichText: true).first;
+      final table = _scrollAround(tester, first);
+      final y = tester.getCenter(first).dy;
+      expect(tester.getRect(first).left, greaterThanOrEqualTo(0));
+      expect(table.maxScrollExtent, greaterThan(0));
+      for (var i = 0; i < 2; i++) {
+        await _swipe(tester, Offset(330, y), const Offset(-6, 0), steps: 50);
+        expect(_panel, findsNothing);
+      }
+      await pumpFrames(tester, 40);
+      expect(table.pixels, closeTo(table.maxScrollExtent, 1));
+      expect(tester.getRect(last).right, lessThanOrEqualTo(402));
+      for (var i = 0; i < 2; i++) {
+        await _swipe(tester, Offset(64, y), const Offset(6, 0), steps: 50);
+        expect(_drawer, findsNothing);
+      }
+      await pumpFrames(tester, 40);
+      expect(table.pixels, closeTo(0, 1));
+      expect(tester.getRect(first).left, greaterThanOrEqualTo(0));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('any sideways drag under the finger, not only a scroll view', (tester) async {
       useWindow(tester, _phone);

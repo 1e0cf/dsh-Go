@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../diagnostics/diagnostics_channel.dart';
 import '../../diagnostics/diagnostics_publish.dart';
 import '../../diagnostics/automatic_diagnostics.dart';
 import '../../diagnostics/redact.dart';
@@ -21,6 +22,7 @@ import '../../state/connection_state.dart';
 import '../../state/settings_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/sessions_state.dart';
+import '../../state/slim_mode_state.dart';
 import '../common/risk_notice.dart';
 import '../common/list_page_row.dart';
 import '../engine/diagnostics_export_card.dart';
@@ -28,6 +30,7 @@ import '../engine/engine_screen.dart' show shortRuntimeVersion;
 import '../engine/engine_status.dart';
 import '../shell/page_frame.dart';
 import '../phone/phone_control_screen.dart';
+import '../tavern/tavern_card_storage_page.dart';
 import '../theme/app_icons.dart';
 import 'settings_widgets.dart';
 import 'direct_engine_settings.dart';
@@ -134,6 +137,7 @@ class DiagnosticsPage extends ConsumerWidget {
             InfoRow(label: 'API Key', value: settings.hasApiKey ? l10n.pluginsConfigured : l10n.commonNotSet),
           ],
         ),
+        const AppProcessMemorySection(),
         // Its failure evidence is recorded natively: Android's own, HarmonyOS's from HiAppEvent.
         const AutomaticDiagnosticsSection(),
         // Android reads the system log through a privileged channel; HarmonyOS, this app's own window.
@@ -158,7 +162,89 @@ class DiagnosticsPage extends ConsumerWidget {
         // The note belongs to the export card; the next group starts 24 below
         // it, as groups do.
         const DiagnosticsBundleNote(),
+        // This route must work without mounting the shelf or decoding a card.
+        if (ref.watch(slimModeProvider.select((slim) => slim.shows(SlimFeature.tavern)))) ...[
+          const SizedBox(height: 24),
+          SettingsSection(
+            title: l10n.tavernTitle,
+            children: [
+              SettingsTile(
+                spot: Spots.tavernStorage,
+                icon: AppIcons.tavern,
+                subtitle: l10n.tavernCardStorageHint,
+                onTap: () => Navigator.of(context).push(TavernCardStoragePage.route()),
+              ),
+            ],
+          ),
+        ],
         if (ref.watch(androidSystemFeaturesProvider)) ...[const SizedBox(height: 24), const DirectEngineSettings()],
+      ],
+    );
+  }
+}
+
+final _appProcessMemoryProvider = FutureProvider.autoDispose<Map<String, int>>(
+  (ref) => ref.watch(diagnosticsChannelProvider).appProcessMemory(),
+);
+
+/// A sample stays put while this lazy list row scrolls off screen.
+class AppProcessMemorySection extends ConsumerStatefulWidget {
+  const AppProcessMemorySection({super.key});
+
+  @override
+  ConsumerState<AppProcessMemorySection> createState() => _AppProcessMemorySectionState();
+}
+
+class _AppProcessMemorySectionState extends ConsumerState<AppProcessMemorySection> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    if (ref.watch(operatingSystemProvider) != 'android') return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final sample = ref.watch(_appProcessMemoryProvider);
+    final memory = sample.value ?? const <String, int>{};
+    String measurements(Map<String, String> labels) => [
+      for (final entry in labels.entries)
+        if (memory[entry.key] case final kb?) '${entry.value} ${(kb / 1024).toStringAsFixed(1)} MiB',
+    ].join(' · ');
+    final totals = measurements(const {'pssKb': 'PSS', 'rssKb': 'RSS'});
+    final parts = measurements({
+      'javaHeapKb': l10n.diagnosticsMemoryJava,
+      'nativeHeapKb': l10n.diagnosticsMemoryNative,
+      'graphicsKb': l10n.diagnosticsMemoryGraphics,
+      'codeKb': l10n.diagnosticsMemoryCode,
+    });
+    return SettingsSection(
+      title: l10n.diagnosticsMemoryTitle,
+      footer: Text(l10n.diagnosticsMemoryHint),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(totals.isNotEmpty ? totals : (sample.isLoading ? l10n.stateLoading : l10n.remoteUnavailable)),
+                    if (parts.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(parts, style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: l10n.pluginsRefresh,
+                onPressed: sample.isLoading ? null : () => ref.invalidate(_appProcessMemoryProvider),
+                icon: const Icon(AppIcons.refresh),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

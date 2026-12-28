@@ -269,6 +269,14 @@ class RuntimePlugin :
                     result.error("saf_share_invalid", "unknown document scope", null)
                 } else result.success(SafDocumentsUi.open(appContext, activity?.activity, scope as String))
             }
+            "setStartupTimeoutMinutes" -> {
+                val minutes = call.argument<Int>("minutes")
+                if (minutes == null || minutes <= 0) result.error("invalid_timeout", "Expected positive minutes", null)
+                else {
+                    ensureController().setStartupTimeoutMinutes(minutes)
+                    result.success(null)
+                }
+            }
             "setDirectEngine" -> {
                 try {
                     ensureController().setDirectEngine(call.argument<Boolean>("enabled") == true)

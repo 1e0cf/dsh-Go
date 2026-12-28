@@ -1507,6 +1507,7 @@ class RemoteAccount {
         connectionDuration: setup.elapsed,
         roundTripTime: transport is WebRtcTransport ? transport.roundTripTime : null,
         peerNetwork: transport is WebRtcTransport ? transport.peerNetwork : null,
+        directTiming: selection.directTiming,
         fallbackReason:
             selection.fallbackReason ??
             (transport is WebRtcTransport && transport.actualMode == null
@@ -1606,6 +1607,7 @@ class RemoteAccount {
       wantDirect = wantDirect && control.directTransports.any((p) => p == 'lan' || p == 'p2p');
       wantTurn = wantTurn && control.directTransports.contains('turn');
       var directFailed = false;
+      RemoteDirectTiming? directTiming;
       var dataChannelOpened = false;
       if (wantDirect) {
         try {
@@ -1616,8 +1618,9 @@ class RemoteAccount {
             timeout: directTimeout,
             iceServersTimeout: iceServersTimeout,
           );
-          return _TransportSelection(rtc, reason);
+          return _TransportSelection(rtc, reason, control.directTiming);
         } on WebRtcUnavailable catch (error) {
+          directTiming = control.directTiming;
           directFailed = true;
           dataChannelOpened = error.dataChannelOpened;
           reason = error.timedOut
@@ -1640,7 +1643,7 @@ class RemoteAccount {
             preferred: const [RemoteTransportMode.turn, RemoteTransportMode.relay],
             isCancelled: isCancelled,
           );
-          if (control.directTransports.isEmpty) return _TransportSelection(control, reason);
+          if (control.directTransports.isEmpty) return _TransportSelection(control, reason, directTiming);
         }
         try {
           final rtc = await WebRtcTransport.negotiate(
@@ -1651,7 +1654,7 @@ class RemoteAccount {
             iceServersTimeout: iceServersTimeout,
             relayOnly: true,
           );
-          return _TransportSelection(rtc, reason);
+          return _TransportSelection(rtc, reason, directTiming);
         } on WebRtcUnavailable catch (error) {
           dataChannelOpened = error.dataChannelOpened;
           if (error.turnUnavailable) {
@@ -1676,7 +1679,7 @@ class RemoteAccount {
       } else {
         await control.selectRelay();
       }
-      return _TransportSelection(control, reason);
+      return _TransportSelection(control, reason, directTiming);
     } on Object {
       await control.close();
       rethrow;
@@ -1836,7 +1839,8 @@ class _ActiveConnection {
 }
 
 class _TransportSelection {
-  const _TransportSelection(this.transport, this.fallbackReason);
+  const _TransportSelection(this.transport, this.fallbackReason, [this.directTiming]);
   final SecureHandshakeTransport transport;
   final RemoteNetworkFallbackReason? fallbackReason;
+  final RemoteDirectTiming? directTiming;
 }

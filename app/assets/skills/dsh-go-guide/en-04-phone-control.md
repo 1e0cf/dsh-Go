@@ -13,7 +13,7 @@ Setup:
 
 1. Enable Developer Mode and keep the iPhone unlocked; confirm the local developer VPN (called LocalDevVPN here) shows **Connected**.
 2. Import a Remote Pairing file under local connection settings (migrate an older file if present, then choose whether to keep it on this phone or use it once). Without one, generate it over USB with a computer first — a normal USB trust record or Apple ID cannot replace it; see the [pairing guide](https://github.com/ccch1mneyyy/dsh-Go/blob/main/tooling/ios/phone-control/PAIRING-WINDOWS.md).
-3. Turn on the developer connection and run a check (saving credentials does not prove a connection). If **Working…** hangs, tap **Cancel** and check LocalDevVPN before trying again; prepare a developer image only when one is actually missing.
+3. Turn on the developer connection and run a check. This verifies pairing and basic service access without reading the screen, listing apps or opening one. Diagnostics use the connection state already observed by the setup page without running another check. If **Working…** hangs, tap **Cancel** and check LocalDevVPN before trying again; prepare a developer image only when one is actually missing.
 4. Pet PiP is optional and off by default; phone tasks request system continued execution when leaving the foreground, with background time managed by iOS.
 
 Behavior and limits:
@@ -78,20 +78,22 @@ Alarms, events, maps and sharing don't need the accessibility service.
 When a task starts, a floating bar appears at the top center and a light band runs around the screen edge. The bar has three shapes, switches only when tapped by default, and closes when the turn ends:
 
 - Capsule: shows the active app icon on the left, the current step and elapsed time in the center, and **Pause** (becomes **Continue** when paused; hold 1 second to stop) plus **Back to DSH Go** on the right. Drag to reposition, or drag off a side edge to shrink into a ball.
-- Card: tap the capsule text to expand DSH's thoughts and recent steps, type a steer, or tap **Shrink to a ball** / **Stop**; tap the text again to fold.
+- Card: tap the capsule text to expand the two latest assistant updates and actions in this turn, type a steer, or tap **Shrink to a ball** / **Stop**; tap the text again to fold.
 - Ball: tap the app icon on the capsule or **Shrink to a ball** in the card; fades and tucks half off-edge after 3 seconds idle. Tap to open, or hold 1 second to stop.
 - System island: on HyperOS, ColorOS and MagicOS with notifications, **Live activity** and the phone's island permission enabled, progress shows in the system island instead (**Pause** and **Stop phone control** inside); turn off **Show in the system island** if you prefer the steps card.
-- Background preview window: in Non-disruptive mode with **Live background preview** on, a small view-only side window replaces the bar (no edge glow); tap to toggle size, drag sides, or minimize to a ball (hold 1 second to stop).
+- Background preview window: in Non-disruptive mode with **Live background preview** on, a small view-only side window replaces the bar (no edge glow); tap to toggle size, drag sides, or minimize to a ball (hold 1 second to stop). In the preview dialog on the Non-disruptive mode page, pinch to zoom and drag to inspect details. These gestures only move the local preview and never send taps or swipes to the background screen.
 
 When approval is needed, the capsule says "Waiting for you below" and the confirmation card appears at the bottom.
+
+If a handoff card covers a button you need, tap **Hide details**. The card moves to the top and **Stop** stays available. DSH keeps waiting while the original timer runs. When you're done, tap **Show details**, then **Continue**.
 
 Expand **More settings** on the phone control page, then adjust it under **Floating bar** (shown once phone control is on):
 
 - **Idle opacity**: how far the ball fades after 3 seconds untouched, 30% to 100%, 70% by default. A touch brings it back; the capsule, the card and anything waiting for you stay solid.
-- **Screen edge glow**: on by default. Turned off, no light runs round the screen while DSH works.
+- **Screen edge glow**: on by default. Turn it off to remove the light. With **Only during actions** on, the light goes out while DSH thinks, pauses or waits for you.
 - **Collapse when idle**: off by default, so the bar folds only when you tap it. Turned on, the card closes after a few untouched seconds and the capsule then shrinks to a ball, opening by itself when you need to approve something.
 - **Show in the system island**: on by default, and only available on phones with an island of their own. On, progress shows in the system's island instead of the floating bar; it needs notifications allowed, **Live activity** on and the phone's island permission; without them the floating bar shows as usual.
-- **Back to DSH Go when done**: on by default. When the reply ends and the app is in the background, it tries to bring you back to that chat. If the system blocks background windows, use the notification; see Confirmations and return below.
+- **Back to DSH Go when done**: on by default. When the reply ends and the app is in the background, it tries to bring you back to that chat. On Android, automatic return keeps an active voice call on screen. If the system blocks background windows, use the notification. See Confirmations and return below.
 
 Whatever the settings, the bar closes when the reply ends.
 
@@ -120,7 +122,7 @@ The card and the notification always have the same three answers:
 
 When you pick Phone control during first-time setup, you choose once after agreeing to the disclosure: **Ask me at key steps** (Always ask) or **Fully automatic** (Always skip). You can change it here anytime.
 
-An approval card left for 30 seconds counts as **Cancel**. In every mode, system settings and permission pages, passwords and verification codes, and DSH Go itself stay with you unless turned on under **Lift limits**; apps set to Hands off are changed in **App rules**. Confirmation lists these, with links to both.
+An approval card left for 30 seconds counts as **Cancel**. In every confirmation mode, you handle system settings, permission pages, passwords and verification codes by default. Under **Lift limits**, you can adjust those limits separately and allow AI to open and read DSH Go pages. You still handle taps and typing inside DSH Go. Edit the Hands off list in **App rules**. Links to both settings appear below Confirmation.
 
 ## Always allow
 
@@ -140,6 +142,8 @@ Once phone control is on, this row is under **More settings** on the phone contr
 
 When a step needs your decision, DSH Go shows a card. If the card is unavailable, it tries a notification or returns to the app. Allow phone-control notifications and pop-up alerts in system settings. Some phones also offer a permission to display pop-up windows while running in the background; allowing it can help the app return. Menu names vary by system version.
 
+The command approval overlay for a local chat can grant permission once. Tap “Review in app” to see the context and decide in the original chat. This leaves the request pending. If Android blocks the return, open the reminder notification. An unanswered overlay counts as a rejection after 30 seconds.
+
 If the app doesn't return after a task finishes, tap **Task complete · View result** in the notification. If the system blocks notifications or background windows, open DSH Go yourself to see the result. Turning on **Back to DSH Go when done** doesn't guarantee that the system will allow it.
 
 ## App rules
@@ -158,7 +162,7 @@ All three are off by default, and each turns on separately:
 
 - **System settings**: permissions, installers, security center, notifications.
 - **Passwords and codes**: fill in passwords, verification and payment codes. The action log shows •••• and never what was typed.
-- **DSH Go itself**: tap and type inside DSH Go.
+- **DSH Go itself** lets AI open DSH Go pages and read the conversations and settings on screen. Even with this option on, AI cannot tap, scroll or type inside DSH Go. To show the next section, scroll manually and ask AI to read the screen again.
 
 Turning one on opens a page first: what AI can then do, what could go wrong, and the disclaimer below. Press and hold **I understand the risks, turn on** for about 1.5 seconds to apply it. Turning one off takes a single tap. Nothing can be turned on while a task is running. While any is on, the Phone control page shows **Limits lifted**, the floating bar puts a small lock before its line, and **Limits lifted** in its card brings you back here. Banking and payment apps aren't here; change them in **App rules**.
 
@@ -196,13 +200,15 @@ Expand **More settings**. **Recent actions** logs every step, without screen con
 
 **Non-disruptive mode** is directly available on the main page. **More settings** holds the floating bar, accessibility restoration, background running, **Fast phone control**, **Check phone control**, **Close pop-ups automatically**, text recognition, Android Shell and recent actions.
 
-- **Fast phone control**: pick a fast model dedicated to step-by-step phone actions (minimal thinking) while your main model plans the goal; leave it **Off** if your main model is already fast enough.
+- **Fast phone control**: pick a fast model dedicated to step-by-step phone actions (minimal thinking) while your main model plans the goal; leave it **Off** if your main model is already fast enough. If you change the address, protocol or request headers of a custom provider, re-enter the API key on this device and save to use the new settings for fast phone control. If a request fails, use the HTTP status code to check the provider and headers.
 - **Close pop-ups automatically**: dismisses remembered pop-ups like "Skip", "Later" or "Got it" while waiting on a page without asking the model.
 - **Check phone control**: shows check status and start/cancel/cleanup controls; detailed coverage, per-item results, refresh and report export live under **Technical details**. This is a partial check: untested items never count as passed, and opening the page doesn't start a check.
 
 **Text recognition** shows a switch and a short data notice. Recognition is on-device, results may go to your configured model, and the SDK collects usage statistics. **Privacy details** contains the full Google SDK disclosure, what turning it off does, and the separate shared-SDK use by Remote pairing. Turning it off does not uninstall the SDK or promise to erase or stop sending accumulated statistics.
 
 **Non-disruptive mode**:
+
+“Ready” and “In use” describe the background display connection. A task must explicitly request the background display to use it. Ordinary requests to open an app or read the screen may still use the main display.
 
 Requires Android 14 or later. Only Shizuku and Direct ADB appear initially; Root / Sui are under **More connections (Root / Sui)**. Open one connection to see only the next setup step. Opening the page or expanding an option never authorizes or switches a connection. Direct ADB instructions and manual pairing are under **Pairing help / manual entry**; after pairing, **Cannot connect?** offers manual connection-port entry. Once enabled, only the current connection is shown; expand **Change connection** to switch. Root still requires the risk notice and root-manager authorization; su never runs before that. Connection errors remain visible when options are collapsed.
 

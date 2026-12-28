@@ -128,6 +128,7 @@
   "workshopErrorNetwork": "网络不通，稍后再试。",
   "workshopErrorTimeout": "请求超时，稍后再试。",
   "workshopErrorServer": "工坊服务暂时异常，稍后再试。",
+  "workshopErrorCapacity": "工坊服务器容量已满，需要维护者处理。请等容量恢复后再试。",
   "workshopErrorRateLimited": "操作太频繁了，过一会儿再试。",
   "workshopErrorBadData": "工坊返回数据异常，已忽略，请稍后再试。",
   "workshopErrorCatalogChanged": "这个作品刚刚有变化，请刷新后再看。",

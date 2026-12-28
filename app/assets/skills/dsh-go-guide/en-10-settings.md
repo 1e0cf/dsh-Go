@@ -1,6 +1,6 @@
 # Settings
 
-Tap the gear at the bottom of the chat list to open Settings; touch and hold it to search right away. The round button beside it opens All features, which ends with shortcuts to common settings. In Web mode, tap the app logo and choose **App settings**.
+Tap the gear at the bottom of the chat list to open Settings. Touch and hold it to search right away. The round button beside it opens All features, which ends with shortcuts to common settings. On a phone, open **Interface** and hide the button under **Chats**. You can then open All features from **Capabilities** in Settings. In Web mode, tap the app logo and choose **App settings**.
 
 <!-- nav: commonSettings -->
 `Settings` · [Open](dshgo://open/settings)
@@ -11,11 +11,13 @@ Settings are grouped into six areas: AI, Capabilities, Appearance, General, Host
 
 Tap **Search settings** at the top and type a name or everyday phrase in English or Chinese ("dark", "keep alive", "don't ask", "api key"). Renamed settings match their old names too. Tap a result to jump straight to that row; when nothing matches, you can send the question to the AI in a new chat.
 
+With the search field empty, you can remove individual searches or clear the settings search history on this device.
+
 ## Top card and Whale Island
 
 The top card shows your DeepSeek account or API key and balance; tap it to open your account ([Open](dshgo://open/account)). The bottom line shows the local engine state and opens its page. If no local runtime is installed, you aren't signed in, and a remote host is active, the card shows that host instead.
 
-Below the top card, **Whale Island · 3D Diorama** opens the offline 360° 3D cabin; see About DSH Go below.
+Below the top card, **Whale Island · 3D Diorama** opens the offline 360° 3D cabin; see About DSH Go below. Desktop builds without an embedded browser show a still preview. You can still view the number, claim the island and share its poster.
 
 ## AI
 
@@ -24,6 +26,7 @@ Below the top card, **Whale Island · 3D Diorama** opens the offline 360° 3D ca
 - **Personalization** ([Open](dshgo://open/personalization)):
   - **Personal preferences** (local engine only): standing instructions for new chats; clear and save to remove them.
   - **Visual replies** (local engine only): on by default, letting the AI reply with charts (line, bar, scatter, radar, gauge, heatmap, Gantt, funnel, waterfall, box plot, candlestick and more), function plots, comparison cards and tappable options, hand you a small calculator, quiz, timer (it alerts you even with the app in the background) or checklist you can drag and tap that works out results on the spot, or build a small web app you can use right in the chat. Cards fill in while they are written, charts and tables open full screen to zoom, and a long press on a card or chart saves or shares it as a picture or copies its data. Tap **Restart now** after changing it.
+    - To drag a plot or drawing board inside a card, ask the AI to add `data-dsh-gesture-owner="math-plot"` or `data-dsh-gesture-owner="canvas"` to the canvas element in the `dsh-app` block. Vertical swipes inside the mini app then go to the app. Start a swipe outside the card to scroll the chat.
   - **Agent presets** ([Open](dshgo://open/agent-presets)): pick the default working preset for new chats, or create, copy and edit presets. Coding presets such as **Standard mode** and **PTC mode** include `bash`, `run_code` and other tools; pure persona presets may carry no tools at all.
 
 ## Capabilities
@@ -44,10 +47,17 @@ Below the top card, **Whale Island · 3D Diorama** opens the offline 360° 3D ca
   - **Simple mode**: at the top of Interface settings to put away features you don't use; see below.
   - **Mode** and home: set **Open on launch** (Work, Companion or Tavern), choose **Native** or **Web** as home, and adjust DSH Web options; see [Web mode](05-web.md).
   - Chat and shortcuts: toggle new-chat **Chat suggestions**, **Send with hardware Enter**, **Table tint**, and configure **Swipe-left shortcuts** (see [Chat](01-chat.md)).
-  - **Sounds & haptics**: **Haptic feedback**, **Haptics while replying**, **UI sounds** and **Launch sound** are all on by default. Completion, approval prompts, questions and errors each have distinct rhythms and cues. Sounds follow media volume on Android and ringer volume on iPhone, and stay silent on silent or vibrate. Turning off system touch vibration usually turns off app haptics too.
+  - On mobile, turn on **Smaller group icons** to shrink the icons for pinned chats, folders and projects in the chat list. Text size and tap targets stay the same.
+  - **Button next to Send** lets you pin **Context usage**, a `ui.json` shortcut, or a plugin button for the current host. The button stays hidden until you choose one and whenever its action is unavailable.
+  - Under **Composer buttons**, turn on **Move recent plugin buttons to the front** to move the button you tap ahead of the other plugin buttons on this host. The rest keep their order. This option is off by default. You can always press and hold a button to drag it.
+  - **Sounds & haptics**: **Haptic feedback**, **Haptics while replying**, **UI sounds** and **Launch sound** are all on by default. Completion, approval prompts, questions and errors each have distinct rhythms and cues. Sounds follow media volume on Android and ringer volume on iPhone, and stay silent on silent or vibrate. Turning off system touch vibration usually turns off app haptics too. **Launch haptics** is on by default. Turn it off to skip vibrations during the default launch animation while keeping other haptics and the launch sound.
 - **Language**: **System**, **简体中文** or **English**.
 - **Notifications** ([Open](dshgo://open/notifications)): turn on **Allow notifications**, then choose **Turn complete**, **Error or stopped**, **Needs approval**, **Questions for you** and **Show live activity** (progress in the status bar or system island). Remote-host alerts require the app running and connected; sound, banners and lock-screen visibility are managed in system settings.
+  - Turn on **Hide chat details** to show only the status in chat notifications and live activities. Open the chat to review and approve requests. Titles, reply previews and quick approval buttons stay off these cards. On Android, phone control hides app names and action details in progress updates. Pause, stop and required permission prompts remain visible.
+  - To silence one background chat on this device, press and hold the DSH chat in the sidebar and choose **Mute turn results**. This silences completed, failed and stopped turns. Approvals, questions and send failures still follow your usual settings. Press and hold again to choose **Unmute turn results**.
 - **Voice** ([Open](dshgo://open/voice)): choose the **Reading voice** ([Open](dshgo://open/voice-reading), shared by read-aloud, the companion room and voice calls), speech recognition mode (**Automatic**, **DeepSeek**, **System**, **Voice model** or **Another cloud service**), offline voice model downloads, and voice-call options (**Call background**, **Interrupt by speaking**, **Pause before she answers**, **Spoken answers**, **Speakerphone by default**, **Thinking sound** and **Keep call in background**). On iPhone, voice input uses the system recognizer with no local model downloads or live PCM captions yet; voice-call recognition requires a DeepSeek account, API key or cloud recognizer, and background calls stay on by default.
+  - To use Volcengine, open **Reading voice** and choose Doubao 2.0 or 3.0 under **Popular services**. Enter your API key, keep the default voice or enter a voice ID for that version, then tap **Preview**. Each version saves its own key and voice. Previews and read-aloud send the text to Volcengine.
+  - On devices other than iPhone, when connected over SSH or DSH Remote, you can manage the current host’s voice models here. Downloading a model leaves your recognition mode unchanged. Host recognition sends recordings to that host for processing by its model or cloud service.
 - **Performance** ([Open](dshgo://open/performance)): choose **Auto**, **Full** or **Light**, adjust glass blur, interface motion, fluid motion and **Motion details** (when animations are on, toggle **Progressive edge blur**, **Thinking text shimmer**, **Text scramble reveal** and **Dynamic toolbar motion** individually), plus **Refresh rate** (Auto / Max / System; hidden on iPhone, where iOS manages pacing).
 - **Background running** ([Open](dshgo://open/background)): see [Troubleshooting](11-faq.md). Shows when setup is still needed.
 - **System permissions** ([Open](dshgo://open/system-permissions)): review the system permissions each feature uses.
@@ -86,7 +96,7 @@ Put away what you won't use: **Companion room**, **Tavern**, **Pet**, **Whale Is
     - **Installation route** (Android): besides normal installation, you can choose Shizuku or local ADB (same-signer, higher-build updates for this app only, with native confirmation; no root, no Phone control required, and no automatic retry on failure). If the system blocks installs, use **Save the package** in the update window to export the APK to Downloads/DSH-Go and re-sign it manually; re-signed packages break future official in-app updates, so prefer Shizuku or local ADB when available.
     - iOS: no in-app APK self-update; install new releases through your iOS distribution channel.
   - **Check automatically**: on by default, checking on launch or resume at most once per 24 hours after a successful check; skipped versions aren't offered again and nothing installs automatically.
-  - **Star DSH Go on GitHub** and **Open-source licenses**.
+  - **Star DSH Go on GitHub** opens the repository. **Open-source licenses** lists third-party components. **Project license and assets** opens the licensing notes in the repository. **Project contributors** opens the contribution history on GitHub.
 
 ## Permissions
 

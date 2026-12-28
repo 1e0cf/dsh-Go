@@ -677,7 +677,20 @@ class _ResidentUi
     unawaited(presentLine(id: 'route:$sourceId', text: appL10n.companionContinuedOnPhone, emotion: 'neutral', speak: false));
   }
   @override
-  void failed(Object error, {String? retry}) => owner._failure();
+  void failed(Object error, {String? retry}) {
+    owner._failure();
+    // The floating composer was acknowledged when its user line was saved.
+    // A model failure before the first word leaves no reply for _changed to show.
+    final resident = owner._resident;
+    final reply = owner.agent.replyId;
+    if (!owner._fromFloat || owner._sentText != null || reply == null || owner.agent.error == null) return;
+    if (resident == null || !resident.ownsCurrentRun) return;
+    unawaited(
+      resident.deliverReply(reply, owner.agent.text, (epoch) => owner._presentLine(
+        id: reply, text: appL10n.companionFloatFailed, emotion: 'neutral', speak: false, noticeEpoch: epoch,
+      )),
+    );
+  }
   @override
   void controlChanged({required bool own}) => owner._controlChanged();
   @override

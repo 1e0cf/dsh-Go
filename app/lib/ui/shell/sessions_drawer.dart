@@ -13,17 +13,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../remote/agent_engine_bar.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../links/launcher_entries.dart' show RecentShortcut;
 import '../../plugins/native/native_model.dart' show NativeAction;
 import '../../plugins/native/native_state.dart' show nativePluginTitleProvider, nativeSessionActionsProvider;
 import '../../runtime/runtime_bridge.dart';
 import '../../runtime/runtime_state.dart';
 import '../../runtime/local_footprint.dart';
 import '../../state/agent_backend_state.dart';
+import '../../state/android_features.dart' show operatingSystemProvider;
 import '../../state/bots_state.dart';
 import '../../state/connection_state.dart';
 import '../../state/engine_control.dart';
 import '../../state/hosts_state.dart';
+import '../../state/notify_state.dart' show notifyPrefsProvider, resultMuteKey;
 import '../../state/drawer_view_state.dart';
+import '../../state/quick_panel_state.dart';
 import '../../state/session_attention_state.dart';
 import '../../state/session_deletion_state.dart';
 import '../../state/session_list_refresh.dart';
@@ -32,7 +36,7 @@ import '../../state/slim_mode_state.dart';
 import '../../state/read_list_cache.dart';
 import '../../state/read_list_identity.dart';
 import '../../state/workspaces_state.dart';
-import '../bots/bots_page.dart' show BotsPage, UnreadBadge;
+import '../bots/bots_page.dart' show BotsPage, UnreadBadge, showBotShortcuts;
 import '../chat/media/media_format.dart' show chatTitleShown;
 import '../companion/companion_drawer_row.dart';
 import '../companion/companion_page.dart';
@@ -54,6 +58,7 @@ import '../remote/host_switcher.dart' show showHostSheet;
 import '../remote/network_details_sheet.dart' show showRemoteNetworkDetails;
 import '../safe_mode/engine_failure_card.dart';
 import '../safe_mode/safe_mode_banner.dart';
+import '../settings/appearance/icon_shortcut_sheet.dart' show showIconShortcutSheet;
 import '../share/share_entry.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
@@ -149,18 +154,6 @@ class SessionsDrawer extends ConsumerWidget {
     // The drawer stays mounted with the shell: it keeps the unread record
     // following what the person opens and leaves.
     ref.listen(drawerSeenProvider, (_, _) {});
-    // Folders forget conversations the host no longer has.
-    ref.listen(sessionsProvider, (_, next) {
-      if (!next.hasValue || next.isLoading) return;
-      final known = {for (final s in ref.read(sessionsProvider.notifier).allSessions) s.sessionId};
-      if (known.isNotEmpty) unawaited(ref.read(drawerViewProvider.notifier).forgetMissing(known));
-    });
-    // Hidden (closed by a tap, a swipe or back): multi-select ends with it.
-    if (selecting && !TickerMode.valuesOf(context).enabled) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) ref.read(drawerSelectionProvider.notifier).end();
-      });
-    }
     final quick = AppMotion.of(context, AppMotion.quick);
     // A phone on its side: the top of the drawer (brand, search, filters)
     // would leave room for two conversations, so it scrolls away with them.
@@ -168,7 +161,9 @@ class SessionsDrawer extends ConsumerWidget {
     // What WorkspaceSwitcher shows anything for: the host's workspaces, or a
     // read-only list it is keeping on screen meanwhile.
     final switcher =
-        ref.watch(workspacesProvider.select((s) => s.ready)) || ref.watch(drawerScopeProvider)?.readOnly == true;
+        ref.watch(workspacesProvider.select((s) => s.ready)) ||
+        hasAgentFolders(ref) ||
+        ref.watch(drawerScopeProvider)?.readOnly == true;
     // 精简模式: her row goes with her room, and 模式 with the last mode besides 工作
     // (网页界面 is still in 设置 › 界面).
     final companion = ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.companion)));
@@ -251,7 +246,7 @@ class SessionsDrawer extends ConsumerWidget {
           alignment: Alignment.topCenter,
           child: Row(
             children: [
-              Expanded(child: WorkspaceSwitcher(onManage: manageWorkspaces)),
+              Expanded(child: WorkspaceSwitcher(onManage: manageWorkspaces, onChatShown: onClose)),
               _ViewOptionsKey(onClose: onClose),
             ],
           ),
@@ -317,33 +312,7 @@ class SessionsDrawer extends ConsumerWidget {
                   Positioned.fill(
                     child: AnimatedSwitcher(
                       duration: quick,
-                      child: selecting
-                          ? SelectionActionBar(
-                              key: const ValueKey('selecting'),
-                              onMove: () {
-                                if (ref.read(drawerScopeProvider)?.readOnly == false) {
-                                  moveToFolderFlow(
-                                    context,
-                                    ref,
-                                    ref.read(drawerSelectionProvider)?.toList() ?? const [],
-                                  );
-                                }
-                              },
-                              onPin: () {
-                                if (ref.read(drawerScopeProvider)?.readOnly == false) pinSelectionFlow(context, ref);
-                              },
-                              onArchive: () {
-                                if (ref.read(drawerScopeProvider)?.readOnly == false) {
-                                  archiveSelectionFlow(context, ref);
-                                }
-                              },
-                              onDelete: () {
-                                if (ref.read(drawerScopeProvider)?.readOnly == false) {
-                                  unawaited(deleteSelectionFlow(context, ref));
-                                }
-                              },
-                            )
-                          : const SizedBox.shrink(),
+                      child: selecting ? SelectionActionBar.forDrawer(context, ref) : const SizedBox.shrink(),
                     ),
                   ),
                 ],
@@ -491,7 +460,9 @@ class _ViewOptionsKey extends ConsumerWidget {
 
 /// The active host's conversations as the drawer lists them (also the desktop sidebar's).
 class DrawerSessionList extends ConsumerWidget {
-  const DrawerSessionList({super.key, required this.onClose, this.now});
+  const DrawerSessionList({super.key, required this.onClose, this.onProjectChat, this.now});
+
+  final VoidCallback? onProjectChat;
 
   final VoidCallback onClose;
   final DateTime? now;
@@ -499,13 +470,25 @@ class DrawerSessionList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    if (ref.watch(activeAgentBackendProvider) != null) return AgentSessionDrawerList(onClose: onClose);
+    if (ref.watch(activeAgentBackendProvider) != null) {
+      return AgentSessionDrawerList(onClose: onClose, onProjectChat: onProjectChat);
+    }
+    ref.watch(drawerWorkspaceFilingProvider);
+    // Folders forget conversations the host no longer has.
+    ref.listen(sessionsProvider, (_, next) {
+      if (!next.hasValue || next.isLoading) return;
+      final known = {for (final s in ref.read(sessionsProvider.notifier).allSessions) s.sessionId};
+      if (known.isNotEmpty) unawaited(ref.read(drawerViewProvider.notifier).forgetMissing(known));
+    });
+
     final sessions = ref.watch(sessionsProvider);
     if (TickerMode.valuesOf(context).enabled && ModalRoute.isCurrentOf(context) != false) {
       ref.watch(sessionListRefreshProvider(SessionArchiveFilter.active));
     }
     final identity = ref.watch(readListIdentityProvider);
-    final workspace = ref.watch(selectedWorkspaceProvider);
+    final workspace = ref.watch(workspacePrefsProvider.select((p) => p.byProject))
+        ? null
+        : ref.watch(selectedWorkspaceProvider);
     // Null while loading, or while a selected workspace's members haven't
     // arrived (rather than flash every conversation).
     final scope = ref.watch(drawerScopeProvider);
@@ -534,14 +517,13 @@ class DrawerSessionList extends ConsumerWidget {
         final registryCurrent = cache.current(registry, identity, liveConn.client);
         final staleWorkspace =
             prefs.loaded &&
-            prefs.selected != null &&
-            (registry.status == WorkspacesStatus.failed ||
-                (registryCurrent && registry.ready && workspace == null));
+            prefs.filterId != null &&
+            (registry.status == WorkspacesStatus.failed || (registryCurrent && registry.ready && workspace == null));
         if (staleWorkspace) {
-          final staleId = prefs.selected;
+          final staleId = prefs.filterId;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!context.mounted) return;
-            if (ref.read(workspacePrefsProvider).selected == staleId) {
+            if (ref.read(workspacePrefsProvider).filterId == staleId) {
               unawaited(ref.read(workspacePrefsProvider.notifier).select(null));
             }
           });
@@ -558,17 +540,22 @@ class DrawerSessionList extends ConsumerWidget {
     // fold into one row that opens the Bot pages.
     final botReady = ref.watch(dsBotProvider.select((s) => s.ready));
     final showBots = scope.bots.isNotEmpty || (workspace == null && botReady);
-    if (scope.sessions.isEmpty && !showBots && ref.watch(drawerViewProvider).folders.isEmpty) {
+    if (scope.sessions.isEmpty &&
+        !showBots &&
+        ref.watch(drawerViewProvider).folders.isEmpty &&
+        ref.watch(drawerProjectsProvider).isEmpty) {
       if (scope.readOnly) return _Centered(child: Text(readListStatusText(scope.status)));
       return workspace == null ? const _EmptyState() : const _WorkspaceEmptyState();
     }
     return DrawerConversationList(
       now: now,
       onNewChat: onClose,
+      onProjectChat: onProjectChat,
       readOnly: scope.readOnly,
       leading: showBots
           ? DsBotDrawerRow(
               running: scope.bots.any((s) => s.running),
+              onLongPress: () => unawaited(showBotShortcuts(context, ref, onClose)),
               onTap: () {
                 Navigator.of(context).push(BotsPage.route());
                 // Close once the page covers us, so "back" lands on the chat.
@@ -616,6 +603,10 @@ class DrawerSessionList extends ConsumerWidget {
     final organization = ref.read(drawerOrganizationProvider);
     final pinned = organization.isPinned(s.sessionId);
     final inFolder = organization.folderIdFor(s.sessionId) != null;
+    final pictureShortcut = ref.read(operatingSystemProvider) == 'android';
+    final muteKey = deletionOwner == null
+        ? null
+        : resultMuteKey(deletionOwner.host, s.sessionId, sshTarget: deletionOwner.drafts.sshTarget);
     final action = await showAppSheet<Object>(
       context,
       isScrollControlled: true,
@@ -652,6 +643,17 @@ class DrawerSessionList extends ConsumerWidget {
                       title: Text(context.l10n.commonShare),
                       onTap: () => Navigator.pop(sheet, 'share'),
                     ),
+                    if (pictureShortcut)
+                      ListTile(
+                        leading: const Icon(AppIcons.addImage),
+                        title: Text(context.l10n.iconShortcutChatAdd),
+                        onTap: () => Navigator.pop(sheet, 'pictureShortcut'),
+                      ),
+                    ListTile(
+                      leading: const Icon(AppIcons.copy),
+                      title: Text(context.l10n.shellCopySessionId),
+                      onTap: () => Navigator.pop(sheet, 'copyId'),
+                    ),
                     ListTile(
                       leading: const Icon(AppIcons.multiSelect),
                       title: Text(context.l10n.shellMultiSelect),
@@ -672,6 +674,25 @@ class DrawerSessionList extends ConsumerWidget {
                     ),
                   ],
                 ),
+                if (muteKey != null)
+                  SheetGroup(
+                    children: [
+                      Consumer(
+                        builder: (context, ref, _) {
+                          final prefs = ref.watch(notifyPrefsProvider);
+                          final muted = prefs.mutedResults.contains(muteKey);
+                          return ListTile(
+                            leading: Icon(muted ? AppIcons.notificationsOn : AppIcons.notificationsOff),
+                            title: Text(muted ? context.l10n.shellUnmuteResults : context.l10n.shellMuteResults),
+                            subtitle: Text(context.l10n.shellMuteResultsHint),
+                            onTap: prefs.loaded
+                                ? () => Navigator.pop(sheet, muted ? 'unmuteResults' : 'muteResults')
+                                : null,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 _SessionPluginActionGroups(
                   sessionId: s.sessionId,
                   owner: deletionOwner,
@@ -684,25 +705,33 @@ class DrawerSessionList extends ConsumerWidget {
         ),
       ),
     );
-    if (!context.mounted || action == null) return;
+    if (!context.mounted || action == null || deletionOwner == null || !deletionOwner.isCurrent(ref)) return;
     if (action is NativeAction) {
-      if (deletionOwner?.isCurrent(ref) != false) {
-        // DrawerSessionList stays mounted after the sheet closes and across
-        // drawer closes (maintainState) / desktop sidebar folds; never pass
-        // an active chat's composer since the tile may be another session.
-        unawaited(
-          runNativeAction(context, ref, action, scope: DshGoScope(sessionId: s.sessionId), onReveal: onClose),
-        );
-      }
+      // DrawerSessionList stays mounted after the sheet closes and across
+      // drawer closes (maintainState) / desktop sidebar folds; never pass
+      // an active chat's composer since the tile may be another session.
+      unawaited(
+        runNativeAction(
+          context,
+          ref,
+          action,
+          scope: DshGoScope(sessionId: s.sessionId),
+          onReveal: onClose,
+        ),
+      );
       return;
     }
     final messenger = ScaffoldMessenger.maybeOf(context);
     switch (action) {
+      case 'muteResults' || 'unmuteResults':
+        if (muteKey != null && ref.read(sessionsProvider).value?.any((row) => row.sessionId == s.sessionId) == true) {
+          await ref.read(notifyPrefsProvider.notifier).setResultMuted(muteKey, action == 'muteResults');
+        }
       case 'pin' || 'unpin':
         try {
           final notifier = ref.read(workspacesProvider.notifier);
           for (final id in organization.pinTargets(s.sessionId)) {
-            if (!context.mounted || deletionOwner?.isCurrent(ref) != true) return;
+            if (!context.mounted || !deletionOwner.isCurrent(ref)) return;
             await (action == 'pin' ? notifier.pinSession(id) : notifier.unpinSession(id));
           }
         } catch (_) {
@@ -710,8 +739,18 @@ class DrawerSessionList extends ConsumerWidget {
             SnackBar(content: Text(action == 'pin' ? appL10n.shellPinFailed : appL10n.shellUnpinFailed)),
           );
         }
+      case 'copyId':
+        await copySessionId(context, s.sessionId);
       case 'share':
         await shareConversation(context, s.sessionId);
+      case 'pictureShortcut':
+        await showIconShortcutSheet(
+          context,
+          chat: RecentShortcut(sessionId: s.sessionId, title: title, host: deletionOwner.host),
+          isCurrent: () =>
+              deletionOwner.current &&
+              deletionOwner.container.read(sessionsProvider).value?.any((row) => row.sessionId == s.sessionId) == true,
+        );
       case 'folder':
         await moveToFolderFlow(context, ref, [s.sessionId]);
       case 'select':
@@ -719,15 +758,14 @@ class DrawerSessionList extends ConsumerWidget {
       case 'rename':
         final next = await _askTitle(context, s.title?.trim() ?? '');
         if (next == null || next.isEmpty || next == s.title) return;
+        if (!context.mounted || !deletionOwner.isCurrent(ref)) return;
         try {
           await ref.read(sessionsProvider.notifier).rename(s.sessionId, next);
         } catch (_) {
           messenger?.showSnackBar(SnackBar(content: Text(appL10n.shellRenameFailed)));
         }
       case 'delete':
-        if (deletionOwner != null && deletionOwner.isCurrent(ref)) {
-          await deleteSessionsFlow(context, ref, [s.sessionId], owner: deletionOwner);
-        }
+        await deleteSessionsFlow(context, ref, [s.sessionId], owner: deletionOwner);
       case 'archive':
         unawaited(
           scheduleArchiveNotice(context, ref, [
@@ -806,10 +844,11 @@ class _SessionPluginActionGroups extends ConsumerWidget {
 /// text line, 「DS Bot」, then a breathing dot while a Bot works and the
 /// unread count. Opens the Bot pages.
 class DsBotDrawerRow extends ConsumerWidget {
-  const DsBotDrawerRow({super.key, required this.running, required this.onTap});
+  const DsBotDrawerRow({super.key, required this.running, required this.onTap, this.onLongPress});
 
   final bool running;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -817,6 +856,8 @@ class DsBotDrawerRow extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final unread = ref.watch(dsBotInboxProvider.select((i) => i.total));
+    final hasBots = ref.watch(dsBotProvider.select((s) => s.ready && s.team!.bots.isNotEmpty));
+    final shortcuts = hasBots ? onLongPress : null;
     final shape = Squircle.border(AppShape.md);
     return Semantics(
       button: true,
@@ -826,6 +867,8 @@ class DsBotDrawerRow extends ConsumerWidget {
         if (unread > 0) l10n.shellUnreadCount(unread),
       ].join(l10n.shellSemanticsSeparator),
       onTap: onTap,
+      onLongPress: shortcuts,
+      onLongPressHint: shortcuts == null ? null : l10n.shellSelectChats,
       excludeSemantics: true,
       child: Pressable(
         scale: 0.985,
@@ -834,6 +877,7 @@ class DsBotDrawerRow extends ConsumerWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onTap,
+            onLongPress: shortcuts,
             splashFactory: rowSplash(context),
             customBorder: shape,
             child: SizedBox(
@@ -1008,7 +1052,7 @@ class _EmptyState extends ConsumerWidget {
         ),
       );
     }
-    if (EngineFailureCard.visibleFor(status)) {
+    if (ref.watch(homeEngineFailureProvider)) {
       return const SingleChildScrollView(padding: EdgeInsets.fromLTRB(10, 8, 10, 16), child: EngineFailureCard());
     }
     final view = switch (status.phase) {
@@ -1248,8 +1292,10 @@ class IdentityBar extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          _RoundButton(icon: AppIcons.allFeatures, tooltip: l10n.hubSettingsAllFeatures, onTap: onFeatures),
+          if (ref.watch(quickPanelProvider.select((p) => p.showFeaturesButton))) ...[
+            const SizedBox(width: 8),
+            _RoundButton(icon: AppIcons.allFeatures, tooltip: l10n.hubSettingsAllFeatures, onTap: onFeatures),
+          ],
           const SizedBox(width: 8),
           _RoundButton(
             icon: AppIcons.settings,

@@ -11,20 +11,34 @@ import '../../l10n/l10n.dart';
 import '../../state/attachments.dart';
 import '../../state/hive_state.dart';
 import '../common/pressable.dart';
+import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'hive_bits.dart';
 import 'hive_files.dart';
 
+/// Page-owned so a temporary loss of the room does not discard the draft.
+class RoomDraft extends HiveDraft {
+  final composer = GlobalKey<RoomComposerState>();
+  final files = <DraftAttachment>[];
+  String? to;
+}
+
 /// The line to write on in a room, as the chat's own is: whom the words are for, the words
 /// with what goes along, and sending them. What is not sent yet is kept here.
 class RoomComposer extends ConsumerStatefulWidget {
-  const RoomComposer({super.key, required this.room, required this.watch, required this.to, required this.onEverybody});
+  RoomComposer({
+    required this.room,
+    required this.watch,
+    required this.draft,
+    required this.onEverybody,
+    required this.onSendError,
+  }) : super(key: draft.composer);
+
+  final RoomDraft draft;
 
   final HiveRoom room;
   final HiveWatch watch;
-
-  /// Whom the words are for; null: everybody.
-  final RoomSeat? to;
+  final ValueChanged<String?> onSendError;
 
   /// The words are for everybody again.
   final VoidCallback onEverybody;
@@ -34,10 +48,8 @@ class RoomComposer extends ConsumerStatefulWidget {
 }
 
 class RoomComposerState extends ConsumerState<RoomComposer> {
-  final _line = FocusNode(), _draft = TextEditingController();
-
-  /// Pictures and files that go with the next words.
-  final _files = <DraftAttachment>[];
+  final _line = FocusNode();
+  List<DraftAttachment> get _files => widget.draft.files;
 
   /// What this Host takes; null: words alone.
   HiveAttachmentLimits? get _limits => widget.room.source.view.attachments;
@@ -45,7 +57,6 @@ class RoomComposerState extends ConsumerState<RoomComposer> {
   @override
   void dispose() {
     _line.dispose();
-    _draft.dispose();
     super.dispose();
   }
 
@@ -102,26 +113,37 @@ class RoomComposerState extends ConsumerState<RoomComposer> {
   }
 
   Future<bool> _send(String text) async {
-    final files = List.of(_files);
-    final sent = await hiveTry(
-      context,
-      () => widget.watch.say(
+    final draft = widget.draft, files = List.of(_files);
+    widget.onSendError(null);
+    try {
+      await widget.watch.say(
         widget.room.id,
         text.isEmpty ? context.l10n.hiveFilesOnly : text,
-        to: widget.to?.id,
+        to: draft.to,
         attachments: [
           for (final file in files)
             (name: file.name, mediaType: file.mediaType ?? 'application/octet-stream', bytes: file.bytes),
         ],
-      ),
-    );
-    if (sent && mounted) setState(() => _files.removeWhere(files.contains));
-    return sent;
+      );
+    } on DshException catch (error) {
+      if (mounted) widget.onSendError(error.message);
+      return false;
+    }
+    if (files.isNotEmpty) {
+      draft.files.removeWhere(files.contains);
+      draft.composer.currentState?.setState(() {});
+    }
+    return true;
   }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n, limits = _limits, to = widget.to, desk = isDesktop && limits != null;
+    final l10n = context.l10n, limits = _limits, desk = isDesktop && limits != null;
+    // A different device can remove a seat while we're typing. Only an
+    // explicit choice of Everybody may turn the directed draft into a post.
+    final id = widget.draft.to, view = widget.room.view;
+    final to = view.seats[id], expired = id != null && to == null;
+    final former = view.formerSeats[id];
     return GlassSurface(
       tier: GlassTier.chrome,
       borderRadius: const BorderRadius.all(Radius.circular(AppShape.xl)),
@@ -130,6 +152,14 @@ class RoomComposerState extends ConsumerState<RoomComposer> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           HiveFileTray(files: _files, onRemove: (file) => setState(() => _files.remove(file))),
+          if (expired)
+            TextButton.icon(
+              onPressed: widget.onEverybody,
+              icon: const Icon(AppIcons.close, size: 16),
+              label: Text(
+                '${l10n.hiveRecipientKey(former == null ? id : hiveSeatName(former))} · ${l10n.viewUiExpired}',
+              ),
+            ),
           Padding(
             padding: EdgeInsets.fromLTRB(limits == null ? 14 : 7, 7, 7, 7),
             child: Row(
@@ -153,7 +183,7 @@ class RoomComposerState extends ConsumerState<RoomComposer> {
                 ),
                 Expanded(
                   child: HiveInput(
-                    controller: _draft,
+                    controller: widget.draft,
                     height: 40,
                     bare: true,
                     focusNode: _line,
@@ -162,8 +192,10 @@ class RoomComposerState extends ConsumerState<RoomComposer> {
                     hasDesktopClipboardAttachment: desk
                         ? () => ref.read(desktopClipboardProvider).hasAttachment()
                         : null,
-                    hint: hiveSayTo(l10n, to == null ? l10n.hiveEverybody : hiveSeatName(to)),
-                    onSend: _send,
+                    hint: expired
+                        ? l10n.viewUiExpired
+                        : hiveSayTo(l10n, to == null ? l10n.hiveEverybody : hiveSeatName(to)),
+                    onSend: expired ? null : _send,
                   ),
                 ),
               ],

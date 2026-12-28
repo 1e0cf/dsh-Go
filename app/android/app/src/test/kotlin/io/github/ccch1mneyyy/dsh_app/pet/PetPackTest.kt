@@ -250,6 +250,20 @@ class PetPackTest {
         assertEquals(2 * 800L, p.playMsOf(p.animations.getValue("music")))
     }
 
+    @Test fun optionalLandingPlaysOnceThenReturnsToTheWorkingState() {
+        assertNull(PetPack.parse(json).reaction("drop", Random(0)))
+        val pack = PetPack.parse(json.replace("\"drag\": \"drag\"", "\"drag\": \"drag\", \"drop\": \"happy\", \"drop2\": \"waking\""))
+        assertEquals(listOf("happy", "waking"), pack.reactions["drop"])
+        val player = PetPlayer(Random(1))
+        player.setState(pack.primary("working", 1), null, null, now = 0)
+        player.react(pack.reaction("drag")!!, loop = true, now = 0)
+        player.endReaction()
+        val landing = pack.reaction("drop", Random(1))!!
+        player.react(landing, loop = false, now = 1000)
+        assertEquals(landing, player.frame(1000)!!.anim)
+        assertEquals("typing", player.frame(1000 + landing.totalMs)!!.anim.name)
+    }
+
     @Test fun reactionsTakeOneAnimationOrSeveral() {
         val p = PetPack.parse(
             json.replace(

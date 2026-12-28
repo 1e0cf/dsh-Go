@@ -86,6 +86,30 @@ List<ChatRow> check(
 }
 
 void main() {
+  test('detail mode splits large text batches into lazy rows and preserves image strips', () {
+    final cache = ChatRowsCache();
+    final state = ChatState(
+      loading: false,
+      items: [
+        for (var i = 0; i < 100; i++) tool('b$i', 'bash', {'command': 'echo $i'}, result: 'done $i'),
+      ],
+    );
+    expect(cache.update(state, foldTurns: false).single, isA<ToolGroupRow>());
+    final rows = cache.update(state, foldTurns: false, expandTools: true);
+    expect(rows, hasLength(100));
+    expect(rows, everyElement(isA<ToolCallRow>()));
+    expect(cache.index, hasLength(100));
+    expect(cache.update(state, foldTurns: false, expandTools: true), same(rows));
+    expect(cache.update(state, foldTurns: false).single, isA<ToolGroupRow>());
+    final images = ChatState(
+      loading: false,
+      items: [
+        for (var i = 0; i < 20; i++) tool('i$i', 'read_image', {'path': 'private-$i.png'}),
+      ],
+    );
+    expect(cache.update(images, foldTurns: false, expandTools: true).single, isA<ToolGroupRow>());
+  });
+
   test('1000 historical rows and the key index survive each streaming update', () {
     final history = [for (var i = 0; i < 1000; i++) assistant(i, 'History $i')];
     final queued = PendingPrompt(requestId: 'queued', text: 'Next', time: DateTime(2026));

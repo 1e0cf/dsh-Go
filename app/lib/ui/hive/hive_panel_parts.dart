@@ -124,6 +124,7 @@ class HivePanelCell extends ConsumerWidget {
         modeTap = () => unawaited(
           showHiveSeatModeSheet(
             context,
+            phone: device.mobile,
             agentId: cell.agent,
             name: cell.name,
             currentMode: effectiveMode,
@@ -135,6 +136,7 @@ class HivePanelCell extends ConsumerWidget {
         modeTap = () => unawaited(
           showHiveSeatModeSheet(
             context,
+            phone: device.mobile,
             agentId: cell.agent,
             name: cell.name,
             currentMode: effectiveMode,

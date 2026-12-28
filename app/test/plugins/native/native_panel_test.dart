@@ -106,6 +106,48 @@ void main() {
   setUpAll(loadTestFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  for (final brightness in Brightness.values) {
+    testWidgets('a narrow panel keeps two compact statistics together in ${brightness.name} mode', (tester) async {
+      usePhoneView(tester);
+      tester.view.physicalSize = const Size(640, 1688);
+      const metricRow = {
+        'v': 2,
+        'type': 'row',
+        'style': {
+          'columns': [1, 1],
+        },
+        'children': [
+          {'type': 'metric', 'label': '当前周期', 'value': '12'},
+          {'type': 'metric', 'label': '压缩次数', 'value': '5'},
+        ],
+      };
+      Widget page(double scale) => testApp(
+        Scaffold(
+          body: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: const SingleChildScrollView(
+              padding: EdgeInsets.all(16),
+              child: PluginFrame(
+                pluginName: '用量',
+                child: PluginView(view: metricRow),
+              ),
+            ),
+          ),
+        ),
+        brightness: brightness,
+      );
+      await tester.pumpWidget(page(1));
+      final first = find.text('当前周期');
+      final second = find.text('压缩次数');
+      expect(tester.getRect(first).top, tester.getRect(second).top);
+      expect(tester.getSize(first).width, closeTo(tester.getSize(second).width, 1));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(page(2));
+      expect(tester.getRect(second).top, greaterThan(tester.getRect(first).bottom));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   group('planner', () {
     test('a package with a native panel shows it, not its web tab; others unchanged', () {
       final items = plan(inventory());

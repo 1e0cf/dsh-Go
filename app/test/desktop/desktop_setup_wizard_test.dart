@@ -23,6 +23,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../chat/support/harness.dart' show testTheme;
 import 'support.dart';
 
+class _MissingNpm extends FakeDsh {
+  _MissingNpm() : super(const DshPresence());
+
+  @override
+  Future<void> install() async {
+    if (calls.isNotEmpty) return super.install();
+    calls.add('install');
+    state = AsyncError(
+      const DshHttpException(500, 'installing DSH failed: npm was not found on this host.'),
+      StackTrace.current,
+    );
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -268,9 +282,7 @@ void main() {
     expect(find.text('Claude Code'), findsOneWidget);
   });
 
-  testWidgets('Step 1 scans straight from direct local agent host even while activeConnection stays loading', (
-    tester,
-  ) async {
+  Future<void> showDirectScan(WidgetTester tester, FakeDsh Function() presence) async {
     useDesktop(tester, const Size(1180, 760));
     AppLocale.use(AppLocale.zhCN);
 
@@ -284,7 +296,7 @@ void main() {
           thisComputerProvider.overrideWith(
             () => FakeComputer(ThisComputer(phase: ThisComputerPhase.ready, gateway: sampleGateway(devices: const []))),
           ),
-          dshPresenceProvider.overrideWith(() => FakeDsh(const DshPresence(installed: true, running: true))),
+          dshPresenceProvider.overrideWith(presence),
           // Simulate slow `dsh web` that has not finished booting yet.
           activeConnectionProvider.overrideWith((ref) => const AsyncLoading()),
         ],
@@ -300,7 +312,26 @@ void main() {
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+  }
 
+  testWidgets('Step 1 explains missing npm and keeps the DSH install button available', (tester) async {
+    await showDirectScan(tester, _MissingNpm.new);
+    final install = find.byKey(const ValueKey('first-run-install-dsh'));
+    await tester.tap(install);
+    await tester.pump();
+    expect(find.textContaining('npm'), findsOneWidget);
+    expect(install, findsOneWidget);
+    await tester.tap(install);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.textContaining('npm'), findsNothing);
+    expect(install, findsNothing);
+  });
+
+  testWidgets('Step 1 scans straight from direct local agent host even while activeConnection stays loading', (
+    tester,
+  ) async {
+    await showDirectScan(tester, () => FakeDsh(const DshPresence(installed: true, running: true)));
     expect(find.text('找到的都能直接用，也能和手机上的一起干活'), findsOneWidget);
     expect(find.text('DSH'), findsOneWidget);
     expect(find.text('Codex'), findsOneWidget);

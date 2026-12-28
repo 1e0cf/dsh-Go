@@ -32,6 +32,8 @@ You can add DSH to this phone anytime: tap **Install runtime** on the engine pag
 
 Runs command-line tools such as gh and Python on this phone. This row exists only on HarmonyOS, in the Capabilities group of the settings home; it can be turned on only while the local engine runs.
 
+Local Linux is optional. If the app reports missing Linux components, use a HarmonyOS build that includes them. Switch off **Turn on Linux** to stop automatic retries when the engine starts. Restarting the app, changing the proxy or reinstalling Linux cannot supply missing components.
+
 - Turn on **Turn on Linux**. The first time downloads a 3.5 MB base system and installs it, which takes a minute or two; the switch shows the step it is on: downloading the base system, preparing disks, starting, installing tools. After that it starts in seconds.
 - The switch is remembered: left on, Linux comes back on by itself each time the local engine starts.
 - While Linux is on, the app uses roughly 100 MB more memory. Turning it off gives that back; turning it on again then needs the app reopened.

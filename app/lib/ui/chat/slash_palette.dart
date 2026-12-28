@@ -31,6 +31,25 @@ bool slashPickInsertsText(SlashCommand command, {required bool hasSuffix}) =>
     command.kind == SlashCommandKind.skill ||
     ((command.kind == SlashCommandKind.host || command.kind == SlashCommandKind.plugin) && command.takesInput);
 
+/// The completion for both chat composers. Null means run the command now.
+TextEditingValue? slashPickCompletion(
+  SlashCommand command,
+  List<SlashCommand> commands,
+  TextEditingValue value, {
+  bool atCaret = true,
+}) {
+  final caret = atCaret && value.selection.isValid ? value.selection.end : value.text.length;
+  final (:leading, :suffix) = slashCompletionContext(commands, value.text, caret);
+  if (!slashPickInsertsText(command, hasSuffix: suffix.isNotEmpty)) return null;
+  final prefix = '${value.text.substring(0, leading)}/${command.name}';
+  final separator = suffix.isEmpty || !RegExp(r'^\s').hasMatch(suffix) ? ' ' : '';
+  final text = '$prefix$separator$suffix';
+  return TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: prefix.length + 1),
+  );
+}
+
 /// Runs a [SlashCommandKind.plugin] command with [args] on [backend].
 /// Shared by DSH and external-agent chat screens.
 Future<void> runNativeSlashCommand(
@@ -149,9 +168,10 @@ final class PaletteHint extends PaletteContent {
 /// Commands with a [SlashCommand.group] are listed under their headings while
 /// nothing is typed; a filtered list is one ranked list.
 class SlashPalette extends StatelessWidget {
-  const SlashPalette({super.key, required this.content, required this.onPick, this.iconOf = slashIcon});
+  const SlashPalette({super.key, required this.content, required this.onPick, this.iconOf = slashIcon, this.newChat = false});
 
   final PaletteContent content;
+  final bool newChat;
   final ValueChanged<SlashCommand> onPick;
 
   /// A row's icon (an external agent's chat has its own).
@@ -198,12 +218,21 @@ class SlashPalette extends StatelessWidget {
                   command.group!,
                 command,
               ],
+              if (newChat && !typed && !commands.any((c) => c.kind == SlashCommandKind.skill))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 18, 10),
+                  child: Text(
+                    l10n.activitySlashSkillsAfterCreate,
+                    style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
+                  ),
+                ),
             ];
             return ListView.builder(
               shrinkWrap: true,
               padding: const EdgeInsets.symmetric(vertical: rowInset),
               itemCount: rows.length,
               itemBuilder: (context, i) => switch (rows[i]) {
+                final Widget note => note,
                 final String heading => _GroupHeading(heading),
                 final command as SlashCommand => _CommandTile(
                   command: command,

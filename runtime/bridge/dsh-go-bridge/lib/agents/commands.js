@@ -125,7 +125,7 @@ function parseMemberSpec(raw, { allowFirst = false } = {}) {
 /** Default unary snapshot: briefly borrow an attachment and retain no listener. */
 export async function agentSnapshot(hub, key) {
   const attach = await hub.prepareAttachment(key);
-  const { detach, ...view } = attach(() => {});
+  const { detach, ...view } = attach(() => {}, { snapshot: true });
   detach();
   return view;
 }
@@ -197,7 +197,7 @@ export function createAgentCommands(hub, {
     async 'room-made'(message) {
       const room = str(message.room, 64), task = str(message.task, 64), path = str(message.path, 4096);
       if (!room || !task || !path) throw bad('room, task and path are required');
-      return fitting(message, await hub.rooms.made({ room, task, path }), 'too-large', 'file');
+      return fitting(message, await hub.rooms.made({ room, task, path, allowMetadata: message.allowMetadata === true }), 'too-large', 'file');
     },
     async 'room-add'(message) {
       const title = str(message.title, 1000);
@@ -314,7 +314,7 @@ export function createAgentCommands(hub, {
       try { return await hub.answerAsk(key, ask, { option, text }); } catch (error) { throw error instanceof BadAnswer ? bad(error.message) : error; }
     },
     async 'custom-agents'() {
-      return { agents: await hub.customAgents() };
+      return { agents: await hub.customAgents(), canDisableHostMcp: true };
     },
     async 'custom-agent-add'(message) {
       return hub.addCustomAgent(message.agent);
@@ -431,6 +431,12 @@ export function createAgentCommands(hub, {
     async sessions(message) {
       return catalog(str(message.backend, 128) ?? '', { cwd: str(message.cwd), locale: message.lang, cached: message.cached === true });
     },
+    async 'session-archive'(message) {
+      const sessionId = str(message.sessionId, 512);
+      if (!sessionId) throw bad('sessionId is required');
+      await hub.archiveSession(str(message.backend, 128) ?? '', sessionId, folderOf(str(message.cwd)));
+      return {};
+    },
     async preview(message) {
       const sessionId = str(message.sessionId, 512);
       if (!sessionId) throw bad('sessionId is required');
@@ -466,7 +472,7 @@ export function createAgentCommands(hub, {
       return message.feed === true ? hub.view(key) : attach(key);
     },
     async close(message) {
-      await hub.close(str(message.key, 1024) ?? '');
+      await hub.close(str(message.key, 1024) ?? '', { instanceId: message.instanceId });
       return {};
     },
     async 'close-all'(message) {
@@ -475,7 +481,10 @@ export function createAgentCommands(hub, {
       return hub.closeAll(backend);
     },
     async capabilities(message) {
-      return hub.capabilities(str(message.key, 1024) ?? '');
+      return hub.capabilities(str(message.key, 1024) ?? '', { refreshModels: message.refreshModels === true });
+    },
+    'session-fork'(message) {
+      return hub.forkSession(str(message.key, 1024) ?? '');
     },
     handoff(message) {
       return fitting(message, hub.handoff(str(message.key, 1024) ?? ''), 'handoff-too-large', 'handoff');

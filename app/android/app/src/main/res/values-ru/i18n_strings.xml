@@ -173,6 +173,7 @@
     <string name="pet_ask_send">Отправить</string>
     <string name="pet_ask_hold_to_talk">Удерживайте и говорите</string>
     <string name="pet_ask_sending">Отправка</string>
+    <string name="pet_ask_open_draft">Отправка не подтверждена. Нажмите, чтобы открыть черновик в новом чате.</string>
     <string name="pet_ask_failed">Не отправлено</string>
     <string name="pet_ask_listening">Слушаю. Отпустите для завершения</string>
     <string name="pet_ask_transcribing">Распознавание</string>

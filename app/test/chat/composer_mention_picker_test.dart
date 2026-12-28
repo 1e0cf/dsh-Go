@@ -19,6 +19,7 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/composer_fakes.dart';
 import 'support/harness.dart';
@@ -91,6 +92,7 @@ Future<void> _settle(WidgetTester tester) async {
 TextEditingController _draft(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField)).controller!;
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   setUpAll(() async {
     await loadTestFonts();
     await WhaleSprites.load();

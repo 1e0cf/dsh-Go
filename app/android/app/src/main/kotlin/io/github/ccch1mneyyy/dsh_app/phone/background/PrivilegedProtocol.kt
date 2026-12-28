@@ -104,6 +104,7 @@ object Proto {
     const val PREVIEW_STATE = "previewState"
     const val PREVIEW_GENERATION = "previewGeneration"
     const val PREVIEW_SEQUENCE = "previewSequence"
+    const val PREVIEW_POLL_MS = "previewPollMs"
     const val PREVIEW_REASON = "previewReason"
     const val PREVIEW_BYTES = "previewBytes"
     const val PREVIEW_WIDTH = "previewWidth"

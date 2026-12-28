@@ -34,6 +34,47 @@ class PhonePromptTest {
         assertNotNull(EnginePhonePrompt.parse(map + ("text" to "x".repeat(4096)) + ("host" to "x".repeat(2048))))
     }
 
+    @Test fun aFoldedHandoffKeepsWaitingUntilExpandedAndExplicitlyContinued() {
+        val t = begin(kind = PromptKind.HANDOFF)
+        val p = shown(t)
+        val deadline = t.deadline
+        p.toggleHandoff()
+        assertTrue(p.handoffFolded)
+        assertFalse(p.choose(PromptChoice.CONTINUE))
+        assertTrue(p.live)
+        now += 1_000
+        p.toggleHandoff()
+        assertFalse(p.handoffFolded)
+        assertEquals(deadline, t.deadline)
+        assertTrue(p.live)
+        assertTrue(p.choose(PromptChoice.CONTINUE))
+        assertEquals(PromptOutcome.CONTINUE, t.finalResult().outcome)
+    }
+
+    @Test fun stopAndTheExistingTimeoutStillApplyWhenFolded() {
+        val stopped = begin(kind = PromptKind.HANDOFF)
+        val p = shown(stopped)
+        p.toggleHandoff()
+        assertTrue(p.choose(PromptChoice.STOP))
+        assertEquals(PromptOutcome.STOPPED, stopped.finalResult().outcome)
+        val pending = begin(id = "next", kind = PromptKind.HANDOFF)
+        val current = shown(pending)
+        current.toggleHandoff()
+        now = pending.deadline
+        assertFalse(current.live)
+        assertEquals(PromptOutcome.TIMEOUT, pending.finalResult().outcome)
+    }
+
+    @Test fun approvalsAndNonOverlayPromptsCannotBeFolded() {
+        val approval = shown(begin())
+        approval.toggleHandoff()
+        assertFalse(approval.handoffFolded)
+        assertTrue(approval.choose(PromptChoice.REJECT))
+        val dialog = shown(begin(id = "next", kind = PromptKind.HANDOFF), PromptSurface.APP)
+        dialog.toggleHandoff()
+        assertFalse(dialog.handoffFolded)
+    }
+
     @Test fun reviewNeverAuthorizesEvenIfAnotherSurfaceSendsAnAllowAction() {
         val t = begin(kind = PromptKind.REVIEW); val p = shown(t)
         for (choice in listOf(PromptChoice.ALLOW_ONCE, PromptChoice.ALLOW_APP, PromptChoice.ALLOW_VISUAL, PromptChoice.CONTINUE)) {

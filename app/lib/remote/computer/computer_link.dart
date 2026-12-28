@@ -37,6 +37,16 @@ class ComputerLink implements HostLink {
        _connectClient = connectClient ?? _defaultConnector,
        _backoff = backoff ?? Backoff() {
     road.onBroken = (reason) => _lost(_roadError(reason));
+    if (road is GatewayRoad) {
+      road.onPathMeasured = () {
+        if (_status.isConnected && _status.path != road.observedPath) _connected();
+      };
+      road.onHandover = () {
+        _missed = 0;
+        _agents?.resetHttpPool();
+        if (_client?.carrier case DshHttpCarrier(:final connection)) connection.resetHttpPool();
+      };
+    }
     _kickSub = kicks?.listen((_) => kick());
   }
 
@@ -118,6 +128,16 @@ class ComputerLink implements HostLink {
 
   void _checkOpen() {
     if (_closed) throw StateError('link closed');
+  }
+
+  void _connected() {
+    _emit(
+      HostLinkStatus(
+        HostLinkPhase.connected,
+        completed: HostLinkStep.values.toSet(),
+        path: _road is GatewayRoad ? _road.observedPath : null,
+      ),
+    );
   }
 
   @override
@@ -237,7 +257,7 @@ class ComputerLink implements HostLink {
       }
       client ??= _useAgentsOnly(address);
       _checkOpen();
-      _emit(HostLinkStatus(HostLinkPhase.connected, completed: HostLinkStep.values.toSet()));
+      _connected();
       _road.onConnected();
       _startProbe();
       return client;
@@ -259,6 +279,7 @@ class ComputerLink implements HostLink {
   Future<DshOnComputer?> _findDsh(DshConnection agents, {bool startIfStopped = true}) async {
     try {
       final seen = await agents.dshOnComputer();
+      if (_closed || !identical(agents, _agents)) return null;
       _dshInstalled = seen.installed;
       if (!seen.installed) return null;
       if (seen.usable) return seen;
@@ -270,7 +291,7 @@ class ComputerLink implements HostLink {
   }
 
   /// The client of the DSH at [dsh]; the one already there when nothing changed.
-  Future<DshClient> _useDsh(Uri base, DshOnComputer dsh) async {
+  Future<DshClient?> _useDsh(Uri base, DshOnComputer dsh) async {
     final key = '$base ${dsh.token}';
     final existing = _client;
     if (existing != null && _hasDsh && _clientKey == key && !_needsRelogin) {
@@ -278,22 +299,21 @@ class ComputerLink implements HostLink {
       existing.mux.reconnect();
       return existing;
     }
+    final agents = _agents;
     final DshClient client;
     try {
       client = await _connectClient(baseUri: base, token: dsh.token!, hostHeader: '127.0.0.1:${dsh.port}');
     } on DshHttpException catch (e) {
-      throw HostLinkError(
-        HostLinkErrorKind.loginFailed,
-        e.statusCode == 401 ? appL10n.remoteErrDshTokenRejected : appL10n.remoteErrDshSignIn,
-        detail: e.statusCode == 401 ? null : '$e',
-        retryable: e.statusCode != 401,
-      );
+      throw HostLinkError.dshHandshake(e, retryable: true);
     } on DshException catch (e) {
       throw HostLinkError(HostLinkErrorKind.tunnelFailed, appL10n.remoteErrDshTunnel, detail: '$e', retryable: true);
     }
-    if (_closed) {
+    // The gateway can reconnect on the same local port during a DSH login.
+    // Publishing the old result would close the new session's working client.
+    if (_closed || !identical(agents, _agents)) {
       await client.close().catchError((_) {});
-      throw StateError('link closed');
+      _checkOpen();
+      return null;
     }
     _needsRelogin = false;
     _publish(client, key, hasDsh: true);
@@ -390,9 +410,7 @@ class ComputerLink implements HostLink {
     _dshStartSkipped = false;
     final agents = this.agents ?? (throw StateError('the computer is not connected'));
     bool stillActive() => !_closed && identical(agents, _agents);
-    if (install) {
-      _dshInstalled = true;
-    } else if (!_dshInstalled) {
+    if (!install && !_dshInstalled) {
       // Re-probe when a prior cold-start probe failed or saw DSH absent so a
       // transient probe failure never strands lazy DSH startup.
       final seen = await agents.dshOnComputer();
@@ -404,12 +422,13 @@ class ComputerLink implements HostLink {
         if (!stillActive()) return;
         await _useDsh(base, seen);
         if (!stillActive()) return;
-        _emit(HostLinkStatus(HostLinkPhase.connected, completed: HostLinkStep.values.toSet()));
+        _connected();
         return;
       }
     }
     var dsh = install ? await agents.installDshOnComputer() : await agents.startDshOnComputer();
     if (!stillActive()) return;
+    if (install) _dshInstalled = dsh.installed;
     if (!dsh.usable) dsh = await agents.startDshOnComputer();
     if (!stillActive()) return;
     if (!dsh.usable) throw StateError('the DSH did not start');
@@ -417,7 +436,7 @@ class ComputerLink implements HostLink {
     if (!stillActive()) return;
     await _useDsh(base, dsh);
     if (!stillActive()) return;
-    _emit(HostLinkStatus(HostLinkPhase.connected, completed: HostLinkStep.values.toSet()));
+    _connected();
   }
 
   // ---------------------------------------------------------------------------
@@ -428,16 +447,23 @@ class ComputerLink implements HostLink {
     _probe = Timer.periodic(probeEvery, (_) => unawaited(_probeTick()));
   }
 
-  Future<bool> _ping(Duration timeout) async {
+  Future<bool> _ping(Duration timeout, {bool resume = false}) async {
     final agents = _agents;
     if (agents == null || _closed) return false;
+    // Handover keeps the same agents connection but retires its sockets.
+    final gateway = _road is GatewayRoad ? _road : null;
+    final path = gateway?.currentPath;
+    bool current() => !_closed && identical(agents, _agents) && (gateway == null || gateway.isProbeCurrent(path));
     try {
       await agents.agentHostPing(timeout: timeout);
+      if (!current()) return false;
       _missed = 0;
       return true;
     } catch (_) {
+      if (!current()) return false;
       _missed++;
-      if (_missed >= 2 && identical(agents, _agents)) {
+      if (resume || _missed >= 2) {
+        if (resume) _backoff.reset();
         _lost(HostLinkError(HostLinkErrorKind.unreachable, appL10n.computerErrUnreachable(_label), retryable: true));
       }
       return false;
@@ -541,14 +567,7 @@ class ComputerLink implements HostLink {
     switch (_status.phase) {
       case HostLinkPhase.connected:
         // The network may have changed under the gateway: a quick question tells whether it survived.
-        unawaited(() async {
-          if (!await _ping(const Duration(seconds: 5))) {
-            _backoff.reset();
-            _lost(
-              HostLinkError(HostLinkErrorKind.unreachable, appL10n.computerErrUnreachable(_label), retryable: true),
-            );
-          }
-        }());
+        unawaited(_ping(const Duration(seconds: 5), resume: true));
       case HostLinkPhase.reconnecting:
         _backoff.reset();
         _delay.skip();

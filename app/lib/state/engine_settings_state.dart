@@ -583,7 +583,7 @@ class EngineSettingsController extends AsyncNotifier<EngineSettings?> {
     _writable = true;
     _pending.clear();
     _queues.clear();
-    if (conn == null) return null;
+    if (conn == null || (conn.isThisComputer && !conn.hasDsh)) return null;
     final client = conn.client;
     final sub = client.hostEvents.listen((event) {
       if (!ref.mounted || !identical(origin, _origin)) return;
@@ -1196,7 +1196,7 @@ class InventorySnapshot {
 /// refreshed on plugin changes. Null while not connected.
 final pluginInventoryProvider = FutureProvider.autoDispose<InventorySnapshot?>((ref) async {
   final conn = ref.watch(activeConnectionProvider.select((c) => c.value));
-  if (conn == null) return null;
+  if (conn == null || (conn.isThisComputer && !conn.hasDsh)) return null;
   final client = conn.client;
   final sub = client.pluginManagerEvents.listen((event) {
     if (event is PluginManagerChangedEvent) ref.invalidateSelf();

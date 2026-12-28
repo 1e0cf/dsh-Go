@@ -39,7 +39,8 @@ class PhoneLinkView {
   final String? failure;
   final PhoneLinkStep? failedStep;
 
-  /// A connection check passed since the page opened.
+  /// Immediate acknowledgement for a reply without lastCheck. A new native
+  /// snapshot supersedes it, including when pairing changes clear lastCheck.
   final bool checked;
 
   bool get busy => status?.operationPending ?? false;
@@ -72,14 +73,14 @@ class PhoneLinkController extends Notifier<PhoneLinkView> {
 
   void _show(PhoneLinkStatus status) {
     if (!ref.mounted) return;
-    state = PhoneLinkView(status: status, failure: state.failure, failedStep: state.failedStep, checked: state.checked);
+    state = PhoneLinkView(status: status, failure: state.failure, failedStep: state.failedStep);
   }
 
   /// Starts [step]; the native side asks whatever it needs to. One at a time.
   Future<void> run(PhoneLinkStep step) async {
     final api = _api;
     if (api == null || state.busy) return;
-    state = PhoneLinkView(status: state.status, checked: state.checked && step != PhoneLinkStep.clearPairing);
+    state = PhoneLinkView(status: state.status);
     PhoneLinkResult result;
     try {
       result = await switch (step) {
@@ -105,7 +106,7 @@ class PhoneLinkController extends Notifier<PhoneLinkView> {
       status: result.status ?? state.status,
       failure: failed ? result.code : null,
       failedStep: failed ? step : null,
-      checked: (step == PhoneLinkStep.check || step == PhoneLinkStep.mount) ? result.ok : state.checked,
+      checked: result.ok && (step == PhoneLinkStep.check || step == PhoneLinkStep.mount),
     );
     if (result.status == null) unawaited(refresh());
   }
@@ -134,10 +135,6 @@ class PhoneLinkController extends Notifier<PhoneLinkView> {
     }
     if (!ref.mounted) return;
     final failed = !result.ok && !result.cancelled;
-    state = PhoneLinkView(
-      status: result.status ?? state.status,
-      failure: failed ? result.code : null,
-      checked: state.checked,
-    );
+    state = PhoneLinkView(status: result.status ?? state.status, failure: failed ? result.code : null);
   }
 }

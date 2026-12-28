@@ -48,7 +48,11 @@ Providers come in three groups:
 3. Tap **Fetch models** and select the models you want. If the service lists none, tap **Add manually** and enter the **Model ID**.
 4. Add at least one model, then tap **Save**.
 
+With the local gateway, the Base URL can also use HTTP on the host or a trusted private network, such as `http://192.168.1.50:11434/v1`. Check that the machine running the gateway can reach the address. Enter the key in the API key field. Direct connections follow the provider’s own address requirements.
+
 Your new models now appear in **Choose model**.
+
+Press and drag a custom provider to reorder it. In the provider’s details you can also drag its models. The model picker follows this order. The order is saved on this device for each host and leaves the default model and provider configuration unchanged.
 
 ## Model settings
 
@@ -78,3 +82,11 @@ Tap DeepSeek under **Official**, or the account card at the top of Settings ([Op
 
 - **Sign in with DeepSeek**: sign in with your browser. Needs DSH installed on this phone.
 - **DeepSeek API key**: enter one if you haven't; otherwise **Replace key** or **Clear**. Clearing while this phone's engine is running deletes the engine's key too. If the engine isn't running, the engine keeps its key; remove it in DSH Web's model settings.
+
+## Custom model windows for the external Codex agent
+
+When Codex starts on a custom channel, the host checks the provider's context and input limits for the models you added. It uses the smaller limit if both are available. If the provider only gives a total context length, Codex reserves some space for output and tools.
+
+If the provider omits these limits, edit the channel and expand **Advanced**. Under **Codex input limit (tokens)**, select a model and enter the usable input token count confirmed by your provider. Clear the value to restore automatic discovery. You can also edit `DSH_GO_CODEX_MODEL_WINDOWS` in **Extra environment**, for example `{"workbuddy/deepseek-v4.1-flash":1000000}`. Manual values take precedence.
+
+Save, then open a new Codex chat to use the new limit. After a gateway switch, new requests go to the new channel immediately. Running Codex chats keep their previous limit until you restart them. You can wait for the current task to finish before restarting. Built-in models and any `model_catalog_json` you set in Codex stay unchanged. Older Codex versions that cannot export the bundled catalog keep their own defaults.

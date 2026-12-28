@@ -85,7 +85,7 @@ PluginBundle? pluginConfigBundleOf(List<PluginBundle>? bundles, String ns) =>
 DshWebTarget pluginConfigWebTarget(String ns, {required String title, List<PluginBundle>? bundles}) {
   final bundle = pluginConfigBundleOf(bundles, ns);
   if (bundle == null) return DshWebTarget(pluginItem: [title, ns]);
-  return DshWebTarget(pluginItem: [...?bundle.meta?.title?.all, bundle.name]);
+  return DshWebTarget(pluginItem: [...?bundle.meta?.title?.all, bundle.name], pluginPackage: bundle.name);
 }
 
 /// Which choice rows of [layout] draw as capsules now (an unset optional

@@ -17,12 +17,12 @@ String? workshopErrorText(L10n l10n, String? code) => code == null ? null : work
 String workshopErrorLine(L10n l10n, String code) => switch (code) {
   'workshop_network' || 'workshop_download_unavailable' => l10n.workshopErrorNetwork,
   'workshop_timeout' => l10n.workshopErrorTimeout,
+  'workshop_capacity' => l10n.workshopErrorCapacity,
   'workshop_http' ||
   'workshop_redirect' ||
   'workshop_storage_unavailable' ||
   'workshop_state_invalid' ||
   'workshop_state_conflict' ||
-  'workshop_capacity' ||
   'workshop_moc_policy_unavailable' => l10n.workshopErrorServer,
   'workshop_rate_limited' => l10n.workshopErrorRateLimited,
   'workshop_bad_response' ||

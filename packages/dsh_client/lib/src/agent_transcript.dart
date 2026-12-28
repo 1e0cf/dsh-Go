@@ -206,6 +206,7 @@ class AgentTranscript {
   final _items = <String, ChatItem>{};
   final _attemptRow = <String, String>{};
   final _toolRow = <String, String>{};
+  final _stepCalls = <String, List<Object?>>{};
   final _approvals = <String, ApprovalRequest>{};
   final _questions = <String, UserQuestionRequest>{};
   final _userIds = <String>{};
@@ -324,6 +325,7 @@ class AgentTranscript {
     _items.clear();
     _attemptRow.clear();
     _toolRow.clear();
+    _stepCalls.clear();
     _approvals.clear();
     _questions.clear();
     _userIds.clear();
@@ -397,10 +399,16 @@ class AgentTranscript {
 
   // ── events ────────────────────────────────────────────────────────────────
 
+  // Older Claude hosts can include a local command's placeholder in replay.
+  void _noteModel(JsonMap event) {
+    final id = asString(event['model']);
+    if (id != null && id != '<synthetic>') model = id;
+  }
+
   void _apply(JsonMap event) {
     switch (asString(event['type'])) {
       case 'session.ready':
-        model = asString(event['model']) ?? model;
+        _noteModel(event);
         cwd = asString(event['cwd']) ?? cwd;
         mode = asString(event['permissionMode']) ?? asString(event['mode']) ?? mode;
         if (event.containsKey('syntheticBypass') || event.containsKey('synthetic')) {
@@ -423,7 +431,7 @@ class AgentTranscript {
       case 'session.status':
         status = asString(event['status']) ?? status;
       case 'model.changed':
-        model = asString(event['model']) ?? model;
+        _noteModel(event);
       case 'effort.changed':
         effort = asString(event['effort']);
       case 'mode.changed':
@@ -631,14 +639,34 @@ class AgentTranscript {
 
   // ── turns ─────────────────────────────────────────────────────────────────
 
-  void _turnEnd(JsonMap event) {
+  /// The Host is idle although the log missed the end of the current turn.
+  /// Keep partial output without claiming a successful or failed result.
+  bool settleRunning() {
+    var changed = running;
+    _stopStreaming();
+    final now = DateTime.now();
+    for (final turn in _turns.values) {
+      if (turn.end != null) continue;
+      turn.close(++_cursor, now, null);
+      changed = true;
+    }
+    return changed;
+  }
+
+  void _stopStreaming() {
+    _stepCalls.clear();
     if (status == 'running' || status == 'requires-action') status = 'idle';
-    final turn = _turnOf(event);
     _openTurn = null;
     for (final key in _attemptRow.values.toList()) {
       final item = _items[key];
       if (item is AssistantChatItem && item.streaming) _put(key, _assistant(item, streaming: false, interrupted: true));
     }
+  }
+
+  void _turnEnd(JsonMap event) {
+    final turn = _turnOf(event);
+    // An older turn can end after the following one started.
+    if (_openTurn == null || identical(turn, _open)) _stopStreaming();
     final reason = asMapOrEmpty(event['reason']);
     final kind = asString(reason['kind']) ?? 'completed';
     final cost = asMap(event['cost']);
@@ -806,6 +834,7 @@ class AgentTranscript {
       asMap(event['presentation']),
     );
     if (normal.hidden) {
+      if (normal.args?['steps'] case final List<Object?> steps) _stepCalls[callId] = steps;
       _remove(key);
       return;
     }
@@ -843,6 +872,24 @@ class AgentTranscript {
   void _toolResult(JsonMap event) {
     final callId = asString(event['callId']);
     final failed = event['isError'] == true;
+    // Older agy hosts omit todo.write when a step says "done". Commit only
+    // acknowledged calls. An explicit todo.write follows and takes precedence.
+    final steps = _stepCalls.remove(callId);
+    if (!failed && steps != null) {
+      final items = [
+        for (final step in steps)
+          if (step case {'title': final String title, 'status': final String status})
+            (
+              content: title,
+              status: switch (status) {
+                'done' || 'skipped' || 'completed' => 'completed',
+                'in_progress' => 'in_progress',
+                _ => 'pending',
+              },
+            ),
+      ];
+      if (items.isNotEmpty || steps.isEmpty) todos = items;
+    }
     _turns[asInt(event['turn']) ?? _openTurn]?.toolEnd(callId, _time(event), failed);
     _setTool(callId, (tool) {
       final result = _resultOf(tool, event);
@@ -1256,7 +1303,7 @@ class AgentTranscript {
         }, meta: tool.isEmpty || tool == 'spawnAgent' ? null : {'collab': tool});
       case 'update_steps':
         // agy's step list feeds the to-do dock, as Claude's Task* tools do.
-        return const _Normal.hidden();
+        return _Normal.hidden(args);
       case 'TodoWrite':
         return to('todo_write', {'todos': args['todos']});
       case 'TaskCreate' || 'TaskUpdate' || 'TaskList' || 'TaskGet':
@@ -1304,7 +1351,7 @@ class AgentTranscript {
 
 class _Normal {
   const _Normal(this.name, this.args, this.meta) : hidden = false;
-  const _Normal.hidden() : name = '', args = null, meta = null, hidden = true;
+  const _Normal.hidden([this.args]) : name = '', meta = null, hidden = true;
 
   final String name;
   final Map<String, Object?>? args;
@@ -1376,7 +1423,7 @@ class _Turn {
     );
   }
 
-  void close(int seq, DateTime time, TurnEndReason reason) {
+  void close(int seq, DateTime time, TurnEndReason? reason) {
     endSeq = seq;
     end = time;
     this.reason = reason;

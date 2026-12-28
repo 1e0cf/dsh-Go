@@ -80,25 +80,28 @@ Future<void> openVoiceCall(
 }) async {
   final container = ProviderScope.containerOf(context, listen: false);
   container.read(readAloudProvider.notifier).stop();
-  await Navigator.of(context).push(
-    PageRouteBuilder<void>(
-      opaque: true,
-      fullscreenDialog: true,
-      transitionDuration: AppMotion.of(context, const Duration(milliseconds: 520)),
-      reverseTransitionDuration: AppMotion.of(context, AppMotion.collapse),
-      pageBuilder: (_, _, _) => VoiceCallPage(title: title, conversation: conversation, backdrop: backdrop),
-      transitionsBuilder: (_, animation, _, child) {
-        final curve = CurvedAnimation(parent: animation, curve: AppMotion.enter, reverseCurve: AppMotion.exit);
-        // Opening: the page rises out of the dark.
-        return FadeTransition(
-          opacity: curve,
-          child: ScaleTransition(scale: Tween(begin: 1.06, end: 1.0).animate(curve), child: child),
-        );
-      },
-    ),
+  final route = PageRouteBuilder<void>(
+    opaque: true,
+    fullscreenDialog: true,
+    transitionDuration: AppMotion.of(context, const Duration(milliseconds: 520)),
+    reverseTransitionDuration: AppMotion.of(context, AppMotion.collapse),
+    pageBuilder: (_, _, _) => VoiceCallPage(title: title, conversation: conversation, backdrop: backdrop),
+    transitionsBuilder: (_, animation, _, child) {
+      final curve = CurvedAnimation(parent: animation, curve: AppMotion.enter, reverseCurve: AppMotion.exit);
+      // Opening: the page rises out of the dark.
+      return FadeTransition(
+        opacity: curve,
+        child: ScaleTransition(scale: Tween(begin: 1.06, end: 1.0).animate(curve), child: child),
+      );
+    },
   );
-  // Off the call: its conversation is no longer the one being heard (ChatCallConversation set it).
-  container.read(callChatProvider.notifier).set(null);
+  container.read(voiceCallOpenProvider.notifier).set(true);
+  try {
+    await Navigator.of(context).push(route);
+  } finally {
+    container.read(voiceCallOpenProvider.notifier).set(false);
+    container.read(callChatProvider.notifier).set(null);
+  }
 }
 
 class VoiceCallPage extends ConsumerStatefulWidget {
@@ -224,7 +227,13 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage> with WidgetsBindi
     ref.listenManual(voiceSettingsProvider, (_, _) => unawaited(_call.refreshRecognizer()));
     ref.listenManual(cloudAsrProvider, (_, _) => unawaited(_call.refreshRecognizer()));
     ref.listenManual(callSettingsProvider.select((s) => s.pause), (_, pause) => _call.setPause(pause));
+    ref.listenManual(callSettingsProvider.select((s) => s.bargeIn), (_, on) => _call.setBargeIn(on));
     ref.listenManual(callSettingsProvider.select((s) => s.background), (_, on) => unawaited(_call.setBackground(on)));
+    ref.listenManual(
+      callSettingsProvider.select((s) => s.idleMinutes),
+      (_, minutes) => _call.setIdleMinutes(minutes),
+      fireImmediately: true,
+    );
     // Felt only: the call's sounds are the microphone's own, as it opens and closes (_arrived).
     Feel.haptic(Haptic.press);
     _enter.forward();
@@ -323,10 +332,8 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage> with WidgetsBindi
         ref.read(callChatProvider.notifier).set((host: ref.read(activeHostProvider), sessionId: id));
       }
     }
-    final found = liveWordsModel(ref).then<({StreamingAsrModel model, NativeTrial? trial})?>(
-      (v) => v,
-      onError: (Object _) => null,
-    );
+    final found = liveWordsModel(ref)
+        .then<({StreamingAsrModel model, NativeTrial? trial})?>((v) => v, onError: (Object _) => null);
     _callConnect = ref.read(usageStatsProvider.notifier).beginOperation(UsageOperation.callConnect);
     await _call.start();
     await _startLiveWords(pending: found);
@@ -480,6 +487,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage> with WidgetsBindi
                       ? l10n.speechCallEndNoRecognizerSignedIn
                       : l10n.speechCallEndNoRecognizer),
           CallEnd.background => l10n.speechCallEndBackground,
+          CallEnd.idle => l10n.speechCallEndIdle,
           CallEnd.failed => l10n.speechCallEndFailed,
           CallEnd.hungUp || null => l10n.speechCallEnded,
         },
@@ -721,7 +729,9 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage> with WidgetsBindi
                         CallStatus(
                           text: status,
                           dots: dots,
-                          color: ended && _call.ended != CallEnd.hungUp ? ink.warn : null,
+                          color: ended && _call.ended != CallEnd.hungUp && _call.ended != CallEnd.idle
+                              ? ink.warn
+                              : null,
                         ),
                       ),
                       const SizedBox(height: 14),

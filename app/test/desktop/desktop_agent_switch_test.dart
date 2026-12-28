@@ -37,6 +37,7 @@ import '../shell/adaptive/support.dart';
 import 'support.dart';
 
 const _allInstalledWithAcpDsh = [
+  AgentBackendInfo(id: 'dsh', label: 'DSH', acp: false, installed: true, auth: 'ok'),
   AgentBackendInfo(id: 'acp:dsh', label: 'DSH', acp: true, installed: true, auth: 'ok', version: '0.3.0-rc.1'),
   AgentBackendInfo(id: 'claude', label: 'Claude Code', acp: false, installed: true, auth: 'ok', version: '2.1.346'),
   AgentBackendInfo(id: 'codex', label: 'Codex', acp: false, installed: true, auth: 'ok', version: '0.177.4'),
@@ -44,6 +45,7 @@ const _allInstalledWithAcpDsh = [
 ];
 
 const _knownWithAcpDsh = [
+  KnownAgent(id: 'dsh', label: 'DSH'),
   KnownAgent(id: 'acp:dsh', label: 'DSH'),
   KnownAgent(id: 'claude', label: 'Claude Code'),
   KnownAgent(id: 'codex', label: 'Codex'),
@@ -125,6 +127,19 @@ void main() {
     freezeClocks();
   });
   tearDown(thawClocks);
+
+  test('DSH routes through native web, ACP or standalone Remote without matching labels', () {
+    const remote = KnownAgent(id: 'dsh', label: 'DSH');
+    const acp = KnownAgent(id: 'acp:dsh', label: 'DSH');
+    const other = KnownAgent(id: 'custom', label: 'DSH');
+    List<String?> ids(bool native, List<KnownAgent> known) =>
+        resolveAgentEngineOptions(known: known, dshLabel: 'DSH', hasNativeDsh: native).map((o) => o.backendId).toList();
+    expect(ids(true, [remote, acp, other]), [null, 'custom']);
+    expect(ids(true, [remote, acp]), isEmpty);
+    expect(ids(false, [remote, acp, other]), ['acp:dsh', 'custom']);
+    expect(ids(false, [acp, remote]), ['acp:dsh']);
+    expect(ids(false, [remote]), ['dsh']);
+  });
 
   testWidgets('desktop sidebar dedupes acp:dsh and switches agents in 1 click at 256px', (tester) async {
     final container = await _pumpDesktop(

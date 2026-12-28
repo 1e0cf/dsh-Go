@@ -174,6 +174,9 @@ class _FixedActiveHost extends ActiveHostController {
 
   @override
   HostRef build() => _initial;
+
+  @override
+  void select(HostRef host) => state = host;
 }
 
 class _FixedComputers extends ComputersController {
@@ -183,6 +186,8 @@ class _FixedComputers extends ComputersController {
 
   @override
   ComputersState build() => ComputersState(computers: _computers, loaded: true);
+
+  void unpairAll() => state = const ComputersState(computers: [], loaded: true);
 }
 
 class _FixedHosts extends HostsController {
@@ -261,6 +266,35 @@ void main() {
     final reply = events.lastWhere((event) => event.about == 'a2');
     expect((reply.ask, reply.headline), (false, '好，我这边一起改。'));
     expect(events.where((event) => event.kind == HiveEventKind.need).single.text, '这次用哪一把签名密钥？');
+  });
+
+  test('the replay histogram and room activity follow the log even across a hidden clock jump', () {
+    final sources = hiveSampleAcross();
+    final log = sources.first.view.rooms['r9']!;
+    for (final (clock, node, time, body) in [
+      (1000, 'pc', hiveNow - 500, {'say': 'question'}),
+      (1001, 'pc', hiveNow, {'paused': false}),
+      (1002, 'phone', hiveNow - 1000, {'say': 'answer'}),
+    ]) {
+      log.know(
+        RoomRecord.fromJson({
+          'id': '$clock.$node',
+          'at': [clock, node],
+          'time': time,
+          'by': node == 'pc' ? 'codex' : 'dsh',
+          ...body,
+        })!,
+      );
+    }
+    final before = HiveModel.of(sources, until: hiveNow - 1);
+    expect(before.events.last.text, 'question');
+    expect(before.events.map((event) => event.text), isNot(contains('answer')));
+    final live = HiveModel.of(sources);
+    expect(live.events.last.text, 'answer');
+    expect(live.events.last.time, hiveNow - 1000);
+    expect(live.events.last.replayTime, hiveNow);
+    expect(live.rooms.single.last, hiveNow);
+    expect(HiveModel.of(sources, until: hiveNow).events.last.text, 'answer');
   });
 
   test('an earlier moment shows what was in hand then, and nothing from later', () {
@@ -624,13 +658,18 @@ void main() {
       await pcClient.close();
     });
 
+    const pc = HostRef.computer('pc-key');
+    final active = _FixedActiveHost(pc);
+    final computers = _FixedComputers(const [PairedComputer(id: 'pc-key', name: 'StudyPC', key: 'pair')]);
     final settings = _FixedSettings(true);
     final container = ProviderContainer(
       overrides: [
         settingsProvider.overrideWith(() => settings),
-        activeHostProvider.overrideWith(() => _FixedActiveHost(const HostRef.computer('pc-key'))),
-        activeConnectionProvider.overrideWithValue(
-          AsyncData(HostConnection(client: pcClient, name: 'StudyPC', isLocal: false, kind: HostKind.computer)),
+        activeHostProvider.overrideWith(() => active),
+        computersProvider.overrideWith(() => computers),
+        hostLinkProvider(pc).overrideWithValue(null),
+        remoteConnectionProvider(pc).overrideWith(
+          () => _FixedRemote(pc, HostConnection(client: pcClient, name: 'StudyPC', isLocal: false, kind: HostKind.computer)),
         ),
         localConnectionProvider.overrideWith(
           () => _FixedLocal(HostConnection(client: localClient, isLocal: true)),
@@ -656,10 +695,48 @@ void main() {
     final discovered = desktopWatch.view.neighbours.single;
     expect((discovered.id, discovered.isPhone, discovered.agents.single.id), ('phone-1', true, 'dsh'));
 
+    // Switching back to the phone should leave the same paired bridge in place (#4392).
+    final originalWatch = container.read(hiveWatchProvider(pcClient));
+    active.select(HostRef.local);
+    await container.pump();
+    await container.pump();
+    expect(container.exists(remoteConnectionProvider(pc)), isTrue);
+    expect(container.read(hiveWatchProvider(pcClient)), same(originalWatch));
+    expect(desktopHost.node.reaches('phone-engine-node'), isTrue);
+
+    // The page's refresh action rebuilds both feeds. Check a new publication,
+    // since the desktop can still have its old neighbour card in memory.
+    container.invalidate(hiveWatchProvider(localClient));
+    container.invalidate(hiveWatchProvider(pcClient));
+    await container.pump();
+    expect(container.read(hiveWatchProvider(pcClient)), isNot(same(originalWatch)));
+    phoneEngine.publishHere(
+      id: 'phone-1',
+      name: 'localhost',
+      phone: true,
+      agents: const [
+        {'id': 'dsh', 'label': 'DSH'},
+        {'id': 'second', 'label': 'Second'},
+      ],
+    );
+    await _waitFor(() => desktopWatch.view.neighbours.any((n) => n.id == 'phone-1' && n.agents.length == 2));
+    expect(desktopHost.node.reaches('phone-engine-node'), isTrue);
+
     // Turning hiveAcross off tears down the bridge cleanly and removes the phone from Desktop HiveWatch.
     settings.setAcross(false);
     await _waitFor(() => desktopWatch.view.neighbours.isEmpty);
     expect(desktopHost.node.reaches('phone-engine-node'), isFalse);
+
+    settings.setAcross(true);
+    await container.pump();
+    expect(container.exists(remoteConnectionProvider(pc)), isFalse);
+    active.select(pc);
+    await _waitFor(() => desktopWatch.view.neighbours.isNotEmpty);
+    active.select(HostRef.local);
+    await container.pump();
+    computers.unpairAll();
+    await _waitFor(() => desktopWatch.view.neighbours.isEmpty);
+    expect(container.exists(remoteConnectionProvider(pc)), isFalse);
   });
 
   test('HiveModel hides deleted rooms and preserves past messages from removed seats via formerSeats (#3873, #3905)', () {
@@ -694,7 +771,14 @@ void main() {
         'say': 'leaving a note before removal',
         'to': <String>[],
       },
-      {'id': '5.pc.a', 'at': [5, 'pc'], 'time': hiveNow - 50_000, 'by': 'you', 'seatRemove': 'codex'},
+      {
+        'id': '5.phone.a',
+        'at': [5, 'phone'],
+        'time': hiveNow - 56_000,
+        'by': 'claude',
+        'say': 'reply from a device one second behind',
+      },
+      {'id': '6.pc.a', 'at': [6, 'pc'], 'time': hiveNow - 50_000, 'by': 'you', 'seatRemove': 'codex'},
     ]) {
       log.know(RoomRecord.fromJson(raw)!);
     }
@@ -758,6 +842,9 @@ void main() {
     expect(kept.cells.keys, ['you', 'claude']);
     final codexMsg = model.events.singleWhere((e) => e.text == 'leaving a note before removal');
     expect(model.who(codexMsg.from)?.agent, 'codex');
+    final reply = model.events.singleWhere((e) => e.id == '5.phone.a');
+    expect(reply.time, lessThan(codexMsg.time));
+    expect(model.events.indexOf(reply), greaterThan(model.events.indexOf(codexMsg)));
   });
 
   test('hiveSourcesProvider discovers agent-host-enabled SSH hosts, deduplicates against paired computers, and links them (#3896)', () async {

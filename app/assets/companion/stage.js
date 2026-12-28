@@ -2601,7 +2601,10 @@
     e.preventDefault();
     if (FLOAT) {
       if (!floatDisposed) floatFailed('companion_context_lost');
-    } else pause();
+    } else {
+      pause();
+      post({ type: 'contextLost' });
+    }
   });
   canvas.addEventListener('webglcontextrestored', () => { if (!FLOAT && !COVER) location.reload(); });
 

@@ -76,6 +76,7 @@
   "workshopErrorNetwork": "Sin conexión. Inténtalo más tarde.",
   "workshopErrorTimeout": "Tiempo de espera agotado. Inténtalo más tarde.",
   "workshopErrorServer": "Error temporal del servicio del Taller. Inténtalo más tarde.",
+  "workshopErrorCapacity": "El servidor del Taller está lleno. Vuelve a intentarlo cuando el equipo de mantenimiento haya liberado espacio.",
   "workshopErrorRateLimited": "Demasiadas solicitudes. Inténtalo de nuevo en un rato.",
   "workshopErrorBadData": "El Taller devolvió datos inesperados (ignorados). Inténtalo más tarde.",
   "workshopErrorCatalogChanged": "Esta obra acaba de cambiar. Actualiza para verla de nuevo.",

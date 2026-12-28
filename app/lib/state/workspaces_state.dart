@@ -230,6 +230,8 @@ class WorkspacePrefs {
   const WorkspacePrefs({
     this.loaded = false,
     this.selected,
+    this.byProject = false,
+    this.collapsed = const {},
     this.pinned = const [],
     this.groups = const {},
     this.recent = const [],
@@ -241,6 +243,8 @@ class WorkspacePrefs {
     return WorkspacePrefs(
       loaded: true,
       selected: map['selected'] is String ? map['selected'] as String : null,
+      byProject: map['byProject'] == true,
+      collapsed: _strings(map['collapsed']).toSet(),
       pinned: _strings(map['pinned']),
       groups: {
         if (groups is Map)
@@ -255,8 +259,11 @@ class WorkspacePrefs {
 
   final bool loaded;
 
-  /// The workspace the drawer shows; null is 全部对话.
+  /// Where new chats start. In project view this does not narrow the list.
   final String? selected;
+  final bool byProject;
+  final Set<String> collapsed;
+  String? get filterId => byProject ? null : selected;
 
   /// Pinned workspace ids, most recently pinned first.
   final List<String> pinned;
@@ -269,16 +276,27 @@ class WorkspacePrefs {
 
   static const maxRecent = 4;
 
-  Map<String, Object?> toJson() => {'selected': ?selected, 'pinned': pinned, 'groups': groups, 'recent': recent};
+  Map<String, Object?> toJson() => {
+    'selected': ?selected,
+    if (byProject) 'byProject': true,
+    if (collapsed.isNotEmpty) 'collapsed': collapsed.toList(),
+    'pinned': pinned,
+    'groups': groups,
+    'recent': recent,
+  };
 
   WorkspacePrefs copyWith({
     String? Function()? selected,
+    bool? byProject,
+    Set<String>? collapsed,
     List<String>? pinned,
     Map<String, String>? groups,
     List<String>? recent,
   }) => WorkspacePrefs(
     loaded: loaded,
     selected: selected == null ? this.selected : selected(),
+    byProject: byProject ?? this.byProject,
+    collapsed: collapsed ?? this.collapsed,
     pinned: pinned ?? this.pinned,
     groups: groups ?? this.groups,
     recent: recent ?? this.recent,
@@ -287,6 +305,7 @@ class WorkspacePrefs {
 
 /// [WorkspacePrefs] of the active host, in shared preferences.
 class WorkspacePrefsController extends Notifier<WorkspacePrefs> {
+  var _pending = <WorkspacePrefs Function(WorkspacePrefs)>[];
   String _key = '';
   Future<void> _loading = Future.value();
 
@@ -297,7 +316,8 @@ class WorkspacePrefsController extends Notifier<WorkspacePrefs> {
   WorkspacePrefs build() {
     final key = keyFor(ref.watch(activeHostProvider));
     _key = key;
-    _loading = _load(key, ref.read(activeHostProvider).isLocal);
+    _pending = [];
+    _loading = _load(key, ref.read(activeHostProvider).isLocal, _pending);
     return const WorkspacePrefs();
   }
 
@@ -307,25 +327,27 @@ class WorkspacePrefsController extends Notifier<WorkspacePrefs> {
     return state.selected;
   }
 
-  Future<void> _load(String key, bool local) async {
+  Future<void> _load(String key, bool local, List<WorkspacePrefs Function(WorkspacePrefs)> pending) async {
+    var restored = const WorkspacePrefs(loaded: true);
+    String? raw;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(key);
-      var restored = raw == null ? const WorkspacePrefs(loaded: true) : WorkspacePrefs.fromJson(jsonDecode(raw));
-      if (local && ContainerPaths.enabled) {
-        final paths = await ContainerPaths.load();
-        restored = _relocated(restored, paths);
-      }
-      // The provider may have been disposed while prefs loaded.
-      if (!ref.mounted || _key != key || state.loaded) return;
-      state = restored;
-      if (local && ContainerPaths.enabled && raw != null) {
-        final migrated = jsonEncode(restored.toJson());
-        if (migrated != raw) await prefs.setString(key, migrated);
-      }
+      raw = prefs.getString(key);
+      if (raw != null) restored = WorkspacePrefs.fromJson(jsonDecode(raw));
+      if (local && ContainerPaths.enabled) restored = _relocated(restored, await ContainerPaths.load());
     } catch (_) {
       // No preferences backend (tests) or a damaged entry: start empty.
-      if (ref.mounted && _key == key && !state.loaded) state = const WorkspacePrefs(loaded: true);
+    }
+
+    // Replay early edits on this host's stored view even if the user has
+    // since switched hosts. Only publish into the originating view.
+    final next = pending.fold(restored, (view, change) => change(view));
+    final current = ref.mounted && identical(pending, _pending);
+    if (current) state = next;
+    if (pending.isNotEmpty ||
+        (current && local && ContainerPaths.enabled && raw != null && jsonEncode(next.toJson()) != raw)) {
+      pending.clear();
+      await _save(key, next);
     }
   }
 
@@ -340,6 +362,7 @@ class WorkspacePrefsController extends Notifier<WorkspacePrefs> {
     }
     return restored.copyWith(
       selected: () => restored.selected == null ? null : paths.workspaceId(restored.selected!),
+      collapsed: restored.collapsed.map(paths.workspaceId).toSet(),
       pinned: {for (final id in restored.pinned) paths.workspaceId(id)}.toList(),
       groups: groups,
       recent: [for (final path in restored.recent) paths.guestPath(path)],
@@ -353,17 +376,22 @@ class WorkspacePrefsController extends Notifier<WorkspacePrefs> {
     if (!ref.mounted || _key != key || !ref.read(activeHostProvider).isLocal) return;
     final next = _relocated(state, paths);
     state = next;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(key, jsonEncode(next.toJson()));
-    } catch (_) {
-      // The migrated in-memory selection still precedes connection publication.
-    }
+    await _save(key, next);
   }
 
-  Future<void> _save(WorkspacePrefs next) async {
+  Future<void> _update(WorkspacePrefs Function(WorkspacePrefs) change) {
+    if (!state.loaded) {
+      _pending.add(change);
+      state = change(state);
+      return _loading;
+    }
     final key = _key;
+    final next = change(state);
     state = next;
+    return _save(key, next);
+  }
+
+  Future<void> _save(String key, WorkspacePrefs next) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(key, jsonEncode(next.toJson()));
@@ -374,13 +402,28 @@ class WorkspacePrefsController extends Notifier<WorkspacePrefs> {
 
   /// Shows [workspaceId]'s conversations in the drawer (null: all) and starts
   /// new conversations there.
-  Future<void> select(String? workspaceId) => _save(state.copyWith(selected: () => workspaceId));
+  Future<void> select(String? workspaceId) =>
+      _update((view) => view.copyWith(selected: () => workspaceId, byProject: false));
 
-  Future<void> setPinned(String workspaceId, bool pinned) => _save(
-    state.copyWith(
+  Future<void> showProjects({String? startIn}) => _update(
+    (view) => view.copyWith(
+      byProject: true,
+      selected: () => startIn,
+      collapsed: startIn == null ? null : (Set.of(view.collapsed)..remove(startIn)),
+    ),
+  );
+
+  Future<void> toggleProject(String id) => _update((view) {
+    final collapsed = Set.of(view.collapsed);
+    if (!collapsed.remove(id)) collapsed.add(id);
+    return view.copyWith(collapsed: collapsed);
+  });
+
+  Future<void> setPinned(String workspaceId, bool pinned) => _update(
+    (view) => view.copyWith(
       pinned: [
         if (pinned) workspaceId,
-        for (final id in state.pinned)
+        for (final id in view.pinned)
           if (id != workspaceId) id,
       ],
     ),
@@ -389,31 +432,34 @@ class WorkspacePrefsController extends Notifier<WorkspacePrefs> {
   /// Puts [workspaceId] in [group] (trimmed); null or blank ungroups it.
   Future<void> setGroup(String workspaceId, String? group) {
     final name = group?.trim() ?? '';
-    final groups = Map.of(state.groups)..remove(workspaceId);
-    if (name.isNotEmpty) groups[workspaceId] = name;
-    return _save(state.copyWith(groups: groups));
+    return _update((view) {
+      final groups = Map.of(view.groups)..remove(workspaceId);
+      if (name.isNotEmpty) groups[workspaceId] = name;
+      return view.copyWith(groups: groups);
+    });
   }
 
   /// Remembers a folder the user picked from.
-  Future<void> remember(String folder) => _save(
-    state.copyWith(
+  Future<void> remember(String folder) => _update(
+    (view) => view.copyWith(
       recent: [
         folder,
-        for (final p in state.recent)
+        for (final p in view.recent)
           if (p != folder) p,
       ].take(WorkspacePrefs.maxRecent).toList(),
     ),
   );
 
   /// Drops everything about a removed workspace.
-  Future<void> forget(String workspaceId) => _save(
-    state.copyWith(
-      selected: () => state.selected == workspaceId ? null : state.selected,
+  Future<void> forget(String workspaceId) => _update(
+    (view) => view.copyWith(
+      selected: () => view.selected == workspaceId ? null : view.selected,
       pinned: [
-        for (final id in state.pinned)
+        for (final id in view.pinned)
           if (id != workspaceId) id,
       ],
-      groups: Map.of(state.groups)..remove(workspaceId),
+      collapsed: Set.of(view.collapsed)..remove(workspaceId),
+      groups: Map.of(view.groups)..remove(workspaceId),
     ),
   );
 }
@@ -436,7 +482,7 @@ final workspaceFilterPendingProvider = Provider<bool>((ref) {
   final prefs = ref.watch(workspacePrefsProvider);
   final status = ref.watch(workspacesProvider.select((s) => s.status));
   if (!prefs.loaded) return status != WorkspacesStatus.offline;
-  return prefs.selected != null && status == WorkspacesStatus.loading;
+  return prefs.filterId != null && status == WorkspacesStatus.loading;
 });
 
 enum WorkspaceSectionKind { pinned, group, rest }
@@ -483,6 +529,15 @@ final workspaceSectionsProvider = Provider<List<WorkspaceSection>>((ref) {
   return workspaceSections(ref.watch(workspacesProvider).workspaces, ref.watch(workspacePrefsProvider));
 });
 
+/// All projects in switcher order, including those waiting for their first chat.
+final drawerProjectsProvider = Provider<List<Workspace>>((ref) {
+  if (!ref.watch(workspacePrefsProvider.select((p) => p.byProject)) ||
+      !ref.watch(workspacesProvider.select((s) => s.ready))) {
+    return const [];
+  }
+  return [for (final section in ref.watch(workspaceSectionsProvider)) ...section.items];
+});
+
 /// Group names in use, in list order.
 final workspaceGroupsProvider = Provider<List<String>>((ref) {
   final prefs = ref.watch(workspacePrefsProvider);
@@ -505,15 +560,8 @@ String workspaceTitle(Workspace w) {
   final title = w.title.trim();
   if (title == 'default-workspace') return defaultWorkspaceTitle;
   if (title.isNotEmpty) return title;
-  final parts = w.path.split('/').where((p) => p.isNotEmpty);
+  final parts = w.path.replaceAll(r'\', '/').split('/').where((p) => p.isNotEmpty);
   return parts.isEmpty ? w.path : parts.last;
-}
-
-/// Conversations of [w] among [visible] (the drawer's list: no archived,
-/// blank or subagent conversations).
-int workspaceConversationCount(Workspace w, Iterable<String> visible) {
-  final members = w.sessionIds.toSet();
-  return visible.where(members.contains).length;
 }
 
 /// The workspace used last: the one whose conversation moved most recently,

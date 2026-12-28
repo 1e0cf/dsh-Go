@@ -709,7 +709,7 @@ class EngineFormScaffold extends ConsumerWidget {
         else if (settings == null && async.isLoading)
           const FeatureLoading()
         else if (settings == null)
-          const FeatureOffline()
+          const DshFeatureOffline()
         else if (!served)
           FeatureMessage(
             icon: AppIcons.unsupported,

@@ -86,39 +86,57 @@ final _hiveDefaultsProvider = Provider.autoDispose.family<void, _HiveHostClient>
 /// Keeps this phone's cross-device [HiveNode] bridge alive while connected to a paired
 /// computer, relay, or agent-host/joinHive SSH host with [AppSettings.hiveAcross] enabled,
 /// so both sides keep seeing each other in Hive even when [HivePage] is not open on the phone.
-final hiveAcrossBridgeProvider = Provider.autoDispose<void>((ref) {
-  if (isDesktop) return;
-  final across = ref.watch(settingsProvider.select((s) => s.loaded && s.hiveAcross));
-  if (!across) return;
-  final active = ref.watch(activeHostProvider);
-  final activeConn = ref.watch(activeConnectionProvider.select((c) => c.value));
-  final remote = activeConn?.client;
-  if (remote == null || activeConn!.isLocal || !remote.canReachAgentBackends) return;
-  if (active.kind == HostKind.computer && !active.isThisComputer) {
-    if (activeConn.kind != HostKind.computer) return;
-  } else if (active.kind == HostKind.relay) {
-    if (activeConn.kind != HostKind.relay) return;
-  } else if (active.kind == HostKind.ssh) {
-    if (activeConn.kind != HostKind.ssh) return;
-    final sshConfig = ref.watch(hostsProvider.select((s) => s.sshById(active.id)));
-    final explicitJoinOrAgentsOnly = sshConfig != null && (sshConfig.joinHive || sshConfig.dshMode == SshDshMode.none);
-    final sshOn =
-        explicitJoinOrAgentsOnly ||
-        (remote.agentHost != null &&
-            ((ref.watch(_hiveSshAgentHostIdsProvider).value?.contains(active.id) ?? false) ||
-                (ref.exists(agentHostProvider(active)) &&
-                    ref.watch(agentHostProvider(active).select((v) => v.on || v.service != null)))));
-    if (!sshOn) return;
-  } else {
-    return;
+final hiveAcrossBridgeProvider = NotifierProvider.autoDispose<_HiveAcrossBridge, void>(_HiveAcrossBridge.new);
+
+class _HiveAcrossBridge extends Notifier<void> {
+  // Hold the already connected computer when returning to the phone. Never
+  // enumerate or dial other paired computers just to keep the bridge alive.
+  HostRef? _paired;
+
+  @override
+  void build() {
+    final previous = _paired;
+    _paired = null;
+    if (isDesktop || !ref.watch(settingsProvider.select((s) => s.loaded && s.hiveAcross))) return;
+    final active = ref.watch(activeHostProvider);
+    HostConnection? activeConn;
+    if (active.kind == HostKind.local) {
+      if (previous == null || !ref.watch(computersProvider.select((s) => s.byId(previous.id) != null))) return;
+      _paired = previous;
+      activeConn = ref.watch(remoteConnectionProvider(previous).select((c) => c.value));
+    } else {
+      activeConn = ref.watch(activeConnectionProvider.select((c) => c.value));
+    }
+    final remote = activeConn?.client;
+    if (remote == null || activeConn!.isLocal || !remote.canReachAgentBackends) return;
+    if (active.kind == HostKind.local || (active.kind == HostKind.computer && !active.isThisComputer)) {
+      if (activeConn.kind != HostKind.computer) return;
+      if (active.kind == HostKind.computer) _paired = active;
+    } else if (active.kind == HostKind.relay) {
+      if (activeConn.kind != HostKind.relay) return;
+    } else if (active.kind == HostKind.ssh) {
+      if (activeConn.kind != HostKind.ssh) return;
+      final sshConfig = ref.watch(hostsProvider.select((s) => s.sshById(active.id)));
+      final explicitJoinOrAgentsOnly =
+          sshConfig != null && (sshConfig.joinHive || sshConfig.dshMode == SshDshMode.none);
+      final sshOn =
+          explicitJoinOrAgentsOnly ||
+          (remote.agentHost != null &&
+              ((ref.watch(_hiveSshAgentHostIdsProvider).value?.contains(active.id) ?? false) ||
+                  (ref.exists(agentHostProvider(active)) &&
+                      ref.watch(agentHostProvider(active).select((v) => v.on || v.service != null)))));
+      if (!sshOn) return;
+    } else {
+      return;
+    }
+    // Listen (not watch) so view ticks do not rebuild the shell or bridge provider.
+    ref.listen(_hiveViewProvider(remote), (_, _) {});
+    final local = ref.watch(localConnectionProvider.select((c) => c.value?.client));
+    if (local != null && local.canReachAgentBackends) {
+      ref.listen(_hiveViewProvider(local), (_, _) {});
+    }
   }
-  // Listen (not watch) so view ticks do not rebuild the shell or bridge provider.
-  ref.listen(_hiveViewProvider(remote), (_, _) {});
-  final local = ref.watch(localConnectionProvider.select((c) => c.value?.client));
-  if (local != null && local.canReachAgentBackends) {
-    ref.listen(_hiveViewProvider(local), (_, _) {});
-  }
-});
+}
 
 /// Managed SSH host ids observed with `agent-host` running in this app session
 /// (covers SSH hosts where `agent-host` was already installed externally without toggling the switch).
@@ -655,6 +673,7 @@ class HiveEvent {
   const HiveEvent({
     required this.id,
     required this.time,
+    int? replayTime,
     required this.kind,
     required this.from,
     required this.text,
@@ -664,10 +683,15 @@ class HiveEvent {
     this.about,
     this.room,
     this.task,
-  });
+  }) : replayTime = replayTime ?? time;
 
   final String id;
+
+  /// The author's original clock for the timestamp on the message.
   final int time;
+
+  /// When the event can be shown along with the room records that precede it.
+  final int replayTime;
   final HiveEventKind kind;
 
   /// Cells.
@@ -732,7 +756,15 @@ class HiveRoom {
   /// Every task is done and a closing review has been asked for all of them.
   bool get finished => view.allFinished;
 
-  int get last => view.records.lastOrNull?.time ?? 0;
+  /// Revisions follow the merged log even when two devices' clocks disagree.
+  Iterable<RoomTask> get latestTasksFirst sync* {
+    final byRevision = {for (final task in view.tasks.values) task.rev: task};
+    for (final record in view.records.reversed) {
+      if (byRevision[record.id] case final task?) yield task;
+    }
+  }
+
+  int get last => view.records.isEmpty ? 0 : view.replayTime(view.records.last);
   int get done => view.tasks.values.where((task) => task.state == RoomTaskState.done).length;
 
   /// The first decision that waits for the person.
@@ -765,6 +797,11 @@ class HiveModel {
 
   /// Whoever [id] is: on the map, an un-woken room seat, or away.
   HiveCell? who(String? id) => cells[id] ?? seatCells[id] ?? away[id];
+
+  /// The first session of an agent takes the agent's map id. Its conversation
+  /// must keep its own identity when the next snapshot reorders sessions.
+  Object targetOf(HiveCell cell) =>
+      cell.session == null ? cell.id : (devices[cell.device].host, cell.room, cell.session);
 
   /// The name of the device [cell] is on; null when that cannot be reached.
   String? placeOf(HiveCell cell) => cell.device < 0 ? null : devices[cell.device].name;
@@ -987,13 +1024,27 @@ class HiveModel {
       });
     }
     rooms.sort((a, b) => b.last - a.last);
-    events
-      ..removeWhere(
-        (event) =>
-            !cells.containsKey(event.from) && !seatCells.containsKey(event.from) && !away.containsKey(event.from),
-      )
-      ..sort((a, b) => a.time - b.time);
-    return HiveModel(devices: sources, cells: cells, rooms: rooms, events: events, seatCells: seatCells, away: away);
+    // Use the same cut as replay, including records without a visible event.
+    // Keep logical order for a group that appears at the same instant.
+    final timeline = <({HiveEvent event, int index})>[];
+    for (final event in events) {
+      if (!cells.containsKey(event.from) && !seatCells.containsKey(event.from) && !away.containsKey(event.from)) {
+        continue;
+      }
+      timeline.add((event: event, index: timeline.length));
+    }
+    timeline.sort((a, b) {
+      final order = a.event.replayTime.compareTo(b.event.replayTime);
+      return order == 0 ? a.index.compareTo(b.index) : order;
+    });
+    return HiveModel(
+      devices: sources,
+      cells: cells,
+      rooms: rooms,
+      events: [for (final item in timeline) item.event],
+      seatCells: seatCells,
+      away: away,
+    );
   }
 
   static Iterable<HiveEvent> _eventsOf(String room, RoomView view, Map<String, String> cells) sync* {
@@ -1009,6 +1060,7 @@ class HiveModel {
       }) => HiveEvent(
         id: record.id,
         time: record.time,
+        replayTime: view.replayTime(record),
         kind: kind,
         from: from,
         to: to.isNotEmpty || kind != HiveEventKind.say
@@ -1038,8 +1090,16 @@ class HiveModel {
       final change = record.change, task = view.tasks[record.task];
       if (change == null || task == null) continue;
       final who = cells[change['who'] ?? task.who] ?? from;
-      HiveEvent at(String cell, HiveEventKind kind, String text) =>
-          HiveEvent(id: record.id, time: record.time, kind: kind, from: cell, text: text, room: room, task: task);
+      HiveEvent at(String cell, HiveEventKind kind, String text) => HiveEvent(
+        id: record.id,
+        time: record.time,
+        replayTime: view.replayTime(record),
+        kind: kind,
+        from: cell,
+        text: text,
+        room: room,
+        task: task,
+      );
       switch (change['state']) {
         // Everybody was given the same, and what came of it are their own words.
         case 'doing' when view.each:
@@ -1048,6 +1108,7 @@ class HiveModel {
           yield HiveEvent(
             id: record.id,
             time: record.time,
+            replayTime: view.replayTime(record),
             kind: HiveEventKind.say,
             from: from,
             to: const [HiveCell.you],

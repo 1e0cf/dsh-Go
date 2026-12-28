@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../diagnostics/secret_mask.dart';
 import '../l10n/l10n.dart';
 import 'app_info.dart';
+import 'attachments.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart';
 import 'notify_state.dart';
@@ -709,8 +710,9 @@ NotifyPost dsBotPost(HostRef host, DsBotNotice notice) {
 /// A message sent from here that the chat does not show yet.
 @immutable
 class DsBotPending {
-  const DsBotPending(this.text, this.at, {this.failed = false});
+  const DsBotPending(this.text, this.at, {this.failed = false, this.images = 0});
   final String text;
+  final int images;
   final DateTime at;
   final bool failed;
 }
@@ -762,17 +764,17 @@ class BotChatState {
   );
 }
 
-/// Drops pending sends the chat now shows (the same text, from the user).
+/// Drops pending sends the chat now shows (the same text and image count, from the user).
 List<DsBotPending> settlePending(List<DsBotPending> pending, Iterable<DsBotItem> shown) {
-  final texts = [
+  final echoes = [
     for (final item in shown)
-      if (item.kind == DsBotItemKind.user) item.text.trim(),
+      if (item.kind == DsBotItemKind.user) (item.text.trim(), item.images),
   ];
   final left = <DsBotPending>[];
   for (final entry in pending) {
-    final at = texts.indexOf(entry.text.trim());
+    final at = echoes.indexOf((entry.text.trim(), entry.images));
     if (at >= 0 && !entry.failed) {
-      texts.removeAt(at);
+      echoes.removeAt(at);
     } else {
       left.add(entry);
     }
@@ -913,15 +915,31 @@ class BotChatController extends Notifier<BotChatState> {
 
   /// Sends [text]; it shows at once and leaves the pending list when the
   /// chat echoes it.
-  Future<bool> send(String text) async {
+  Future<bool> send(String text, {List<DraftAttachment> images = const []}) async {
     final api = _api;
     final trimmed = text.trim();
-    if (api == null || trimmed.isEmpty) return false;
+    if (api == null || (trimmed.isEmpty && images.isEmpty)) return false;
     final generation = _generation;
-    final entry = DsBotPending(trimmed, DateTime.now());
+    bool canStage() {
+      if (!_current(generation) || !identical(_api, api)) return false;
+      final status = ref.read(dsBotProvider);
+      return status.ready && status.readOnly == null && status.supports('send-images');
+    }
+
+    if (images.isNotEmpty && !canStage()) return false;
+    final entry = DsBotPending(trimmed, DateTime.now(), images: images.length);
     state = state.copyWith(pending: [...state.pending, entry], error: () => null);
     try {
-      await api.send(botId, trimmed);
+      // References are single-use. Always stage fresh on a user-initiated
+      // retry, and never carry them across a Host, boot or chat part change.
+      final ids = <String>[];
+      for (final image in images) {
+        final data = image.size > 256 * 1024 ? await compute(base64Encode, image.bytes) : base64Encode(image.bytes);
+        if (!canStage()) throw const DshClosedException('Bot image target changed');
+        ids.add(await api.stageImage(mediaType: image.mediaType!, data: data, name: image.name));
+        if (!canStage()) throw const DshClosedException('Bot image target changed');
+      }
+      await api.send(botId, trimmed, images: ids);
       return true;
     } catch (error) {
       if (!_current(generation)) return false;

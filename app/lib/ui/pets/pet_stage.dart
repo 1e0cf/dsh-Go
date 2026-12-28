@@ -955,7 +955,7 @@ class PetLayerState extends ConsumerState<PetLayer> with TickerProviderStateMixi
     });
   }
 
-  void _onDragEnd([DragEndDetails? _]) {
+  void _onDragEnd([DragEndDetails? release]) {
     final spot = _spot;
     if (!_dragging || spot == null) return;
     // Let go: it settles on the perch, out of any area it keeps out of.
@@ -966,6 +966,7 @@ class PetLayerState extends ConsumerState<PetLayer> with TickerProviderStateMixi
       _lift = 0;
     });
     unawaited(ref.read(petPrefsProvider.notifier).setPosition(x / spot.rect.width));
+    if (release != null) _play(_pack?.reactionOutOf('drop', PetLayer.random));
     final drop = AppMotion.of(context, AppMotion.standard);
     if (drop == Duration.zero) {
       _drop.value = 1;
@@ -1120,26 +1121,31 @@ class PetLayerState extends ConsumerState<PetLayer> with TickerProviderStateMixi
               onPanUpdate: _onDragUpdate,
               onPanEnd: _onDragEnd,
               onPanCancel: _onDragEnd,
-              child: _HitRect(
-                rect: hitRect,
-                child: RepaintBoundary(
-                  child: SizedBox.fromSize(
-                    key: const ValueKey('pet-body'),
-                    size: canvas,
-                    child: PetSprite(
-                      pack: pack,
-                      anim: anim,
-                      scale: s,
-                      flip: flip,
-                      paused: pauseSprite,
-                      minFrameMs: spriteMinFrameMs,
-                      onShown: () {
-                        if (_ready) return;
-                        // Shown during a frame: ready right after it.
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted && !_ready) setState(() => _ready = true);
-                        });
-                      },
+              // An accepted Flutter pan also ends on pointer cancellation. Settle it
+              // here first, so only a genuine release plays the landing animation.
+              child: Listener(
+                onPointerCancel: (_) => _onDragEnd(),
+                child: _HitRect(
+                  rect: hitRect,
+                  child: RepaintBoundary(
+                    child: SizedBox.fromSize(
+                      key: const ValueKey('pet-body'),
+                      size: canvas,
+                      child: PetSprite(
+                        pack: pack,
+                        anim: anim,
+                        scale: s,
+                        flip: flip,
+                        paused: pauseSprite,
+                        minFrameMs: spriteMinFrameMs,
+                        onShown: () {
+                          if (_ready) return;
+                          // Shown during a frame: ready right after it.
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && !_ready) setState(() => _ready = true);
+                          });
+                        },
+                      ),
                     ),
                   ),
                 ),

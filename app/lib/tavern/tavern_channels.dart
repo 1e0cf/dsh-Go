@@ -8,6 +8,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dsh_tavern/dsh_tavern.dart' show TavernModelClient;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -200,13 +201,8 @@ final tavernChannelKeysProvider = Provider<TavernChannelKeys>((ref) => const Sec
 /// `GET <root>/models`, the root found the way the engine finds
 /// `/chat/completions` from the same Base URL.
 Uri tavernModelsUrl(String baseUrl) {
-  final uri = Uri.parse(baseUrl.trim()).removeFragment();
-  var path = uri.path;
-  while (path.endsWith('/')) {
-    path = path.substring(0, path.length - 1);
-  }
-  if (path.endsWith('/chat/completions')) path = path.substring(0, path.length - '/chat/completions'.length);
-  return uri.replace(path: '$path/models', query: uri.query.isEmpty ? null : uri.query);
+  final root = TavernModelClient.apiRoot(baseUrl);
+  return root.replace(path: '${root.path}/models');
 }
 
 /// What `/models` failed with: the status, or the transport's message.

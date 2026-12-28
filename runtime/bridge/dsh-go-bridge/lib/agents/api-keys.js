@@ -147,11 +147,11 @@ function resetModel(stores, model) {
   stores.prefs.write({ model: stores.backend === 'codex' ? model ?? null : null });
 }
 
-function activate(stores, id) {
+function activate(stores, id, primary) {
   stores.channels.setActive(id);
   const data = stores.channels.read();
   if (data.active !== id) throw storeFailed();
-  resetModel(stores, modelOf(stores.backend, data.channels.find(channel => channel.id === id)));
+  resetModel(stores, primary ?? modelOf(stores.backend, data.channels.find(channel => channel.id === id)));
 }
 
 /**
@@ -400,14 +400,27 @@ function piView() {
   return { backend: 'acp:pi', active: null, keys: piRows().map(({ models, ...row }) => tailed({ ...row, model: models.join(', ') })) };
 }
 
+// The loopback gateway can change ports on restart without changing the channel.
+const piRouteUrl = url => String(url).replace(/^http:\/\/127\.0\.0\.1:\d+(?=\/gw\/c-[0-9a-f]{8}(?:\/|$))/, 'gateway:');
+
 /** Adds or replaces the hub-owned provider `dsh-go-<id>`. */
 export function putPiEndpoint({ id, name, key, url, api, models }) {
   if (typeof key !== 'string' || !key) throw new AgentError('missing-key', 'the channel API key is missing on this host');
   const file = piModelsFile();
   const data = readPiJson(file);
-  data.providers = { ...data.providers, [PI_OWNED + id]: {
-    name, baseUrl: url.replace(/\/$/, ''), api, apiKey: piKey(key), models: models.map(model => ({ id: model })),
-  } };
+  const baseUrl = url.replace(/\/$/, '');
+  const old = data.providers?.[PI_OWNED + id];
+  // Pi users can enrich model ids locally. Carry only model metadata, not
+  // credentials, request headers or routing overrides from the previous row.
+  const previous = new Map();
+  if (old?.api === api && piRouteUrl(old.baseUrl) === piRouteUrl(baseUrl) && Array.isArray(old.models)) {
+    for (const row of old.models) if (row?.id) previous.set(row.id, row);
+  }
+  const entries = models.map(id => {
+    const { name, reasoning, input, contextWindow, maxTokens, cost, thinkingLevelMap } = previous.get(id) ?? {};
+    return { id, name, reasoning, input, contextWindow, maxTokens, cost, thinkingLevelMap };
+  });
+  data.providers = { ...data.providers, [PI_OWNED + id]: { name, baseUrl, api, apiKey: piKey(key), models: entries } };
   writeJson(file, data);
   return piView();
 }
@@ -450,7 +463,7 @@ function claudeEnvOf({ model, modelSlots, headers, extraEnv, gateway }) {
   const env = {};
   if (isObject(extraEnv)) {
     for (const [k, v] of Object.entries(extraEnv)) {
-      if (VALID_ENV_KEY.test(k) && typeof v === 'string') env[k] = v;
+      if (k !== 'DSH_GO_CODEX_MODEL_WINDOWS' && VALID_ENV_KEY.test(k) && typeof v === 'string') env[k] = v;
     }
   }
   const fallback = modelSlots?.default || model;
@@ -482,7 +495,7 @@ function codexModelsOf({ model, models, modelSlots }) {
 }
 
 /** Stores a checked key under `id` and makes it the backend's active one. */
-export function putApiKey(module, backend, dir, { id, name, key, url, model, models, modelSlots, headers, extraEnv, gateway = false }, debug, { scope } = {}) {
+export function putApiKey(module, backend, dir, { id, name, key, url, model, models, modelSlots, headers, extraEnv, gateway = false }, debug, { scope, refreshOnly = false } = {}) {
   if (typeof key !== 'string' || !key) throw new AgentError('missing-key', 'the channel API key is missing on this host');
   const stores = storesOf(module, backend, dir, debug, scope);
   const tokenRef = stores.ref(id);
@@ -502,7 +515,11 @@ export function putApiKey(module, backend, dir, { id, name, key, url, model, mod
     row = { id, name, baseUrl: url, tokenRef, ...(codexModels ? { models: codexModels } : {}), ...(env ? { env } : {}) };
   }
   stores.channels.save(row);
-  activate(stores, id);
+  // Refreshing the gateway or editing unrelated fields keeps the active
+  // profile and the model the user selected after switching routes.
+  // Integer-like model IDs enumerate first in the vendor map, regardless
+  // of insertion order. Prefer the channel's actual selection on activation.
+  if (!refreshOnly) activate(stores, id, backend === 'codex' ? modelSlots?.default || model || models?.[0] : undefined);
   return view(stores);
 }
 

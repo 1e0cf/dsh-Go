@@ -164,7 +164,9 @@ class MainActivity : FlutterActivity() {
             })
         }
         val surface = view.holder.surface
-        if (surface.isValid) surface.setFrameRate(want?.refreshRate ?: 0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        if (surface.isValid) {
+            surface.setFrameRate(want?.refreshRate ?: 0f, uiFrameRateCompatibility(Build.VERSION.SDK_INT, want != null))
+        }
     }
 
     private fun maxDisplayMode(): Display.Mode? {
@@ -327,3 +329,8 @@ class MainActivity : FlutterActivity() {
             private set
     }
 }
+
+/** Android 16 distinguishes a UI animation's minimum rate from a fixed video cadence. */
+internal fun uiFrameRateCompatibility(sdk: Int, active: Boolean): Int =
+    if (active && sdk >= Build.VERSION_CODES.BAKLAVA) Surface.FRAME_RATE_COMPATIBILITY_AT_LEAST
+    else Surface.FRAME_RATE_COMPATIBILITY_DEFAULT

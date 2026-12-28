@@ -14,6 +14,7 @@
 // and key under several agents become one.
 import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { AgentError } from './errors.js';
 import {
   activeApiKey, apiKeyRows, backupPiOAuth, checkedKey, checkedUrl, credentialScopeOf,
@@ -682,7 +683,7 @@ export class ModelChannels {
    * Ensures a gateway-backed backend's on-disk store (`channels.json`, `api-keys.json`,
    * `models.json`, or `channel-homes/`) points to the current loopback port and token.
    */
-  async syncGatewayForBackend(backendId, ensureGateway) {
+  async syncGatewayForBackend(backendId, ensureGateway, onChannel) {
     if (!this.isBackendGatewayActive(backendId)) return false;
     const store = this.#readStore();
     const natives = this.#natives(store.bindings);
@@ -699,11 +700,12 @@ export class ModelChannels {
     }
     const resolved = this.resolveForBackend(backendId);
     if (!resolved || resolved.channel.transport !== 'gateway') return false;
-    await this.#apply(backendId, resolved.channel, resolved.token, undefined, natives, store, { ensureGateway });
+    await this.#apply(backendId, resolved.channel, resolved.token, undefined, natives, store, { ensureGateway, refreshOnly: true });
+    onChannel?.(resolved.channel);
     return true;
   }
 
-  async #apply(backend, channel, key, offers, natives, store, { ensureGateway } = {}) {
+  async #apply(backend, channel, key, offers, natives, store, { ensureGateway, refreshOnly = false } = {}) {
     if (typeof key !== 'string' || !key) {
       throw new AgentError('missing-key', 'this channel has no saved API key on this host; save a key first');
     }
@@ -735,7 +737,7 @@ export class ModelChannels {
         headers: channel.headers,
         extraEnv: channel.extraEnv,
         gateway: isGateway,
-      }, this.#debug, { scope: this.#scope });
+      }, this.#debug, { scope: this.#scope, refreshOnly });
       return;
     }
 
@@ -835,12 +837,17 @@ export class ModelChannels {
     this.#writeStore(store);
     const offers = await this.#offers([after]);
     const fits = fitsOf(after, offers, allTargets, natives.auth);
+    const refreshOnly = isDeepStrictEqual(before.models, after.models) && isDeepStrictEqual(before.modelSlots, after.modelSlots);
     for (const backend of used) {
-      if (backend === 'acp:pi' || !fits.includes(backend)) {
+      // Updating the same Pi endpoint in place preserves per-model metadata.
+      // A gateway keeps its loopback path even when its upstream changes.
+      const keepPi = backend === 'acp:pi' && !piSignedIn(before, oldKey, natives.auth)
+        && piRoute(after, offers, natives.auth) === 'endpoint' && isDeepStrictEqual(before.endpoints, after.endpoints);
+      if ((backend === 'acp:pi' && !keepPi) || !fits.includes(backend)) {
         await this.#unapply(backend, before, oldKey, natives, store);
       }
       if (fits.includes(backend)) {
-        await this.#apply(backend, after, key ?? oldKey, offers, this.#natives(store.bindings), store, { ensureGateway });
+        await this.#apply(backend, after, key ?? oldKey, offers, this.#natives(store.bindings), store, { ensureGateway, refreshOnly });
       }
     }
     return this.#answer(after, targetIds);

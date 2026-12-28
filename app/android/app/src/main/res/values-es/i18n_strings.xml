@@ -165,6 +165,7 @@
     <string name="pet_ask_send">Enviar</string>
     <string name="pet_ask_hold_to_talk">Mantén para hablar</string>
     <string name="pet_ask_sending">Enviando</string>
+    <string name="pet_ask_open_draft">Envío sin confirmar. Toca para abrir el borrador en un chat nuevo.</string>
     <string name="pet_ask_failed">No enviado</string>
     <string name="pet_ask_listening">Escuchando. Suelta para terminar</string>
     <string name="pet_ask_transcribing">Transcribiendo</string>

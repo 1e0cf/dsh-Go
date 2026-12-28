@@ -14,10 +14,13 @@ import 'package:dsh_client/dsh_client.dart' show DshGoScope;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../plugins/native/native_model.dart';
 import '../../../plugins/native/native_state.dart';
 import '../../../state/android_features.dart';
+import '../../../state/host_display_order.dart';
+import '../../../state/hosts_state.dart';
 import '../../../ui_config/ui_config_model.dart';
 import '../../../ui_config/ui_config_state.dart';
 import '../../common/edge_fade.dart';
@@ -27,6 +30,15 @@ import '../../theme/theme.dart';
 import 'chat_plugins_sheet.dart';
 import 'native_taps.dart';
 import 'rise_reveal.dart';
+
+final composerCapsuleOrderProvider = NotifierProvider<HostDisplayOrder, List<String>>(
+  () => HostDisplayOrder('composer.capsules', keepMissing: true),
+);
+
+// Like the button next to Send, the preferred mode belongs to this host.
+final composerCapsuleModeProvider = NotifierProvider<HostDisplayOrder, List<String>>(
+  () => HostDisplayOrder('composer.capsuleMode'),
+);
 
 /// One capsule.
 @immutable
@@ -67,9 +79,10 @@ abstract final class CapsuleMetrics {
 /// right, the height of the row. At work, its content gives way to a small
 /// ring in the middle: the capsule keeps its size, nothing moves.
 class ComposerCapsule extends ConsumerWidget {
-  const ComposerCapsule({super.key, required this.item});
+  const ComposerCapsule({super.key, required this.item, this.onTap});
 
   final CapsuleItem item;
+  final VoidCallback? onTap;
 
   /// The working ring.
   static const ring = 14.0;
@@ -104,7 +117,7 @@ class ComposerCapsule extends ConsumerWidget {
         style: ref.watch(operatingSystemProvider) == 'android'
             ? DshSurfaces.of(context).chrome.copyWith(blurSigma: 0)
             : null,
-        onTap: busy ? cancel : item.onTap,
+        onTap: busy ? cancel : onTap ?? item.onTap,
         child: SizedBox(
           height: CapsuleMetrics.height,
           child: Stack(
@@ -200,22 +213,90 @@ class ComposerCapsuleRow extends StatelessWidget {
       maxHeight: CapsuleMetrics.height + 2 * shadowRoom,
       child: BackdropGroup(
         child: HorizontalEdgeFade(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.fromLTRB(left, shadowRoom, bleed, shadowRoom),
-            child: Row(
-              children: [
-                for (final (i, item) in items.indexed) ...[
-                  if (i > 0) const SizedBox(width: CapsuleMetrics.gap),
-                  ComposerCapsule(key: ValueKey(item.id), item: item),
-                ],
-              ],
-            ),
-          ),
+          child: _CapsuleStrip(items: items, padding: EdgeInsets.fromLTRB(left, shadowRoom, bleed, shadowRoom)),
         ),
       ),
     ),
   );
+}
+
+/// ui.json keeps its declared order at the start, and the built-in 插件
+/// shortcut stays last. Only plugin actions have a stable package#action id.
+class _CapsuleStrip extends ConsumerWidget {
+  const _CapsuleStrip({required this.items, required this.padding});
+
+  final List<CapsuleItem> items;
+  final EdgeInsets padding;
+
+  Widget _fixed(Iterable<CapsuleItem> entries) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: CapsuleMetrics.gap,
+    children: [for (final item in entries) ComposerCapsule(key: ValueKey(item.id), item: item)],
+  );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final actions = items.where((item) => item.source != null).toList();
+    if (actions.length < 2) {
+      return SingleChildScrollView(scrollDirection: Axis.horizontal, padding: padding, child: _fixed(items));
+    }
+    final host = ref.watch(activeHostProvider);
+    final ordered = inDisplayOrder(actions, ref.watch(composerCapsuleOrderProvider), (item) => item.id);
+    final recent = ref.watch(composerCapsuleModeProvider).contains('recent');
+    final first = items.indexOf(actions.first);
+    final end = first + actions.length;
+
+    void move(int from, int to) {
+      if (from == to || ref.read(activeHostProvider) != host) return;
+      final ids = ordered.map((item) => item.id).toList();
+      ids.insert(to, ids.removeAt(from));
+      unawaited(ref.read(composerCapsuleOrderProvider.notifier).save(ids));
+    }
+
+    return ReorderableListView.builder(
+      // Retire a drag if its host or available plugin actions change.
+      key: ValueKey((host, Object.hashAll(actions.map((item) => item.id)))),
+      scrollDirection: Axis.horizontal,
+      padding: padding,
+      buildDefaultDragHandles: false,
+      header: first == 0
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(right: CapsuleMetrics.gap),
+              child: _fixed(items.take(first)),
+            ),
+      footer: end == items.length
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(left: CapsuleMetrics.gap),
+              child: _fixed(items.skip(end)),
+            ),
+      onReorderStart: (_) => Feel.press(),
+      onReorderItem: move,
+      itemCount: ordered.length,
+      itemBuilder: (context, i) {
+        final item = ordered[i];
+        return ReorderableDelayedDragStartListener(
+          key: ValueKey('capsule-drag|${item.id}'),
+          index: i,
+          child: Padding(
+            padding: EdgeInsets.only(left: i == 0 ? 0 : CapsuleMetrics.gap),
+            child: ComposerCapsule(
+              key: ValueKey(item.id),
+              item: item,
+              onTap: recent && i != 0
+                  ? () {
+                      move(i, 0);
+                      Scrollable.of(context).position.jumpTo(0);
+                      item.onTap();
+                    }
+                  : null,
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// The capsules of the composer on screen, in order: ui.json's (commands

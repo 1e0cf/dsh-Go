@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/l10n.dart';
 import '../notify/live_activity.dart';
 import '../notify/live_art.dart';
+import '../pets/pet_pack.dart';
 import '../pets/pet_signals.dart';
 import '../pets/pet_state.dart';
 import 'android_features.dart';
@@ -28,14 +29,21 @@ final liveActivityProvider = Provider<LiveActivity?>((ref) {
   final titles = ref.watch(_liveTitlesProvider);
   learnLiveTitles(titles, signals.runs, focus: signals.focus);
   final prefs = ref.watch(notifyPrefsProvider);
+  final pet = ref.watch(petStateProvider);
+  final target = pet.target;
+  final muted =
+      target != null &&
+      (pet.state == PetStateName.attention || pet.state == PetStateName.error) &&
+      resultMuted(ref, target.host, target.sessionId);
   return liveActivityOf(
-    pet: ref.watch(petStateProvider),
+    pet: pet,
     runs: signals.runs,
     pending: signals.pending,
     focus: signals.focus,
     titles: titles,
-    showDone: prefs.done,
-    showFailed: prefs.failed,
+    showDone: prefs.done && !muted,
+    showFailed: prefs.failed && !muted,
+    hideDetails: prefs.redact,
   );
 });
 
@@ -44,7 +52,8 @@ final liveActivityProvider = Provider<LiveActivity?>((ref) {
 final livePushProvider = Provider<LivePush>((ref) {
   ref.watch(appLanguageProvider);
   final os = ref.watch(operatingSystemProvider);
-  final enabled = ref.watch(notifyPrefsProvider.select((p) => p.enabled && p.live));
+  final prefs = ref.watch(notifyPrefsProvider);
+  final enabled = prefs.enabled && prefs.live;
   final activity = enabled ? ref.watch(liveActivityProvider) : null;
   final hasActiveRuns = enabled
       ? (activity?.hasActiveRuns ?? ref.watch(petSignalsProvider.select((s) => s.runs.isNotEmpty)))
@@ -57,6 +66,7 @@ final livePushProvider = Provider<LivePush>((ref) {
   final locale = AppLocale.current.languageCode;
   return LivePush(
     enabled: enabled,
+    hideDetails: prefs.loaded ? prefs.hideDetails : null,
     packId: ref.watch(petStateProvider.select((s) => s.packId == noPetId ? null : s.packId)),
     activity: activity,
     focusChip: activity?.focusChip,
@@ -91,6 +101,42 @@ final iosLiveProvider = Provider<IosLive>((ref) {
   );
 });
 
+// One still for the active pack and mood. Watching the pack also refreshes
+// it after re-import. A late decode has no listeners once the run ends.
+final _ohosPortrait = FutureProvider.autoDispose.family<LiveArt?, (PetPack, PetStateName)>(
+  (ref, key) => liveArtOf(key.$1, key.$2, ref.watch(petAssetBundleProvider)),
+);
+
+typedef _OhosLive = ({LivePush push, LiveArt? art});
+
+final _ohosLiveProvider = Provider.autoDispose<_OhosLive?>((ref) {
+  final push = ref.watch(livePushProvider);
+  final activity = push.activity, pack = push.packId;
+  if (!push.enabled ||
+      pack == null ||
+      activity == null ||
+      (activity.kind != LiveKind.running && activity.kind != LiveKind.waiting)) {
+    return (push: push, art: null);
+  }
+  final selected = ref.watch(petPackProvider(pack));
+  if (selected.hasError) return (push: push, art: null);
+  if (selected.isLoading) return null;
+  final art = ref.watch(_ohosPortrait((selected.requireValue, activity.mood)));
+  if (art.isLoading) return null;
+  return (push: push, art: art.asData?.value);
+});
+
+/// Re-offering a live notice from settings must keep its picture.
+Future<void> refreshLiveActivity(ProviderContainer ref) {
+  final channel = ref.read(notifyChannelProvider);
+  if (ref.read(operatingSystemProvider) == 'ohos') {
+    if (ref.read(_ohosLiveProvider) case (push: final push, art: final art?)) {
+      return channel.liveWith(push, {'petPng': art.png, 'forceRefresh': true});
+    }
+  }
+  return channel.refreshLive(ref.read(livePushProvider));
+}
+
 /// Watch it to keep the live activity fed (with the pet overlay's bridge, in
 /// both 原生 and 网页 modes). Equal pushes are not sent twice.
 final liveActivityBridgeProvider = Provider<void>((ref) {
@@ -107,6 +153,12 @@ final liveActivityBridgeProvider = Provider<void>((ref) {
   if (os == 'ohos') {
     final channel = ref.read(notifyChannelProvider);
     ref.onDispose(() => unawaited(channel.live(const LivePush(enabled: false))));
+    ref.listen<_OhosLive?>(_ohosLiveProvider, (previous, next) {
+      if (next == null || previous == next) return;
+      final art = next.art;
+      unawaited(art == null ? channel.live(next.push) : channel.liveWith(next.push, {'petPng': art.png}));
+    }, fireImmediately: true);
+    return;
   }
   ref.listen<LivePush>(livePushProvider, (previous, next) {
     if (previous == next) return;
@@ -132,6 +184,8 @@ class _IosLiveSender {
     final activity = push.activity, packId = push.packId;
     final art = push.enabled && activity != null && packId != null ? await _art(packId, activity.mood) : null;
     if (!ref.mounted) return;
+    // Drawing an earlier picture may have outlived the switch to private previews.
+    if (push.hideDetails == false && ref.read(notifyPrefsProvider).redact) return;
     final l10n = appL10n;
     await ref.read(notifyChannelProvider).liveWith(push, {
       'tint': live.tint,

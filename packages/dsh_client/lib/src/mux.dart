@@ -137,12 +137,16 @@ class DshMux {
   final Set<MuxStream> _pendingOpens = {};
   final List<Completer<MuxGeneration?>> _readyWaiters = [];
   final Map<String, HostEvent> _pendingRequests = {};
+  // Only an unanswered card present at disconnect can resume. Do not keep
+  // its contents alive after the UI and any callers have released it.
+  final _interruptedQuestions = <String, WeakReference<UserQuestionRequest>>{};
   final Random _random = Random();
 
   DshConnectionState _state = DshConnectionState.idle;
   DshMuxLink? _link;
   String? _eventsStreamId;
   MuxGeneration? _generation;
+  Object? _handshake;
   int _generationCounter = 0;
   int _attempt = 0;
   bool _running = false;
@@ -175,6 +179,10 @@ class DshMux {
   Stream<MuxGeneration> get generations => _generations.stream;
   MuxGeneration? get generation => _state == DshConnectionState.connected ? _generation : null;
 
+  /// An opaque scope for coalescing reads, distinct for each handshake and
+  /// each ready generation. A handshake alone does not authorize any RPC.
+  Object? get readScope => generation ?? _handshake;
+
   /// Number of the last accepted ready on this mux, or 0 before its first.
   /// Updated synchronously and retained across loss and close, so teardown can
   /// detect an unseen successor even if it cancels queued state notifications.
@@ -187,6 +195,9 @@ class DshMux {
   /// Approval/question requests delivered in the current generation and not
   /// yet answered or cancelled, in arrival order.
   List<HostEvent> get pendingRequests => List.unmodifiable(_pendingRequests.values);
+
+  /// The current delivery, which can change while a response is in flight.
+  HostEvent? pendingRequest(String eventId) => _pendingRequests[eventId];
 
   /// Starts connecting (if needed) and resolves with the first ready generation.
   Future<MuxGeneration> start({Duration? timeout}) => ready(timeout: timeout);
@@ -258,9 +269,9 @@ class DshMux {
   /// Opens one logical stream. The `open` frame is sent once a generation is
   /// ready; if the socket drops first, or later, [MuxStream.items] fails with
   /// [DshCarrierLostException] and the caller decides whether to reopen.
-  MuxStream open(String endpoint, Map<String, Object?> args) {
+  MuxStream open(String endpoint, Map<String, Object?> args, {void Function(MuxTransferProgress)? onTransfer}) {
     if (_closed) throw const DshClosedException('mux closed');
-    final stream = MuxStream._(this, uuidV4(), endpoint, {'args': args});
+    final stream = MuxStream._(this, uuidV4(), endpoint, {'args': args}, onTransfer);
     final link = _link;
     if (link != null && _state == DshConnectionState.connected) {
       _sendOpen(link, stream);
@@ -272,9 +283,13 @@ class DshMux {
     return stream;
   }
 
+  /// The session watch retracted this card after its replay grace elapsed.
+  void forgetInterruptedQuestion(String eventId) => _interruptedQuestions.remove(eventId);
+
   /// Forget a pending request locally (after this client answered it; the
   /// Host only sends `cancel` to the *other* clients).
   void resolvePendingRequest(String eventId) {
+    _interruptedQuestions.remove(eventId);
     _pendingRequests.remove(eventId);
     _publishHostEvent(HostRequestCancelledEvent(eventId));
   }
@@ -282,6 +297,7 @@ class DshMux {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _interruptedQuestions.clear();
     _running = false;
     _retryTimer?.cancel();
     _readyTimer?.cancel();
@@ -311,6 +327,7 @@ class DshMux {
   // ---------------------------------------------------------------------------
 
   void _setState(DshConnectionState state) {
+    if (state != DshConnectionState.connecting && state != DshConnectionState.reconnecting) _handshake = null;
     if (_state == state || _states.isClosed) return;
     _state = state;
     _states.add(state);
@@ -323,6 +340,7 @@ class DshMux {
   }
 
   Future<void> _connectOnce() async {
+    _handshake = Object();
     _setState(_everConnected ? DshConnectionState.reconnecting : DshConnectionState.connecting);
     final DshMuxLink link;
     try {
@@ -349,6 +367,11 @@ class DshMux {
       return;
     }
     _link = link;
+    if (link is MuxTransferLink) {
+      link.onTransfer = (id, progress) {
+        if (_isLive(link)) _streams[id]?._onTransfer?.call(progress);
+      };
+    }
     link.start(
       onFrame: (frame) => _onFrame(link, frame),
       onLost: (failure, cause) {
@@ -412,7 +435,7 @@ class DshMux {
       unawaited(link.close(4003, r'$events closed'));
       return;
     }
-    final event = HostEvent.fromFrame(frame['value']);
+    var event = HostEvent.fromFrame(frame['value']);
     if (_generation == null) {
       if (event is! HostReadyEvent) {
         _protocolFailure(link, r'$events opened without ready');
@@ -439,13 +462,22 @@ class DshMux {
       return;
     }
     switch (event) {
-      case ApprovalRequestedEvent(:final request):
-        _pendingRequests[request.eventId] = event;
       case UserQuestionRequestedEvent(:final request):
+        // A replay is the first delivery on the new link only. A second
+        // delivery (even verbatim) replaces the card, as does cancellation.
+        final previous = _interruptedQuestions.remove(request.eventId)?.target;
+        if (previous != null && previous.sessionId == request.sessionId && jsonEquals(previous.raw, request.raw)) {
+          event = UserQuestionRequestedEvent(previous);
+        }
+        _pendingRequests[request.eventId] = event;
+      case ApprovalRequestedEvent(:final request):
+        _interruptedQuestions.remove(request.eventId);
         _pendingRequests[request.eventId] = event;
       case UnknownHostEvent(:final eventId?):
+        _interruptedQuestions.remove(eventId);
         _pendingRequests[eventId] = event;
       case HostRequestCancelledEvent(:final eventId):
+        _interruptedQuestions.remove(eventId);
         _pendingRequests.remove(eventId);
       default:
         break;
@@ -464,6 +496,12 @@ class DshMux {
     if (link != _link) return;
     _link = null;
     _eventsStreamId = null;
+    if (_generation != null) {
+      _interruptedQuestions.clear();
+      for (final event in _pendingRequests.values.whereType<UserQuestionRequestedEvent>()) {
+        _interruptedQuestions[event.request.eventId] = WeakReference(event.request);
+      }
+    }
     _generation = null;
     _readyTimer?.cancel();
     _pendingRequests.clear();
@@ -483,6 +521,7 @@ class DshMux {
   }
 
   void _scheduleRetry() {
+    _handshake = null;
     if (_closed || !_running || !options.autoReconnect) {
       _failWaiters(_lastError ?? const DshCarrierLostException('not connected'));
       if (!_closed) _setState(DshConnectionState.idle);
@@ -538,13 +577,14 @@ class DshMux {
 /// [DshRemoteException] on an `error` frame or [DshCarrierLostException] when
 /// the socket drops. Cancelling the subscription sends `cancel`.
 class MuxStream {
-  MuxStream._(this._mux, this.streamId, this.endpoint, this._payload) {
+  MuxStream._(this._mux, this.streamId, this.endpoint, this._payload, this._onTransfer) {
     _controller = StreamController<Object?>(onCancel: () => cancel());
   }
 
   final DshMux _mux;
   final String streamId;
   final String endpoint;
+  final void Function(MuxTransferProgress)? _onTransfer;
   final Map<String, Object?> _payload;
   late final StreamController<Object?> _controller;
   final List<Map<String, Object?>> _uplink = [];
@@ -586,13 +626,20 @@ class MuxStream {
     _cancelled = true;
     _mux._pendingOpens.remove(this);
     _mux._streams.remove(streamId);
+    // Retire the local listener first. A disappearing writer must not leave
+    // a watch waiting on a stream the mux no longer owns.
+    // Not awaited: close() on a never-listened controller never completes.
+    if (!_controller.isClosed) unawaited(_controller.close());
     final link = _carrier;
     if (_opened && _mux._isLive(link)) {
       _mux._traceOut({'type': 'cancel', 'streamId': streamId});
-      link!.cancel(streamId);
+      try {
+        link!.cancel(streamId);
+      } on StateError {
+        // The sink can close before its loss callback. Cancel is best effort
+        // and must never be replayed on the next connection.
+      }
     }
-    // Not awaited: `close()` on a never-listened controller never completes.
-    if (!_controller.isClosed) unawaited(_controller.close());
   }
 
   void _flushUplink() {
@@ -632,4 +679,10 @@ class MuxStream {
     _controller.addError(error);
     unawaited(_controller.close());
   }
+}
+
+/// Optional link reporting validated chunks separately from stream items.
+/// The mux routes progress only to the originating open stream.
+abstract interface class MuxTransferLink implements DshMuxLink {
+  set onTransfer(void Function(String streamId, MuxTransferProgress progress) callback);
 }

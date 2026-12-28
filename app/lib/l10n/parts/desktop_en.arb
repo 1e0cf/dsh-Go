@@ -83,6 +83,7 @@
   "desktopJoinFailed": "Couldn't join; the link may have expired",
   "desktopHiveRooms": "Rooms",
   "desktopHiveActivity": "Activity",
+  "desktopDshNpmMissing": "npm was not found on this computer. Install Node.js with npm, restart DSH Go on this computer, then try again.",
   "desktopDshRunning": "Running",
   "desktopDshFound": "Found",
   "desktopNeedsPart": "Needs one component",

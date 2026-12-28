@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:dsh_remote/dsh_remote.dart' show GatewayException, GatewaySession, RemoteDshClient;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../desktop/dsh_presence.dart' show dshPresenceProvider;
 import '../l10n/l10n.dart';
@@ -209,7 +211,7 @@ final sshLinkFactoryProvider = Provider<SshLinkFactory>(
     return SshHostLink(
       config: config,
       loadSecrets: () => hosts.loadSecrets(config.id),
-      pinHostKey: (key) => hosts.pinHostKey(config.id, key),
+      pinHostKey: (key) => hosts.pinHostKey(config, key),
       transportFactory: ref.read(sshTransportFactoryProvider),
       // No prompt here: a host becomes active only after its key was
       // confirmed in the UI (test connection / host sheet), so an unknown key
@@ -428,8 +430,38 @@ final hostLinkStatusProvider = StreamProvider.autoDispose.family<HostLinkStatus,
   });
 });
 
-/// Display name of a host as currently known.
+final _aliasPreferences = FutureProvider((ref) => SharedPreferences.getInstance());
+
+/// Local display preference only. A self-hosted server's label omits its port.
+final relayHostAliasProvider = Provider.autoDispose
+    .family<({String key, String? name, Future<bool> Function(String) save})?, String>((ref, id) {
+      final account = ref.watch(relayAccountProvider);
+      final user = account.value?.user;
+      if (account.isLoading || user == null || account.value?.hostById(id) == null) return null;
+      final server = ref.watch(relayServerProvider) ?? account.value!.server;
+      final key = 'remote_alias.${jsonEncode([server, user.id, id])}';
+      final prefs = ref.watch(_aliasPreferences).value;
+      if (prefs == null) return null;
+      Future<bool> save(String value) async {
+        final name = value.trim();
+        final ok = name.isEmpty ? await prefs.remove(key) : await prefs.setString(key, name);
+        if (ok && ref.mounted) ref.invalidateSelf();
+        return ok;
+      }
+
+      return (key: key, name: prefs.getString(key), save: save);
+    });
+
+/// Display names may include a local nickname. Connections keep the host's own name.
 final hostNameProvider = Provider.autoDispose.family<String?, HostRef>((ref, host) {
+  if (host.kind == HostKind.relay) {
+    final alias = ref.watch(relayHostAliasProvider(host.id))?.name;
+    if (alias != null) return alias;
+  }
+  return ref.watch(_connectionNameProvider(host));
+});
+
+final _connectionNameProvider = Provider.autoDispose.family<String?, HostRef>((ref, host) {
   return switch (host.kind) {
     HostKind.local => appL10n.commonThisPhone,
     HostKind.ssh => ref.watch(hostsProvider.select((s) => s.sshById(host.id)?.name)),
@@ -452,7 +484,7 @@ class RemoteConnectionController extends AsyncNotifier<HostConnection?> {
     final r = ref;
     final link = r.watch(hostLinkProvider(host));
     if (link == null) return null;
-    var name = r.read(hostNameProvider(host));
+    var name = r.read(_connectionNameProvider(host));
 
     HostConnection wrap(DshClient client) => HostConnection(
       client: link is SshHostLink ? (client..agentHost = r.read(agentHostProvider(host).notifier).connect) : client,
@@ -493,7 +525,7 @@ class RemoteConnectionController extends AsyncNotifier<HostConnection?> {
       });
     }
 
-    r.listen(hostNameProvider(host), (_, next) {
+    r.listen(_connectionNameProvider(host), (_, next) {
       name = next;
       // A label change keeps the current client; it must not revive a previous one.
       if (!state.isLoading && !state.hasError) {
@@ -699,6 +731,8 @@ class ConnectionDiagnostics {
     if (value == null || !identical(_value, value)) return;
     final at = DateTime.now().millisecondsSinceEpoch;
     value['observedAtEpochMs'] = at;
+    final direct = status.network?.directTiming;
+    final timing = direct == null ? null : Map<String, int>.unmodifiable(direct.toJson());
     value['link'] = Map<String, Object?>.unmodifiable({
       'phase': status.phase.name,
       if (status.step != null) 'step': status.step!.name,
@@ -708,6 +742,7 @@ class ConnectionDiagnostics {
         if (network.connectDuration case final duration?) 'connectDurationMs': duration.inMilliseconds,
         if (network.roundTripTime case final duration?) 'roundTripTimeMs': duration.inMilliseconds,
         'fallbackReason': ?network.safeFallbackReason,
+        'directTiming': ?timing,
         if (network.localIpVersion case final version?) 'localIpVersion': version.name,
         if (network.remoteIpVersion case final version?) 'remoteIpVersion': version.name,
         if (network.iceProtocol case final protocol?) 'iceProtocol': protocol.name,
@@ -746,6 +781,7 @@ class ConnectionDiagnostics {
           'attempt': status.attempt,
           if (status.path case final path?) 'transport': path.name,
           'fallbackReason': ?status.network?.safeFallbackReason,
+          'directTiming': ?timing,
           if (status.error case final error?) ...{
             'errorKind': error.kind.name,
             'retryable': error.retryable,
@@ -780,6 +816,17 @@ final activeConnectionProvider = Provider<AsyncValue<HostConnection?>>((ref) {
   return connection;
 });
 
+/// Optional consumers can wait for the first ordinary connection observer
+/// without starting an engine, including when the drawer is built first.
+bool watchActiveConnectionStarted(Ref ref) {
+  if (ref.exists(activeConnectionProvider)) return true;
+  final sub = ref.read(connectionDiagnosticsProvider).changes.listen((_) {
+    if (ref.mounted && ref.exists(activeConnectionProvider)) ref.invalidateSelf();
+  });
+  ref.onDispose(() => unawaited(sub.cancel()));
+  return false;
+}
+
 /// Passively follows [activeConnectionProvider] without cold-booting `dsh web`
 /// on pure agent-host desktop sessions (`HostRef.thisComputer` with an external
 /// agent selected). Automatically refreshes once `dsh web` starts
@@ -790,14 +837,7 @@ final passiveActiveConnectionProvider = Provider<HostConnection?>((ref) {
   final onThisComputer = host.isThisComputer || (host.kind == HostKind.local && fallback.isThisComputer);
   if (onThisComputer && ref.watch(agentBackendChoiceProvider) != null) {
     final dshRunning = ref.watch(dshPresenceProvider.select((s) => s.value?.running == true));
-    if (!dshRunning && !ref.exists(activeConnectionProvider)) {
-      final diag = ref.read(connectionDiagnosticsProvider);
-      final sub = diag.changes.listen((_) {
-        if (ref.mounted && ref.exists(activeConnectionProvider)) ref.invalidateSelf();
-      });
-      ref.onDispose(() => unawaited(sub.cancel()));
-      return null;
-    }
+    if (!dshRunning && !watchActiveConnectionStarted(ref)) return null;
   }
   return ref.watch(activeConnectionProvider.select((c) => c.value));
 });

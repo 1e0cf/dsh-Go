@@ -19,6 +19,7 @@ import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'hive_comb.dart' show hiveLevel;
 import 'hive_doing.dart';
+import 'hive_front.dart';
 import 'hive_layout.dart';
 import 'hive_map_paint.dart';
 import 'hive_map_parts.dart';
@@ -65,7 +66,7 @@ class HiveMap extends StatefulWidget {
   State<HiveMap> createState() => _HiveMapState();
 }
 
-class _HiveMapState extends State<HiveMap> with SingleTickerProviderStateMixin {
+class _HiveMapState extends State<HiveMap> with SingleTickerProviderStateMixin, HiveVisibility<HiveMap> {
   final _motion = HiveMotion();
   late final Ticker _ticker = createTicker(_tick);
   var _seen = <String>{};
@@ -75,8 +76,8 @@ class _HiveMapState extends State<HiveMap> with SingleTickerProviderStateMixin {
   static const _beat = Duration(milliseconds: 55);
   Timer? _sway;
 
-  /// Whether the page is in view at all.
-  bool _shown = true;
+  @override
+  void onHiveVisibilityChanged() => _rest();
 
   /// Cells settle for a moment after anything changed.
   double _settled = 300;
@@ -94,7 +95,6 @@ class _HiveMapState extends State<HiveMap> with SingleTickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _motion.still = AppMotion.reduced(context);
-    _shown = TickerMode.valuesOf(context).enabled;
     _rest();
   }
 
@@ -183,7 +183,7 @@ class _HiveMapState extends State<HiveMap> with SingleTickerProviderStateMixin {
   void _rest() {
     _sway?.cancel();
     _sway = null;
-    if (_ticker.isActive || _motion.still || !_shown) return;
+    if (_ticker.isActive || _motion.still || !hiveVisible) return;
     if (!widget.model.cells.values.any((cell) => (cell.busy && !cell.waiting) || cell.asked)) return;
     _sway = Timer.periodic(_beat, (_) {
       if (SchedulerBinding.instance.framesEnabled) _motion.drift(_beat.inMilliseconds.toDouble());

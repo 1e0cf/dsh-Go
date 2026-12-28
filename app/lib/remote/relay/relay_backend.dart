@@ -381,6 +381,8 @@ class RelayHostLink implements HostLink, NetworkInspectableHostLink {
   /// progress steps; afterwards the client's own reconnects drive the status.
   void _onRelayState(RelayConnectionState state, HostLinkError? error) {
     _networkEpoch++;
+    // A reconnected client can keep the same identity but use a new ICE pair.
+    _networkInspection = null;
     final opened = _client != null;
     switch (state) {
       case RelayConnectionState.connecting:
@@ -427,14 +429,13 @@ class RelayHostLink implements HostLink, NetworkInspectableHostLink {
     final client = currentClient;
     final inspector = backend;
     if (_closed || client == null || inspector is! RelayNetworkBackend) return Future.value(null);
-    return _networkInspection ??= _inspectNetwork(
-      client,
-      inspector as RelayNetworkBackend,
-    ).whenComplete(() => _networkInspection = null);
+    final epoch = _networkEpoch;
+    return _networkInspection ??= _inspectNetwork(client, inspector as RelayNetworkBackend, epoch).whenComplete(() {
+      if (_networkEpoch == epoch) _networkInspection = null;
+    });
   }
 
-  Future<RemoteNetworkStatus?> _inspectNetwork(DshClient client, RelayNetworkBackend inspector) async {
-    final epoch = _networkEpoch;
+  Future<RemoteNetworkStatus?> _inspectNetwork(DshClient client, RelayNetworkBackend inspector, int epoch) async {
     try {
       final value = await inspector.inspectNetwork(client).timeout(const Duration(seconds: 3), onTimeout: () => null);
       if (_closed || epoch != _networkEpoch || currentClient != client || value == null) return null;

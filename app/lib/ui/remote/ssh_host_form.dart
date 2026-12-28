@@ -65,6 +65,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
   late SshAuthMethod _auth = widget.existing?.auth ?? SshAuthMethod.password;
   late String? _keyType = widget.existing?.hostKeyType;
   late String? _keyFingerprint = widget.existing?.hostKeyFingerprint;
+  bool _keyFromTest = false;
 
   /// `host:port` the pinned key belongs to; a key never follows the host to
   /// another address.
@@ -319,6 +320,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
           setState(() {
             _keyType = key.type;
             _keyFingerprint = key.fingerprint;
+            _keyFromTest = true;
             _keyFor = '${config.host}:${config.port}';
           });
         }
@@ -421,13 +423,21 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
+    // A key accepted during "Test" belongs to the draft until Save.
+    if (_editing && !_keyFromTest) {
+      final saved = await ref.read(hostsProvider.notifier).resetHostKey(widget.existing!);
+      if (!mounted) return;
+      if (!saved) {
+        setState(() => _formError = context.l10n.commonSaveFailed);
+        return;
+      }
+    }
     setState(() {
       _keyType = null;
       _keyFingerprint = null;
       _testStatus = null;
     });
-    if (_editing) await ref.read(hostsProvider.notifier).resetHostKey(_id);
   }
 
   Future<void> _delete() async {

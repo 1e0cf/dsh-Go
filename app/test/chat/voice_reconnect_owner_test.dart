@@ -190,7 +190,10 @@ void main() {
       await tester.pump();
       expect(scene.voice(tester).phase, VoicePhase.idle);
       expect(scene.composer(tester).controller.text, 'completed words');
-      expect(scene.container.read(draftStoreProvider).drafts['first-chat']?.text, 'completed words');
+      expect(
+        scene.container.read(draftStoreProvider).drafts[chatDraftKey(_host, 'first-chat')]?.text,
+        'completed words',
+      );
       expect(scene.bridge.calls.where((call) => call == 'recognizer'), hasLength(1));
       expect(
         scene.backend.wires.values.expand((wire) => wire.calls).where((call) => call.$1.startsWith('speech/')),
@@ -247,7 +250,7 @@ void main() {
     scene.bridge.emit(const VoiceFinal('must not enter the new host'));
     await tester.pump();
     expect(scene.composer(tester).controller.text, isEmpty);
-    expect(scene.container.read(draftStoreProvider).drafts['first-chat'], isNull);
+    expect(scene.container.read(draftStoreProvider).drafts[chatDraftKey(_host, 'first-chat')], isNull);
   });
 
   testWidgets('switching host from a new conversation cancels without a session change', (tester) async {
@@ -279,7 +282,7 @@ void main() {
     expect(scene.voice(tester).phase, VoicePhase.idle);
     expect(scene.composer(tester).controller.text, isEmpty);
     expect(scene.bridge.calls, contains('cancel'));
-    expect(scene.container.read(draftStoreProvider).drafts['first-chat'], isNull);
+    expect(scene.container.read(draftStoreProvider).drafts[chatDraftKey(_host, 'first-chat')], isNull);
   });
 
   testWidgets('engine recording remains attached to its original client after the same-host reconnect', (tester) async {

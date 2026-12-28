@@ -1,5 +1,7 @@
 {
   "speechReadAloud": "Leer en voz alta",
+  "speechReadAloudPause": "Pausar la lectura al finalizar el fragmento actual",
+  "speechReadAloudResume": "Reanudar la lectura",
   "speechReadAloudStop": "Detener lectura",
   "speechReadSection": "Lectura en voz alta",
   "speechReadFooter": "Se usa en el botón de lectura bajo las respuestas, la Sala del compañero y las llamadas de voz.",
@@ -44,6 +46,9 @@
   "speechCallCutEarly": "(Te interrumpí nada más empezar; no escuché esa respuesta.)",
   "speechCallCue": "Sonido al pensar",
   "speechCallCueHint": "Un tono suave cuando una respuesta tarda en comenzar",
+  "speechCallIdle": "Colgar por inactividad (minutos)",
+  "speechCallIdleHint": "Solo cuenta el tiempo de espera hasta que hables. El temporizador se reinicia al detectar voz.",
+  "speechCallEndIdle": "La llamada terminó por inactividad",
   "speechCallBackground": "Mantener llamada en segundo plano",
   "speechCallBackgroundHint": "Sigue hablando al cambiar de app o bloquear la pantalla; se corta si se desactiva o si el sistema restringe el segundo plano",
   "speechLiveSection": "Subtítulos en vivo",

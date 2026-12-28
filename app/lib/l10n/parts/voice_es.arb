@@ -33,6 +33,8 @@
   "voiceErrorDownloadEvents": "El servicio de voz no permite consultar el progreso de descarga del modelo",
   "voiceErrorUnknown": "El servicio de voz devolvió el error {code}. Prueba otro servicio de reconocimiento.",
   "voiceSettingsFailed": "No se pudo leer la configuración de voz. Inténtalo de nuevo.",
+  "voiceHoldEmptyField": "Mantener pulsado el campo vacío para hablar",
+  "voiceHoldEmptyFieldHint": "Desactiva esta opción para pegar al mantener pulsado el campo. Puedes seguir pulsando el micrófono para hablar.",
   "voiceModeSection": "Reconocimiento",
   "voiceModelSection": "Modelo de voz",
   "voiceModelFooter": "Una vez descargado, reconoce chino, inglés, cantonés, japonés y coreano en tu teléfono; las grabaciones no salen del dispositivo.",

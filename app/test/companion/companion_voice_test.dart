@@ -14,7 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:dsh_app/l10n/gen/app_localizations.dart';
 import 'package:dsh_app/phone/phone_channel.dart' show PhoneStatus;
-import 'package:dsh_app/speech/speech_settings.dart' show companionEffectiveVoiceProvider;
+import 'package:dsh_app/speech/speech_settings.dart' show companionEffectiveVoiceProvider, speechVoiceSettingsProvider;
 import 'package:dsh_app/state/android_features.dart' show operatingSystemProvider;
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/ui/companion/companion_page.dart';
@@ -865,7 +865,7 @@ void main() {
       // The picker has returned and keep is awaiting this recording's bytes.
       expect(picks, 2);
       expect(File('${folder.path}/voice-sample.wav').readAsBytesSync(), wav);
-      await tester.tap(find.byType(Switch));
+      await tester.tap(find.text('让她出声'));
       await tester.pump();
       await tester.tap(find.text('预置音色'));
       await tester.pump();
@@ -987,6 +987,46 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('the room keeps its fallback choice even when following an external read-aloud voice', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1080, 3600);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(overrides: [operatingSystemProvider.overrideWithValue('android')]);
+      addTearDown(container.dispose);
+      await tester.runAsync(() async {
+        await container.read(companionVoiceSettingsProvider.notifier).ready();
+        await container.read(speechVoiceSettingsProvider.notifier).ready();
+      });
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildDarkTheme(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            locale: const Locale('zh'),
+            home: const CompanionVoicePage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final toggle = find.text('外接失败时用系统声音');
+      expect(container.read(companionEffectiveVoiceProvider)?.systemFallback, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(container.read(companionEffectiveVoiceProvider)?.systemFallback, isFalse);
+      expect(container.read(speechVoiceSettingsProvider)?.systemFallback, isTrue);
+      await tester.tap(find.byKey(const ValueKey('voice-source-system')));
+      await tester.pumpAndSettle();
+      expect(toggle, findsNothing);
+      await tester.tap(find.byKey(const ValueKey('voice-source-custom')));
+      await tester.pumpAndSettle();
+      expect(toggle, findsOneWidget);
+      expect(container.read(companionEffectiveVoiceProvider)?.systemFallback, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     for (final (os, sources) in [
       ('ohos', ['deepseek', 'system']),
       ('android', ['deepseek', 'system', 'preset', 'openai', 'custom']),
@@ -1010,6 +1050,7 @@ void main() {
         );
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pumpAndSettle();
+        expect(find.text('外接失败时用系统声音'), findsNothing);
         expect([
           for (final source in CompanionVoiceSource.values)
             if (find.byKey(ValueKey('voice-source-${source.name}')).evaluate().isNotEmpty) source.name,

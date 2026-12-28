@@ -359,6 +359,13 @@
     }
   },
   "chatAllowSessionBypass": "本对话全部放行",
+  "chatPlanReviewPrompt": "同意这份计划并退出计划模式？",
+  "chatPlanApprove": "同意执行",
+  "chatPlanApproveDetail": "退出计划模式，从下一步开始执行这份计划。",
+  "chatPlanKeepDetail": "留在计划模式，将反馈发给模型。",
+  "chatAllowForSession": "本会话允许",
+  "chatAlwaysAllow": "始终允许",
+  "chatAlwaysDeny": "始终拒绝",
   "chatAllowForChat": "本对话都允许",
   "chatSaveToDownloads": "存到「下载」",
   "chatCopyPath": "复制路径",
@@ -452,6 +459,7 @@
     }
   },
   "chatViewChanges": "查看改动",
+  "chatApplyPatch": "应用补丁",
   "chatChangedFiles": "改动了 {count} 个文件",
   "@chatChangedFiles": {
     "placeholders": {

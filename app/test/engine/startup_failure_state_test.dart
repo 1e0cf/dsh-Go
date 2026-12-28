@@ -108,10 +108,15 @@ void main() {
 
   test('no-token startup failure has an exact safe explanation in both languages', () {
     expect(humanizeRuntimeError(_noToken), _tokenReason);
+    expect(humanizeRuntimeError(_noToken.replaceFirst('180', '300')), _tokenReason.replaceFirst('180', '300'));
     AppLocale.use(AppLocale.en);
     expect(
       humanizeRuntimeError(_noToken),
       'Startup timed out (no startup token after 180 seconds). Check the logs.',
+    );
+    expect(
+      humanizeRuntimeError(_noToken.replaceFirst('180', '600')),
+      'Startup timed out (no startup token after 600 seconds). Check the logs.',
     );
   });
 

@@ -47,6 +47,26 @@ void main() {
       expect(e.retryable, isFalse);
     });
 
+    test('TLS handshake diagnostics distinguish API or socket handshakes from ordinary connection failures', () {
+      HostLinkError describe(String code, String reason, {bool retryable = true}) =>
+          DshRemoteRelayBackend.describe(remote.RemoteFailure(code, reason, retryable: retryable));
+      const handshake = 'TLS handshake failed: private diagnostic';
+      final error = describe('CONNECTION_FAILED', handshake);
+      expect(error.message, contains('TLS 握手失败'));
+      expect(error.toString(), isNot(contains('private diagnostic')));
+      expect(error.diagnosticCode?.name, 'remoteTlsHandshake');
+      expect(error.retryable, isTrue);
+      final terminal = describe('CONNECTION_FAILED', handshake, retryable: false);
+      expect(terminal.retryable, isFalse);
+      expect(terminal.kind, HostLinkErrorKind.other);
+      for (final reason in ['Server request failed: Connection reset', 'Relay control handshake timed out.']) {
+        final other = describe('CONNECTION_FAILED', reason);
+        expect(other.message, '没能连上远程主机');
+        expect(other.diagnosticCode, HostLinkDiagnosticCode.remoteConnectionFailed);
+      }
+      expect(describe('PEER_IDENTITY_MISMATCH', handshake).kind, HostLinkErrorKind.hostKeyMismatch);
+    });
+
     test('expired sign-in asks to log in again', () {
       expect(map('ACCOUNT_AUTH_REQUIRED').kind, HostLinkErrorKind.notLoggedIn);
       expect(map('DEVICE_REVOKED').kind, HostLinkErrorKind.notLoggedIn);

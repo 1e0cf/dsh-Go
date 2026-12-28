@@ -389,6 +389,21 @@ void main() {
       expect(vault.data, isEmpty);
     });
 
+    test('a pushed route deletion stops both stale model writes before any mutation', () async {
+      container = start(FakeProviderBackend(profiles: const [gateway]));
+      final original = (await container.read(customProvidersProvider.future))!.providers.single;
+      backend.profiles.clear();
+      backend.revision++;
+      backend.notifyChanged();
+      await container.pump();
+      expect((await container.read(customProvidersProvider.future))!.providers, isEmpty);
+      final actions = container.read(providerActionsProvider);
+      await expectLater(actions.save(draft, existing: original), throwsA(isA<ProviderFailure>()));
+      await expectLater(actions.saveModel(original, draft.models.first), throwsA(isA<ProviderFailure>()));
+      expect(backend.callNames.where((op) => op != 'read'), isEmpty);
+      expect(vault.data, isEmpty);
+    });
+
     test('edit writes fields with the revision; an empty key keeps the stored one', () async {
       container = start(sampleBackend());
       final snapshot = (await container.read(customProvidersProvider.future))!;

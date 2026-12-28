@@ -4,18 +4,23 @@
 //
 //   flutter test test/drawer/drawer_flows_test.dart
 
+import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/drawer_view_state.dart';
+import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/notify_state.dart' show notifyPrefsProvider, resultMuteKey;
 import 'package:dsh_app/state/session_attention_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/common/capsule_chip.dart';
+import 'package:dsh_app/ui/settings/appearance/icon_shortcut_sheet.dart';
 import 'package:dsh_app/ui/shell/drawer/drawer_filter_bar.dart';
 import 'package:dsh_app/ui/shell/drawer/folder_header.dart';
 import 'package:dsh_app/ui/shell/drawer/selection_bars.dart';
 import 'package:dsh_app/ui/shell/drawer/session_tile.dart';
 import 'package:dsh_app/ui/shell/home_shell.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,6 +39,7 @@ Future<(DrawerHost, ProviderContainer)> _start(
   WidgetTester tester, {
   Map<String, Object> prefs = const {},
   Map<String, PendingKind> pending = const {},
+  String? os,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final host = DrawerHost();
@@ -50,6 +56,7 @@ Future<(DrawerHost, ProviderContainer)> _start(
       overrides: [
         ...workspaceOverrides(host, prefs: const WorkspacePrefs(loaded: true), current: 's2'),
         pendingInteractionsProvider.overrideWith(() => FixedPending(pending)),
+        if (os != null) operatingSystemProvider.overrideWithValue(os),
       ],
     ),
   );
@@ -63,6 +70,75 @@ Future<(DrawerHost, ProviderContainer)> _start(
 Finder _tile(String title) => find.widgetWithText(SessionTile, title);
 
 void main() {
+  testWidgets('mute and restore results for the pressed conversation without switching chats (#3803)', (tester) async {
+    final (_, container) = await _start(tester);
+    Future<void> choose(String label) async {
+      await tester.longPress(_tile('proot 入门'));
+      await _settle(tester);
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await _settle(tester);
+      expect(container.read(currentSessionProvider), 's2');
+    }
+
+    await choose('静音结果通知');
+    expect(container.read(notifyPrefsProvider).mutedResults, {resultMuteKey(HostRef.local, 's3')});
+    await choose('恢复结果通知');
+    expect(container.read(notifyPrefsProvider).mutedResults, isEmpty);
+  });
+
+  testWidgets('session mute cannot cross a host switch while the menu is open (#3803)', (tester) async {
+    final (_, container) = await _start(tester);
+    await tester.longPress(_tile('proot 入门'));
+    await _settle(tester);
+    container.read(activeHostProvider.notifier).select(const HostRef.ssh('other'));
+    container.read(activeHostProvider.notifier).select(HostRef.local);
+    await _settle(tester);
+    final mute = find.text('静音结果通知');
+    await tester.ensureVisible(mute);
+    await tester.tap(mute);
+    await _settle(tester);
+    expect(container.read(notifyPrefsProvider).mutedResults, isEmpty);
+  });
+
+  for (final os in ['android', 'ios', 'ohos']) {
+    testWidgets('$os keeps archive reachable and only Android offers chat shortcuts', (tester) async {
+      await _start(tester, os: os);
+      await tester.longPress(_tile('修复登录按钮'));
+      await _settle(tester);
+      expect(find.text('添加图片快捷方式到桌面'), os == 'android' ? findsOneWidget : findsNothing);
+      final archive = find.text('归档');
+      await tester.ensureVisible(archive);
+      await _settle(tester);
+      expect(archive.hitTestable(), findsOneWidget);
+    });
+  }
+
+  for (final remove in [false, true]) {
+    testWidgets('pressed row shortcut expires on ${remove ? 'deletion' : 'host round trip'}', (tester) async {
+      final (host, container) = await _start(tester, os: 'android');
+      await tester.longPress(_tile('修复登录按钮'));
+      await _settle(tester);
+      final picture = find.text('添加图片快捷方式到桌面');
+      await tester.ensureVisible(picture);
+      await tester.tap(picture);
+      await _settle(tester);
+      final sheet = tester.widget<IconShortcutSheet>(find.byType(IconShortcutSheet));
+      expect(sheet.chat!.sessionId, 's1');
+      expect(sheet.chat!.host, HostRef.local);
+      expect(sheet.isCurrent!(), isTrue);
+      if (remove) {
+        host.sessions.removeWhere((row) => row['sessionId'] == 's1');
+        await container.read(sessionsProvider.notifier).refresh();
+      } else {
+        container.read(activeHostProvider.notifier).select(const HostRef.ssh('other'));
+        container.read(activeHostProvider.notifier).select(HostRef.local);
+      }
+      await _settle(tester);
+      expect(sheet.isCurrent!(), isFalse);
+    });
+  }
+
   testWidgets('a folder can start a new chat without creating an empty engine session', (tester) async {
     final (host, container) = await _start(
       tester,
@@ -142,6 +218,44 @@ void main() {
     expect(container.read(drawerViewProvider).folderOf, {'s1': 'f1'});
   });
 
+  testWidgets('pin header hides only top-level pins and clears their selection', (tester) async {
+    final (host, container) = await _start(tester);
+    final header = find.byType(DrawerPinnedHeader);
+    expect(find.descendant(of: header, matching: find.text('1')), findsOneWidget);
+    final selection = container.read(drawerSelectionProvider.notifier);
+    selection.start('s3');
+    selection.toggle('s2');
+    await _settle(tester);
+    await tester.tap(header);
+    await _settle(tester);
+    expect(_tile('proot 入门'), findsNothing);
+    expect(container.read(drawerSelectionProvider), {'s2'});
+    await tester.tap(find.text('全选'));
+    await _settle(tester);
+    expect(container.read(drawerSelectionProvider), {'s1', 's2'});
+    expect(container.read(drawerViewProvider).pinnedCollapsed, isTrue);
+    await tester.tap(header);
+    await _settle(tester);
+    expect(_tile('proot 入门'), findsOneWidget);
+    expect(host.pinned, ['s3']);
+    expect(host.argsOf('workspace/unpinSession'), isEmpty);
+  });
+
+  testWidgets('copy the long-pressed session ID without opening it', (tester) async {
+    final (_, container) = await _start(tester);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    await tester.longPress(_tile('proot 入门'));
+    await _settle(tester);
+    await tester.tap(find.text('复制会话 ID'));
+    await _settle(tester);
+    expect(copied, 's3');
+    expect(container.read(currentSessionProvider), 's2');
+  });
+
   testWidgets('filters: 运行中 and 待确认 show only their matches, or say there are none', (tester) async {
     await _start(tester, pending: {'s3': PendingKind.approval});
     expect(find.descendant(of: _tile('proot 入门'), matching: find.text('待确认')), findsOneWidget);
@@ -156,6 +270,11 @@ void main() {
     await tester.tap(find.widgetWithText(CapsuleChoiceChip, '未读'));
     await _settle(tester);
     expect(find.text('没有未读对话'), findsOneWidget);
+    await tester.tap(find.widgetWithText(CapsuleChoiceChip, '已完成'));
+    await _settle(tester);
+    expect(_tile('深色模式'), findsOneWidget);
+    expect(_tile('修复登录按钮'), findsNothing);
+    expect(_tile('proot 入门'), findsNothing);
   });
 
   testWidgets('multi-select: delayed archive undo keeps folders, pin and the open one without Host writes', (

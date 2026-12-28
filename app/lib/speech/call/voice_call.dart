@@ -44,7 +44,7 @@ enum CallPhase {
   ended,
 }
 
-enum CallEnd { hungUp, permission, microphone, noRecognizer, background, failed }
+enum CallEnd { hungUp, permission, microphone, noRecognizer, background, failed, idle }
 
 /// The reply to what was last sent, so far.
 class CallReply {
@@ -178,7 +178,12 @@ class VoiceCallController extends ChangeNotifier {
 
   /// The person began speaking over her: she is quieter until it is known what they said.
   bool _over = false;
+  // Unlike _over this survives a hard cut, but only for this mic utterance.
+  bool _overSpeaker = false;
+  String get _playedOver => _overSpeaker ? _out?.heard ?? _cutAt ?? _said : '';
   Timer? _overTimer;
+  Timer? _idleTimer;
+  int _idleMinutes = 0;
 
   /// Since the person began talking over her (for [_overTimer]'s deadline).
   final _overFor = Stopwatch();
@@ -204,8 +209,9 @@ class VoiceCallController extends ChangeNotifier {
   bool _replyDone = true;
   int _turn = 0;
   int _recognizing = 0;
+  bool _transcribing = false;
 
-  /// The recognition under way when she was skipped before speaking.
+  /// Skip suppresses speech through this recognition, including a reply still in flight.
   int _hushed = 0;
   bool _disposed = false;
 
@@ -229,7 +235,7 @@ class VoiceCallController extends ChangeNotifier {
   /// words (not agreement) are enough: the person is taking the turn.
   void live(String text) {
     if (_phase == CallPhase.ended) return;
-    _live = text.trim();
+    _live = matchesPlayback(text, _playedOver) ? '' : text.trim();
     if (_over && _live.runes.length >= 4 && overWords(_live) == OverWords.speech) _cutIn();
     notifyListeners();
   }
@@ -359,7 +365,9 @@ class VoiceCallController extends ChangeNotifier {
       case SpeechStart(:final over):
         _live = '';
         final out = _out;
-        if ((over || _phase == CallPhase.speaking) && out != null) {
+        final overlap = over || _phase == CallPhase.speaking;
+        _overSpeaker = overlap && out != null && _speaker;
+        if (overlap && out != null) {
           _over = true;
           // The system voice cannot be turned down: she stops at once.
           if (!out.canDuck) {
@@ -384,7 +392,7 @@ class VoiceCallController extends ChangeNotifier {
         // Finished before [confirmAfter]: the words decide.
         _overTimer?.cancel();
         // The live words stand in until the recognizer's come back.
-        if (_live.isNotEmpty) _heard = _live;
+        if (_live.isNotEmpty && !_overSpeaker) _heard = _live;
         _live = '';
         unawaited(_recognize(wav, duration));
       case CallError(:final reason):
@@ -417,6 +425,8 @@ class VoiceCallController extends ChangeNotifier {
   }
 
   Future<void> _recognize(Uint8List wav, Duration duration) async {
+    final played = _playedOver;
+    _overSpeaker = false;
     final cloud = _cloud;
     if (cloud == null || _muted) return;
     // Said over her (she may already have stopped, if they talked on).
@@ -431,6 +441,7 @@ class VoiceCallController extends ChangeNotifier {
       return;
     }
     final mine = ++_recognizing;
+    _transcribing = true;
     _error = null;
     if (!_over) _set(CallPhase.thinking);
     String text;
@@ -441,6 +452,7 @@ class VoiceCallController extends ChangeNotifier {
     } catch (error) {
       unawaited(const DiagnosticsChannel().recordVoiceStage('failed', backend: 'cloud'));
       if (_phase == CallPhase.ended || mine != _recognizing) return;
+      _transcribing = false;
       if (_over) {
         // Could not make it out: she carries on.
         _carryOn();
@@ -452,7 +464,9 @@ class VoiceCallController extends ChangeNotifier {
       return;
     }
     if (_phase == CallPhase.ended || mine != _recognizing) return;
-    final taken = over ? overWords(text) : OverWords.speech;
+    _transcribing = false;
+    var taken = over ? overWords(text) : OverWords.speech;
+    if (taken == OverWords.speech && matchesPlayback(text, played)) taken = OverWords.backchannel;
     if (taken == OverWords.backchannel && _over) {
       _carryOn();
       return;
@@ -469,10 +483,10 @@ class VoiceCallController extends ChangeNotifier {
     _reply = '';
     _said = '';
     _voiced = false;
-    _turn++;
+    _turn = mine;
     // Skipped while this was being made out: it still goes, its reply is not read.
     final hushed = mine == _hushed;
-    _replyDone = hushed;
+    _replyDone = false;
     final hint = _spokenHint;
     final cut = _cutAt;
     _cutAt = null;
@@ -488,7 +502,7 @@ class VoiceCallController extends ChangeNotifier {
       _set(CallPhase.thinking);
     }
     final sent = await conversation.send(verbatimInput?.call() == true ? _heard : message);
-    if (_phase == CallPhase.ended) return;
+    if (_phase == CallPhase.ended || mine != _turn) return;
     if (!sent) {
       _replyDone = true;
       _error = const CallSendFailed();
@@ -499,6 +513,13 @@ class VoiceCallController extends ChangeNotifier {
 
   void _onReply(CallReply reply) {
     if (_phase == CallPhase.ended || _replyDone) return;
+    if (_turn <= _hushed) {
+      if (reply.done) {
+        _replyDone = true;
+        _resetIdleTimer();
+      }
+      return;
+    }
     final text = reply.text;
     if (text != _reply) {
       final extendsReply = text.startsWith(_reply);
@@ -523,7 +544,12 @@ class VoiceCallController extends ChangeNotifier {
       final out = _out;
       if (out == null) {
         // Nothing to say (the turn only ran tools, or was stopped).
-        if (_phase == CallPhase.thinking) _set(CallPhase.listening);
+        if (_phase == CallPhase.thinking) {
+          _set(CallPhase.listening);
+        } else if (_phase == CallPhase.listening) {
+          // Playback can fail before the host finishes answering.
+          _resetIdleTimer();
+        }
       } else {
         out.finish();
       }
@@ -611,6 +637,7 @@ class VoiceCallController extends ChangeNotifier {
   void _clearVoice(SpeechOut out) {
     if (!identical(_out, out)) return;
     _out = null;
+    if (_phase == CallPhase.listening) _resetIdleTimer();
     unawaited(_outSub?.cancel());
     _outSub = null;
     _voiceLevel = 0;
@@ -631,6 +658,12 @@ class VoiceCallController extends ChangeNotifier {
     unawaited(audio.mute(on));
     if (on && _phase == CallPhase.hearing) _set(CallPhase.listening);
     notifyListeners();
+  }
+
+  void setBargeIn(bool on) {
+    if (_phase == CallPhase.ended || on == _bargeIn) return;
+    _bargeIn = on;
+    unawaited(audio.bargeIn(on));
   }
 
   /// Changed in 通话设置: the next pause is judged by it (the one under way too).
@@ -730,16 +763,32 @@ class VoiceCallController extends ChangeNotifier {
   void skip() {
     if (_phase != CallPhase.speaking && _phase != CallPhase.thinking) return;
     // Thinking may still be making out what was said: that reply stays quiet too.
-    if (_phase == CallPhase.thinking) _hushed = _recognizing;
+    _hushed = _recognizing;
     _cueTimer?.cancel();
     _stopVoice();
-    // The rest is there to read.
+    // The rest is there to read. The model may still be working.
     _voiced = false;
-    _replyDone = true;
     _set(CallPhase.listening);
   }
 
   void hangUp() => _end(CallEnd.hungUp);
+
+  void setIdleMinutes(int minutes) {
+    _idleMinutes = minutes;
+    _resetIdleTimer();
+  }
+
+  // Level samples continue even in silence. Count an uninterrupted stretch
+  // of waiting for the user, never time spent recognizing, answering or playing.
+  bool get _idle => _phase == CallPhase.listening && !_transcribing && _replyDone && _out == null && !_over;
+
+  void _resetIdleTimer() {
+    _idleTimer?.cancel();
+    if (_idleMinutes == 0 || !_idle) return;
+    _idleTimer = Timer(Duration(minutes: _idleMinutes), () {
+      if (_idle) _end(CallEnd.idle);
+    });
+  }
 
   /// The app went to the background: keep going when background continuation
   /// is active, otherwise end rather than listen to silence.
@@ -778,6 +827,7 @@ class VoiceCallController extends ChangeNotifier {
       unawaited(const DiagnosticsChannel().recordVoiceStage('listening'));
     }
     _phase = phase;
+    _resetIdleTimer();
     if (!_disposed) notifyListeners();
   }
 

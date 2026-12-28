@@ -116,6 +116,25 @@ test('history requests are explicit, single-flight, and stop at the oldest page'
   assert.deepEqual(chat.children.map(e => e.dataset.node), path.map(e => e.node));
 });
 
+test('a stored reply offers a jump back, and a search hit is clear of the header', () => {
+  const { w, chat, sent } = canvas({ clampPage: true });
+  const path = floors(70);
+  w.dsh.setOlder(true, 36, true);
+  w.dsh.render(path);
+  w.dsh.stream('speaker', '600');
+  w.dsh.render([...path, { node: 'reply', mesid: 70, html: '900' }]);
+  assert.ok(sent.at(-1).type === 'reading' && sent.at(-1).node);
+  w.dsh.jumpTo('floor-5');
+  assert.equal(chat.children[5].getBoundingClientRect().top, 36);
+  assert.equal(sent.at(-1).node, 'floor-5');
+  const pos = w.scrollY;
+  w.dsh.jumpTo('missing');
+  assert.equal(w.scrollY, pos);
+  w.dsh.jumpTo(null);
+  assert.equal(sent.at(-1).node, null);
+  assert.equal(chat.children.at(-1).getBoundingClientRect().bottom, w.innerHeight);
+});
+
 test('a stored reply does not pull a reader near the end of the draft to the bottom', () => {
   const { w } = canvas({ clampPage: true });
   const path = floors(12);

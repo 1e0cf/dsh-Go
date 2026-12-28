@@ -277,6 +277,43 @@ void main() {
     });
   }
 
+  test('opening an approval hands it back to the chat without answering it', () async {
+    await make();
+    await announce();
+    container.read(appForegroundProvider.notifier).set(true);
+    answer.complete({'decision': 'open', 'presented': 'overlay'});
+    await notify.settle();
+    expect(notifyChannel.shown, isEmpty);
+    expect(replies(), isEmpty);
+  });
+
+  test('when opening the chat is blocked, the review-only reminder follows the approval until withdrawal', () async {
+    await make();
+    final request = await announce();
+    answer.complete({'decision': 'open', 'presented': 'overlay'});
+    await notify.settle();
+    final post = notifyChannel.shown.single;
+    expect(post.host, HostRef.local);
+    expect(post.sessionId, request.sessionId);
+    expect(post.eventId, request.eventId);
+    expect(post.canApprove, isFalse);
+    source.emit(HostRequestCancelledEvent(request.eventId));
+    await notify.settle();
+    expect(notifyChannel.cancelled, contains((post.group, post.key)));
+    expect(replies(), isEmpty);
+  });
+
+  test('a late OPEN after approval withdrawal cannot post or reply', () async {
+    await make();
+    final request = await announce();
+    source.emit(HostRequestCancelledEvent(request.eventId));
+    await notify.settle();
+    answer.complete({'decision': 'open', 'presented': 'overlay'});
+    await notify.settle();
+    expect(notifyChannel.shown, isEmpty);
+    expect(replies(), isEmpty);
+  });
+
   test('an OPEN result still in the background leaves an exact review notification', () async {
     await make();
     await container.read(notifyPrefsProvider.notifier).setEnabled(false);

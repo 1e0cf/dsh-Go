@@ -157,7 +157,7 @@ class _DirectoryLocationsSheetState extends ConsumerState<DirectoryLocationsShee
 
   Future<void> _typePath() async {
     if (_busy) return;
-    final path = await askFolderPath(context, onRouteChanged: widget.onRouteChanged);
+    final path = await askFolderPath(context, browse: true, onRouteChanged: widget.onRouteChanged);
     if (path == null || !mounted) return;
     final conn = ref.read(activeConnectionProvider).value;
     if (conn == null) return;
@@ -281,19 +281,29 @@ final _driveRoot = RegExp(r'^[A-Za-z]:[\\/]$');
 Future<String?> askFolderPath(
   BuildContext context, {
   String? confirm,
+  bool browse = false,
   void Function(ModalRoute<Object?> route, Route<dynamic>? nextRoute)? onRouteChanged,
 }) async {
   final l10n = context.l10n;
+  final container = ProviderScope.containerOf(context, listen: false);
+  final connection = container.read(activeConnectionProvider).value;
+  final remote = connection != null && !connection.isLocal;
+  final cwd = connection?.workingDirectory;
   final path = await showTextPrompt(
     context,
     title: l10n.remoteDirectoryEnterPath,
-    hint: localWorkspaceDir,
+    hint: remote ? (cwd == null || cwd.isEmpty ? l10n.remoteDirectoryPathHint : cwd) : localWorkspaceDir,
+    caption: remote && browse && connection.client.canBrowseDirectories ? l10n.remoteDirectoryDriveHelp : null,
     confirm: confirm ?? l10n.remoteDirectoryGo,
     mono: true,
     onRouteChanged: onRouteChanged,
     keyboardType: TextInputType.url,
     validate: (v) => v.startsWith('/') || _drivePath.hasMatch(v) ? null : l10n.remoteDirectoryAbsolutePath,
   );
+  // The entered path belongs to the host that opened the prompt.
+  if (!context.mounted || !identical(container.read(activeConnectionProvider).value?.client, connection?.client)) {
+    return null;
+  }
   if (path == null || _driveRoot.hasMatch(path)) return path;
   return path.length > 1 && (path.endsWith('/') || path.endsWith(r'\')) ? path.substring(0, path.length - 1) : path;
 }

@@ -73,7 +73,10 @@ class _CompanionVoicePageState extends ConsumerState<CompanionVoicePage> {
     }
     if (!s.follow) return s;
     final shared = ref.read(speechVoiceSettingsProvider);
-    return (shared ?? const CompanionVoiceSettings(source: CompanionVoiceSource.deepseek)).copyWith(on: s.on);
+    return (shared ?? const CompanionVoiceSettings(source: CompanionVoiceSource.deepseek)).copyWith(
+      on: s.on,
+      systemFallback: s.systemFallback,
+    );
   }
 
   CompanionVoiceSettings? _seen;
@@ -134,7 +137,8 @@ class _CompanionVoicePageState extends ConsumerState<CompanionVoicePage> {
     _body.text = s.customBody;
     _field.text = s.customField;
     _presetKey.text = s.presetKey;
-    _presetVoice.text = s.presetVoice;
+    // Keep the language-dependent default implicit until the user picks a voice.
+    _presetVoice.text = s.presetVoices[s.preset] ?? '';
     _presetStyle.text = s.presetStyle;
   }
 
@@ -186,7 +190,7 @@ class _CompanionVoicePageState extends ConsumerState<CompanionVoicePage> {
     final next = merged.copyWith(preset: id);
     _seen = next;
     _presetKey.text = next.presetKey;
-    _presetVoice.text = next.presetVoice;
+    _presetVoice.text = next.presetVoices[id] ?? '';
     setState(() => _preview = null);
     await _store.update(next);
   }
@@ -348,7 +352,9 @@ class _CompanionVoicePageState extends ConsumerState<CompanionVoicePage> {
     final room = ohos && !widget.shared;
     final following = !room && !widget.shared && s.follow;
     final chosen = room ? CompanionVoiceSource.system : s.source;
+    final roomVoice = widget.shared ? null : ref.watch(companionEffectiveVoiceProvider)?.source;
     _fill(s);
+    final voiceId = _presetVoice.text.trim().isEmpty ? s.defaultPresetVoice : _presetVoice.text.trim();
     if (s.cloneSample.isNotEmpty && _recordingFor != s.cloneSample) unawaited(_describe(s.cloneSample));
     final busy = _preview == '';
     final status = switch (_preview) {
@@ -457,7 +463,7 @@ class _CompanionVoicePageState extends ConsumerState<CompanionVoicePage> {
                   FormFieldBlock(
                     label: 'API Key',
                     helper: l10n.companionVoiceKeyWhere(s.presetInfo.site),
-                    child: _text(_presetKey, hint: 'sk-…', secret: true),
+                    child: _text(_presetKey, hint: s.presetInfo.stream == null ? 'sk-…' : 'API Key', secret: true),
                   ),
                   if (s.presetInfo.clones && !widget.shared)
                     FormFieldBlock(
@@ -512,7 +518,7 @@ class _CompanionVoicePageState extends ConsumerState<CompanionVoicePage> {
                                 'm' => '${voice.id} · ${l10n.companionVoiceMale}',
                                 _ => voice.id,
                               }),
-                              selected: _presetVoice.text.trim() == voice.id,
+                              selected: voiceId == voice.id,
                               onSelected: (_) {
                                 setState(() => _presetVoice.text = voice.id);
                                 _edited();
@@ -520,13 +526,13 @@ class _CompanionVoicePageState extends ConsumerState<CompanionVoicePage> {
                             ),
                         ],
                       ),
-                      child: _text(_presetVoice, hint: s.presetInfo.voices.first.id),
+                      child: _text(_presetVoice, hint: s.defaultPresetVoice),
                     ),
                   if (s.presetInfo.styled)
                     FormFieldBlock(
                       label: l10n.companionVoiceStyle,
                       helper: l10n.companionVoiceStyleHelper,
-                      child: _text(_presetStyle, hint: companionVoiceStyleDefault, lines: 2),
+                      child: _text(_presetStyle, hint: l10n.companionVoiceStyleDefault, lines: 2),
                     ),
                 ],
               ),
@@ -558,6 +564,14 @@ class _CompanionVoicePageState extends ConsumerState<CompanionVoicePage> {
                     label: l10n.companionVoiceVoice,
                     helper: l10n.companionVoiceVoiceHelper,
                     child: _text(_voice, hint: 'alloy'),
+                  ),
+                  FormFieldBlock(
+                    label: l10n.mediaSettingsResponseFormat,
+                    child: SegmentedPill<SpeechAudioFormat>(
+                      segments: const [PillSegment(SpeechAudioFormat.wav, 'WAV'), PillSegment(SpeechAudioFormat.mp3, 'MP3')],
+                      selected: s.openaiFormat,
+                      onChanged: (format) => unawaited(_set(s.copyWith(openaiFormat: format))),
+                    ),
                   ),
                 ],
               ),
@@ -616,6 +630,17 @@ class _CompanionVoicePageState extends ConsumerState<CompanionVoicePage> {
             ],
           ),
         ),
+        if (roomVoice != null && roomVoice != CompanionVoiceSource.system)
+          SettingsSection(
+            children: [
+              SettingsSwitchTile(
+                title: l10n.companionVoiceUseSystemFallback,
+                subtitle: l10n.companionVoiceUseSystemFallbackHint,
+                value: s.systemFallback,
+                onChanged: busy ? null : (value) => unawaited(_set(s.copyWith(systemFallback: value))),
+              ),
+            ],
+          ),
       ],
     );
   }

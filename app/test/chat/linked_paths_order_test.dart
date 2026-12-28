@@ -18,6 +18,23 @@ void main() {
     expect(paths.length, 512);
   });
 
+  test('local file cards keep spaces and balanced parentheses up to the real link boundary', () {
+    const markdown =
+        r'[site](D:\work\(draft)\index.html)[pdf](out/report (Q1 (final)).pdf) '
+        r'![image](fig(1).png "closing ) in title") [plain](read me.txt) [last](last.pdf)';
+    expect(linkedPaths(markdown, cwd: '/work'), [
+      r'D:\work\(draft)\index.html',
+      '/work/out/report (Q1 (final)).pdf',
+      '/work/fig(1).png',
+      '/work/read me.txt',
+      '/work/last.pdf',
+    ]);
+  });
+
+  test('an unfinished destination does not swallow the next local link', () {
+    expect(linkedPaths('[bad](unfinished(report.pdf [good](ok.pdf)'), ['ok.pdf']);
+  });
+
   test('empty result remains growable', () {
     final paths = linkedPaths('[web](https://example.invalid/a.pdf) [anchor](#a)');
     expect(paths, isEmpty);

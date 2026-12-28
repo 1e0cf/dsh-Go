@@ -16,10 +16,13 @@ import '../../pets/pet_signals.dart';
 import '../../pets/pet_state.dart';
 import '../../state/android_features.dart';
 import '../../state/compose_inbox.dart';
+import '../../state/live_activity_state.dart';
+import '../../state/notify_state.dart';
 import '../../state/ui_mode_state.dart';
 import '../../state/web_target.dart';
 import '../../ui_config/ui_skill.dart' show petThemeSkillName;
 import '../common/expand_reveal.dart';
+import '../settings/notification_settings.dart';
 import '../settings/settings_widgets.dart';
 import '../theme/app_icons.dart';
 import '../shell/page_frame.dart';
@@ -133,6 +136,7 @@ class PetSettingsPage extends ConsumerWidget {
               ),
               // App 外显示 (the overlay).
               if (hasOutsideOverlay) const PetOverlaySettingsSection(),
+              if (hasOutsideOverlay && ref.watch(operatingSystemProvider) == 'android') const _PetLiveSettings(),
             ],
           ),
         ),
@@ -164,4 +168,36 @@ class PetSettingsPage extends ConsumerWidget {
   }
 
   static String _clock(DateTime t) => '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+}
+
+/// Shares the notification preference. Neither switch asks for the other's
+/// permission, so a progress portrait also works with the overlay off.
+class _PetLiveSettings extends ConsumerWidget {
+  const _PetLiveSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final live = ref.watch(liveSystemStatusProvider).value;
+    if (live == null || !(live.supported || live.focusNeedsEnable)) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final prefs = ref.watch(notifyPrefsProvider);
+    return SettingsSection(
+      children: [
+        if (!prefs.enabled || !live.allowed || live.channelBlocked || live.focusNeedsEnable)
+          SettingsTile(
+            title: l10n.liveSettingsTitle,
+            value: Text(prefs.enabled ? l10n.pluginsNotificationsPartlyBlocked : l10n.pluginsTurnedOff),
+            onTap: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NotificationSettingsPage())),
+          )
+        else
+          SettingsSwitchTile(
+            title: l10n.liveSettingsSwitch,
+            subtitle: l10n.liveSettingsSubtitle,
+            value: prefs.live,
+            onChanged: (value) => unawaited(ref.read(notifyPrefsProvider.notifier).setLive(value)),
+          ),
+      ],
+    );
+  }
 }

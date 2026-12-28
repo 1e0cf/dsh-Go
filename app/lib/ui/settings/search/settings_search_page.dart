@@ -42,25 +42,40 @@ import 'settings_search.dart';
 class RecentSearches extends Notifier<List<String>> {
   static const key = 'settings_search.recent';
   static const limit = 5;
+  late Future<void> _ready;
 
   @override
   List<String> build() {
-    unawaited(_load());
+    _ready = _load();
     return const [];
   }
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final stored = prefs.getStringList(key);
-    if (stored != null && state.isEmpty) state = stored.take(limit).toList();
+    if (ref.mounted && stored != null && state.isEmpty) state = stored.take(limit).toList();
   }
 
   Future<void> add(String query) async {
     final q = query.trim();
     if (q.isEmpty) return;
-    state = [q, ...state.where((s) => s != q)].take(limit).toList();
+    await _ready;
+    if (!ref.mounted) return;
+    await _save([q, ...state.where((s) => s != q)].take(limit).toList());
+  }
+
+  Future<void> remove(String query) => _save(state.where((q) => q != query).toList());
+
+  Future<void> clear() => _save(const []);
+
+  Future<void> _save(List<String> next) async {
+    state = next;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(key, state);
+    if (next.isEmpty) {
+      await prefs.remove(key);
+    } else {
+      await prefs.setStringList(key, next);
+    }
   }
 }
 
@@ -75,6 +90,7 @@ String? unavailableReason(WidgetRef ref, SpotCondition? condition, L10n l10n) {
     SpotCondition.nativeUi => ref.watch(askAiAvailableProvider),
     SpotCondition.openChat => ref.watch(currentSessionProvider) != null,
     SpotCondition.workshopBuilt => ref.watch(workshopOriginProvider) != null,
+    SpotCondition.tavernShown => ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.tavern))),
     SpotCondition.petsShown => ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.pets))),
     SpotCondition.communityShown => ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.community))),
     SpotCondition.animationsOn =>
@@ -140,6 +156,7 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
     // Put away by 精简模式: its switches, where it comes back.
     final slim = ref.read(slimModeProvider);
     bool putAway(SpotCondition? condition) => switch (condition) {
+      SpotCondition.tavernShown => !slim.shows(SlimFeature.tavern),
       SpotCondition.petsShown => !slim.shows(SlimFeature.pets),
       SpotCondition.communityShown => !slim.shows(SlimFeature.community),
       _ => false,
@@ -259,7 +276,22 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
           title: l10n.searchRecent,
           children: [
             for (final q in recent)
-              ListPageRow(icon: AppIcons.history, title: q, chevron: false, onTap: () => _fill(q)),
+              ListPageRow(
+                icon: AppIcons.history,
+                title: q,
+                onTap: () => _fill(q),
+                trailing: IconButton(
+                  tooltip: l10n.commonDelete,
+                  icon: const Icon(AppIcons.close, size: 18),
+                  onPressed: () => ref.read(recentSearchesProvider.notifier).remove(q),
+                ),
+              ),
+            ListPageRow(
+              icon: AppIcons.clearAll,
+              title: l10n.searchClearHistory,
+              chevron: false,
+              onTap: () => ref.read(recentSearchesProvider.notifier).clear(),
+            ),
           ],
         ),
     ];

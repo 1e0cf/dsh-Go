@@ -111,6 +111,7 @@
   "agentSessionEnded": "このセッションはホスト上で停止しています。次のメッセージを送信すると再開します",
   "agentOpeningSession": "セッションを開いています",
   "agentAsleep": "休止中",
+  "agentWake": "セッションを再開",
   "agentWaking": "起動中",
   "agentLoginTitle": "{name} にログイン",
   "agentLoginChecking": "ログイン状態を確認中…",

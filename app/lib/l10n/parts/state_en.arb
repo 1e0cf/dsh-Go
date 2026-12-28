@@ -100,8 +100,11 @@
   "stateUnexpectedError": "Something went wrong",
   "stateGroupChat": "Group chat",
   "stateBotNewMessage": "New bot message",
+  "stateChatSubagentOwned": "A subagent manages this session. Use the parent session instead.",
   "stateChatAgentBusy": "AI is busy. Try again later.",
-  "stateChatWriterHeld": "This chat is in use elsewhere",
+  "stateChatWriterHeld": "Another DSH process is using this chat. Wait for its task to finish, close the chat there, then retry.",
+  "stateChatSubagentModelUnavailable": "This subagent can’t switch models right now",
+  "stateChatSubagentModelUnconfirmed": "The model may have changed. Reopen the child chat to check.",
   "stateChatModelUnavailable": "This model is unavailable",
   "stateChatAttachmentInvalid": "Can’t send this attachment",
   "stateChatForkUnavailable": "Can’t branch here",
@@ -119,6 +122,28 @@
   "stateChatSyncInterrupted": "Chat sync interrupted",
   "stateChatSynchronizing": "Syncing chat",
   "stateChatSyncRetry": "Sync again",
+  "stateChatSyncReceiving": "Receiving chat · {received}/{total} chunks",
+  "@stateChatSyncReceiving": {
+    "placeholders": {
+      "received": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stateChatSyncPreparing": "Preparing chat",
+  "stateChatSyncCancelled": "Sync cancelled. Sync again to download the chat from the start.",
+  "stateChatSyncRetrying": "Retrying chat sync · attempt {attempt}",
+  "@stateChatSyncRetrying": {
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      }
+    }
+  },
+  "stateChatSyncSlow": "Slow connection. Waiting for the next chunk.",
   "stateChatSyncRequired": "Chat is not synced yet. Sync again and retry.",
   "stateChatAutoApproveFailed": "Couldn’t allow automatically",
   "stateCommandMissing": "Command not found",
@@ -127,6 +152,7 @@
   "stateChatTextOnlyModel": "Sent as files (model doesn’t declare vision). Switch models or set its Input to “Text + image”.",
   "stateAttachmentUploadFailed": "Couldn’t upload attachment",
   "stateChatImageModelRequired": "Model doesn’t declare vision. Switch models or set its Input to “Text + image” to send.",
+  "stateChatSendUnconfirmed": "The request timed out. The host may have received the message. Check the chat before retrying.",
   "stateSendFailed": "Couldn’t send",
   "stateChatStopFailed": "Couldn’t stop. Try again.",
   "stateChatTurnEnded": "This turn has ended. Your message will start a new turn.",

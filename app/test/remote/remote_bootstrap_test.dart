@@ -302,7 +302,14 @@ dsh() {
       final b = bootstrap(extra: {'FAKE_DSH_MODE': 'fast'});
       final first = await b.ensureRunning();
       File('${home.path}/.dsh-app-remote/web.log').deleteSync();
-      await expectLater(b.ensureRunning(), throwsA(isA<HostLinkError>()));
+      await expectLater(
+        b.ensureRunning(),
+        throwsA(
+          isA<HostLinkError>()
+              .having((e) => e.kind, 'kind', HostLinkErrorKind.dshTimeout)
+              .having((e) => e.retryable, 'retryable', isTrue),
+        ),
+      );
       expect(Process.runSync('kill', ['-0', '${first.pid}']).exitCode, 0);
       expect(File('${home.path}/dsh-args.txt').readAsLinesSync(), hasLength(1));
     });
@@ -420,6 +427,21 @@ dsh() {
       Process.runSync('chmod', ['+x', cygpath.path]);
       expect((await windows.probe()).home, 'C:/Users/me');
     });
+
+    for (final shim in ['dsh.cmd', 'dsh.exe']) {
+      test('Windows default finds a $shim-only install and reuses the original launch command', () async {
+        final dir = shim == 'dsh.cmd' ? Directory('${home.path}/AppData/Roaming/npm') : bin;
+        dir.createSync(recursive: true);
+        File('${bin.path}/dsh').renameSync('${dir.path}/$shim');
+        final windows = RemoteDshBootstrap(_WindowsShell(environment: {...env, 'FAKE_DSH_MODE': 'fast'}));
+        final first = await windows.ensureRunning();
+        expect(first.port, 41234);
+        expect(first.dshPath, '${dir.path}/$shim');
+        expect(File('${home.path}/.dsh-app-remote/web.cmd').readAsStringSync(), 'dsh web');
+        expect((await windows.ensureRunning()).reused, isTrue);
+        expect(File('${home.path}/dsh-args.txt').readAsLinesSync(), ['web --host 127.0.0.1 --port 0 --no-open']);
+      });
+    }
 
     test('a Windows host still reuses its instance after the launcher execs node', () async {
       RemoteDshBootstrap windows() => RemoteDshBootstrap(

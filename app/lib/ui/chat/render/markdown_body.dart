@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../desktop/platform.dart';
 import '../../../l10n/l10n.dart';
 import '../../../links/page_links.dart' show openReplyPageLink;
 import '../../../state/artifacts.dart';
@@ -29,6 +30,7 @@ import 'code_block.dart';
 import 'html_block.dart';
 import 'markdown_blocks.dart';
 import 'markdown_image.dart';
+import 'markdown_link_hover.dart';
 import 'markdown_math.dart';
 import 'markdown_prepare.dart';
 import 'markdown_split.dart';
@@ -309,17 +311,23 @@ class MarkdownBody extends StatefulWidget {
     // workspace really has a file by that name.
     final site = bareDomainLink(url);
     // Detached share/replay text must not borrow an unrelated active session.
-    if (scope == null) {
+    final sessionId = scope?.sessionId;
+    if (sessionId == null) {
       if (site != null) unawaited(openConfirmedLink(context, site));
       return;
     }
-    final path = workspaceLinkPath(url, baseDir: scope.baseDir);
-    if (path == null) return;
-    if (site != null) {
-      unawaited(_openFileOrSite(context, scope.sessionId, path, site));
+    final path = workspaceLinkPath(url, baseDir: scope?.baseDir);
+    if (path == null) {
+      if (url.trim().toLowerCase().startsWith('sandbox:')) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(appL10n.stateLinkOpenFailed)));
+      }
       return;
     }
-    _preview(context, scope.sessionId, path);
+    if (site != null) {
+      unawaited(_openFileOrSite(context, sessionId, path, site));
+      return;
+    }
+    _preview(context, sessionId, path);
   }
 
   static void _preview(BuildContext context, String sessionId, String path) {
@@ -667,6 +675,15 @@ class MarkdownBody extends StatefulWidget {
 }
 
 class _MarkdownBodyState extends State<MarkdownBody> {
+  // Subscribe to the document folder only once a hint is actually shown.
+  late final _linkHover = isDesktop ? MarkdownLinkHover(() => MarkdownImageScope.maybeOf(context)?.baseDir) : null;
+
+  @override
+  void deactivate() {
+    _linkHover?.hide();
+    super.deactivate();
+  }
+
   StreamingMarkdownRepair? _repair;
   StreamingMarkdownPreparation? _preparation;
 
@@ -722,6 +739,8 @@ class _MarkdownBodyState extends State<MarkdownBody> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Cached spans can outlive their document's directory.
+    _linkHover?.hide();
     _scoped = _hasProviderScope(context);
   }
 
@@ -734,7 +753,10 @@ class _MarkdownBodyState extends State<MarkdownBody> {
         oldWidget.repairBareViews != widget.repairBareViews;
     if (modeChanged) _preparation = null;
     if (oldWidget.text != widget.text || modeChanged) {
-      if (!widget.text.startsWith(oldWidget.text)) _fenceBudget.reset();
+      if (!widget.text.startsWith(oldWidget.text)) {
+        _linkHover?.hide();
+        _fenceBudget.reset();
+      }
       _source = _prepare();
     }
     _blocked = _blocked || _wantsBlocks();
@@ -762,7 +784,11 @@ class _MarkdownBodyState extends State<MarkdownBody> {
       charactersPerSecond: MarkdownBody._revealPace,
       revealFadeSeconds: MarkdownBody._revealFade,
       inlinePatterns: patterns,
-      onLinkTap: (url, title) => MarkdownBody._onLinkTap(context, url, title),
+      inlineLinkBuilder: _linkHover?.build,
+      onLinkTap: (url, title) {
+        _linkHover?.hide();
+        MarkdownBody._onLinkTap(context, url, title);
+      },
       codeBuilder: MarkdownBody._codeBuilder,
       inlineCodeBuilder: MarkdownBody._inlineCodeBuilder,
       checkboxBuilder: MarkdownBody._checkboxBuilder,

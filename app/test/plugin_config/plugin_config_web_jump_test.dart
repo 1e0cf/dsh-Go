@@ -105,6 +105,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('plugin-config-web-discard')));
     await settle(tester);
     expect(opened.single.pluginItem, _card);
+    expect(opened.single.pluginPackage, '@acme/dsh-weather');
     expect(_state(tester).hasDraft('weather'), isFalse, reason: 'no later 保存 over what DSH Web sets');
     expect(find.text('未保存'), findsNothing);
     expect(api.calls.where((c) => c.$1 == 'apply'), isEmpty);

@@ -40,6 +40,8 @@
     }
   },
   "voiceSettingsFailed": "没能读取语音设置，请重试",
+  "voiceHoldEmptyField": "长按空输入框说话",
+  "voiceHoldEmptyFieldHint": "关闭后，长按空输入框可粘贴文字，仍可按住麦克风说话。",
   "voiceModeSection": "识别方式",
   "voiceModelSection": "语音模型",
   "voiceModelFooter": "下载后在手机上识别中文、英文、粤语、日语和韩语，录音不出手机。",

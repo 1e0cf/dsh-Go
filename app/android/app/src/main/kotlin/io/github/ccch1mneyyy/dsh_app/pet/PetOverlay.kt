@@ -176,6 +176,7 @@ internal object PetOverlay {
     private var failedAt = 0L
     private var lastCanDraw: Boolean? = null
     private val accessibilityRetry = AccessibilityOverlayRetry()
+    private val applicationRetry = ApplicationOverlayRetry()
 
     // ---- pack ----
     private var loaded: PetSprites.Loaded? = null
@@ -566,8 +567,8 @@ internal object PetOverlay {
             "accessibility" to a11y,
             "snoozed" to machine.snoozed(now()),
             "showing" to (petView?.isAttachedToWindow == true && !capture.inFlight),
-            // While they talk she looks at them, not at the screen: as with a line of hers still up.
-            "companionLineVisible" to (talk != null || companionBubble?.let {
+            // Keep screen watching paused while either input bar and its keyboard are leaving.
+            "companionLineVisible" to (windows.inputWindowPresent || companionBubble?.let {
                 it.id == bubbleId && bubbleView?.isAttachedToWindow == true
             } == true),
             "interactive" to interactive(),
@@ -692,6 +693,10 @@ internal object PetOverlay {
         val wake = listOfNotNull(
             d.wakeAt?.let { it - t }, if (poll) POLL_MS else null,
             accessibilityRetry.remaining(PhoneA11yService.instance, t),
+            applicationRetry.remaining(
+                lastAdd, failedAt, t, canDraw = lastCanDraw == true,
+                background = machine.enabled && machine.hasPet && !machine.appForeground && petView == null,
+            ),
         ).minOrNull()
         if (wake != null) main.postDelayed(evaluateRunnable, wake.coerceAtLeast(50))
         publishStatus()
@@ -765,7 +770,7 @@ internal object PetOverlay {
                     dropAt = dropAt?.let { WindowPos(it.x + dx, it.y + dy) }
                     p.x = pos.x; p.y = pos.y
                     p.width = next.width; p.height = next.height
-                    p.alpha = if (box == null) 0f else 1f
+                    p.alpha = if (box == null) 0f else overlayAlpha
                     p.flags = if (box == null) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
                     update(v, p)
@@ -814,7 +819,7 @@ internal object PetOverlay {
         v.cancelInteraction()
         slideAnim?.cancel()
         val p = petParams ?: return
-        p.alpha = 1f
+        p.alpha = overlayAlpha
         p.flags = p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         p.width = v.frame.width; p.height = v.frame.height
         placeRest(v, p, edgeRest(v))
@@ -1243,6 +1248,8 @@ internal object PetOverlay {
 
     private fun edge(ctx: Context) = ctx.dp(EDGE_DP)
 
+    private val overlayAlpha: Float get() = machine.last?.overlayAlpha ?: 1f
+
     /** The pet window, on the right host; false when it couldn't be added. */
     private fun attachPet(): Boolean {
         val want = overlayHost()
@@ -1251,7 +1258,15 @@ internal object PetOverlay {
         return try {
             val ctx = if (want == OverlayHost.ACCESSIBILITY) service?.overlayWindowContext() ?: return false else appWindowContext()
             val current = petView
-            if (current != null && host == want && windows.isHost(ctx) && alive(petTicket)) return true
+            if (current != null && host == want && windows.isHost(ctx) && alive(petTicket)) {
+                // A companion waiting for her first visible frame must remain invisible.
+                val p = petParams
+                if (p != null && p.alpha != 0f && p.alpha != overlayAlpha) {
+                    p.alpha = overlayAlpha
+                    update(current, p)
+                }
+                return true
+            }
             removeWindows()
             if (!windows.begin(ctx)) return false
             val w = ctx.getSystemService(WindowManager::class.java) ?: return false
@@ -1271,7 +1286,10 @@ internal object PetOverlay {
             val pos = EdgeSnap.position(dock, view.reach, safeArea(), edge(ctx))
             val hardware = if (companionEndpoint != null && !companionRecovery.fallback)
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED else 0
-            val params = baseParams(view.pixelWidth, view.pixelHeight, hardware).apply { x = pos.x; y = pos.y }
+            val params = baseParams(view.pixelWidth, view.pixelHeight, hardware).apply {
+                x = pos.x; y = pos.y
+                alpha = overlayAlpha
+            }
             petView = view
             petParams = params
             // The 「×」 goes in first, hidden, so the dragged pet stays above it.
@@ -1544,7 +1562,9 @@ internal object PetOverlay {
                 snoozeToday()
                 return
             }
-            // Put down: the state's picture now, and the window back to rest around the same
+            val flung = abs(velocityX) >= EdgeSnap.FLING_PX_PER_S
+            if (!flung) react("drop", loop = false)
+            // Put down: the landing or state picture, and the window back to rest around the same
             // origin (later, if that picture's sheet has to be decoded again first).
             redraw()
             fitFrame()
@@ -1553,7 +1573,6 @@ internal object PetOverlay {
             dock = if (v.companionGeometry == null) EdgeSnap.dockFor(drop, v.pixelWidth, v.reach, area, edge(v.context), velocityX)
                 else EdgeSnap.dockFor(drop.x, drop.y, v.frame.width, v.frame.height, area, edge(v.context), velocityX)
             // Flung at a side, she tucks into it; a tap brings her back.
-            val flung = abs(velocityX) >= EdgeSnap.FLING_PX_PER_S
             if (flung) {
                 putAway()
                 tucking.tucked = true
@@ -2102,12 +2121,16 @@ internal object PetOverlay {
         }
     }
 
-    /** 切换主机: the menu's rows become the hosts, the one in use muted. */
-    /** The rows this phone can offer: the accessibility screenshot exists from Android 11. */
-    private fun menuItems(push: PetPush?) = if (companionResident) PetMenuItem.companion(
-        push, watching = CompanionScreenBridge.isEnabled(app), tuck = petView?.companionGeometry != null,
-    ) else PetMenuItem.of(push, screenshots = Build.VERSION.SDK_INT >= 30)
+    /** Both wheels send the Android 11+ screenshot to the same unsent DSH draft. */
+    private fun menuItems(push: PetPush?): List<PetMenuItem> {
+        val screenshots = Build.VERSION.SDK_INT >= 30
+        return if (companionResident) PetMenuItem.companion(
+            push, watching = CompanionScreenBridge.isEnabled(app), tuck = petView?.companionGeometry != null,
+            screenshots = screenshots,
+        ) else PetMenuItem.of(push, screenshots = screenshots)
+    }
 
+    /** 切换主机: the menu's rows become the hosts, the one in use muted. */
     private fun showHosts(ticket: OverlayWindowOwner.Ticket) {
         val view = menuView ?: return
         val params = menuParams ?: return
@@ -2272,7 +2295,7 @@ internal object PetOverlay {
         val request = ++askRequest
         callDart(if (companion) "companionAskTarget" else "askTarget", mapOf("fresh" to fresh)) { raw ->
             if (request != askRequest || askView !== view || companion != askCompanion) return@callDart
-            // No answer: nothing known to stand in the way; a send hands the text to the app.
+            // No reply yet: keep the input available, including the manual draft handoff.
             askTarget = AskTarget.fromMap(raw) ?: AskTarget(null, null, null, AskTarget.VOICE_OFF)
             showTarget(view)
             (view as? TalkView)?.setRecent(askTarget?.recent.orEmpty())
@@ -2467,8 +2490,8 @@ internal object PetOverlay {
 
     /**
      * Sends through Dart's own send path. Sent: the bar goes and the pet thinks. Refused (the
-     * engine is off, no host, the send failed): the bar says why and keeps the text. No Dart to
-     * answer: the app comes up with the text in a new chat's composer, unsent.
+     * engine is off, no host, the send failed) or no Dart reply: keep the draft and show the
+     * error here. A missing acknowledgement is not a request to open another chat.
      */
     private fun sendAsk(text: String) {
         val view = askView ?: return
@@ -2505,21 +2528,15 @@ internal object PetOverlay {
                     askDraft = text
                     prefs.edit().putString("ask_draft", text).apply()
                 }
-                r != null -> if (current) {
-                    bubble?.let { talk.unsay(it, text) }
-                    view.setState(sending = false)
-                    view.setStatus((r["problem"] as? String) ?: AppStrings.get(app, R.string.pet_ask_failed), error = true)
-                }
-                // Closed meanwhile, the text stays the bar's draft (removeAsk kept it).
-                current -> {
-                    if (companion) {
-                        bubble?.let { talk.unsay(it, text) }
-                        view.setState(sending = false)
-                        view.setStatus(AppStrings.get(app, R.string.pet_ask_failed), error = true)
-                    } else {
+                current && r == null && view is AskBarView -> view.offerDraft { draft ->
+                    if (askView === view) {
                         removeAsk()
-                        openIntent(EntryActivity.newChat(app).putExtra(EntryActivity.EXTRA_TEXT, text), null)
+                        openIntent(EntryActivity.newChat(app).putExtra(EntryActivity.EXTRA_TEXT, draft), null)
                     }
+                }
+                current -> {
+                    bubble?.let { talk.unsay(it, text) }
+                    view.setStatus((r?.get("problem") as? String) ?: AppStrings.get(app, R.string.pet_ask_failed), error = true)
                 }
             }
             evaluate()

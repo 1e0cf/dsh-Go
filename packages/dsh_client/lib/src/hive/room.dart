@@ -273,14 +273,9 @@ class RoomLog {
   RoomView view({int? until}) {
     if (_view == null || _viewed != until) {
       _viewed = until;
-      _view = RoomView._(
-        until == null
-            ? all
-            : [
-                for (final record in all)
-                  if (record.time <= until) record,
-              ],
-      );
+      // Replay a prefix of the logical log. A reply from a slower clock
+      // cannot appear before the question it follows.
+      _view = RoomView._(until == null ? all : all.takeWhile((r) => r.time <= until).toList());
     }
     return _view!;
   }
@@ -290,6 +285,23 @@ class RoomView {
   RoomView._(this.records);
 
   final List<RoomRecord> records;
+
+  /// The first replay cut that contains [record]. Keep the author's wall
+  /// clock intact and only store corrections for records that ran backwards.
+  int replayTime(RoomRecord record) => _corrections[record.id] ?? record.time;
+
+  late final Map<String, int> _corrections = () {
+    final corrected = <String, int>{};
+    var previous = records.firstOrNull?.time ?? 0;
+    for (final record in records) {
+      if (record.time < previous) {
+        corrected[record.id] = previous;
+      } else {
+        previous = record.time;
+      }
+    }
+    return corrected;
+  }();
 
   late final JsonMap? _open = records.map((record) => asMap(record.json['open'])).nonNulls.firstOrNull;
   late final String title = asString(_open?['title']) ?? '';

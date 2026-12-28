@@ -125,6 +125,26 @@ class OverlayWindowOwnerTest {
         assertEquals(1, next.registered.size)
     }
 
+    @Test fun screenWatchingWaitsForTheInputWindowToFinishLeaving() {
+        val owner = OverlayWindowOwner()
+        val host = Host()
+        assertTrue(owner.begin(host))
+        add(owner, host)
+        assertFalse(owner.inputWindowPresent)
+        val (input, view) = add(owner, host, OverlayWindowOwner.Role.ASK)
+        view.attached = true
+        assertTrue(owner.inputWindowPresent)
+        host.holdRemoval = true
+        owner.remove(input)
+        assertFalse(owner.owns(input))
+        assertTrue(owner.inputWindowPresent)
+        host.holdRemoval = false
+        owner.retryRemovals()
+        assertFalse(view.attached)
+        assertFalse(owner.inputWindowPresent)
+        assertEquals(1, owner.registeredWindows)
+    }
+
     @Test fun failedRemovalIsRetainedAndRecoveryUsesOriginalHost() {
         val owner = OverlayWindowOwner()
         val old = Host().apply { failRemoval = true }

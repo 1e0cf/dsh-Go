@@ -197,6 +197,7 @@
   "agentSessionEnded": "这个会话在主机上停了，再发消息会接着它继续",
   "agentOpeningSession": "正在打开会话",
   "agentAsleep": "已休眠",
+  "agentWake": "唤醒会话",
   "agentWaking": "正在唤醒",
   "agentLoginTitle": "登录 {name}",
   "@agentLoginTitle": {

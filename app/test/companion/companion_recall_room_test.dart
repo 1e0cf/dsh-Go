@@ -523,6 +523,25 @@ void main() {
     }
   });
 
+  for (final failure in [
+    const DshRemoteException('refused', 'rejected'),
+    DshTransportException('not connected', TimeoutException('opening'), DshHttpTimeoutStage.opening),
+  ]) {
+    testWidgets('a known prompt failure is not reported as unconfirmed: ${failure.runtimeType}', (tester) async {
+      final room = _Room(root);
+      await room.open(tester);
+      try {
+        room.client.promptFailure = failure;
+        await room.say(tester, '问一下');
+        expect(room.client.prompts, hasLength(1));
+        final l10n = L10n.of(tester.element(find.byType(CompanionPage)));
+        expect(tester.widget<CompanionSpeech>(find.byType(CompanionSpeech)).text, l10n.companionSendFailed);
+      } finally {
+        await room.close(tester);
+      }
+    });
+  }
+
   testWidgets('unknown prompt result keeps its original id, context and SQLite source for an explicit retry', (
     tester,
   ) async {
@@ -532,15 +551,22 @@ void main() {
       const raw = ' 这次请保留原文 ';
       room.client.dropNext = true;
       await room.say(tester, raw);
+      final l10n = L10n.of(tester.element(find.byType(CompanionPage)));
+      expect(tester.widget<CompanionSpeech>(find.byType(CompanionSpeech)).text, l10n.companionSendUnconfirmed);
       final first = room.client.prompts.single;
       final snapshot = room.bridge.prepared.single;
       final source = room.memory.store.messages().single;
       await tester.pump(const Duration(seconds: 2));
       expect(room.client.prompts, hasLength(1));
       expect(room.asked, isEmpty);
+      room.client.promptFailure = DshTransportException('not connected', TimeoutException('opening'), DshHttpTimeoutStage.opening);
       await room.say(tester, raw);
       expect(room.client.prompts, [first, first]);
-      expect(room.bridge.prepared, [snapshot, snapshot]);
+      expect(tester.widget<CompanionSpeech>(find.byType(CompanionSpeech)).text, l10n.companionSendUnconfirmed);
+      room.client.promptFailure = null;
+      await room.say(tester, raw);
+      expect(room.client.prompts, [first, first, first]);
+      expect(room.bridge.prepared, [snapshot, snapshot, snapshot]);
       expect(room.memory.store.messages().where((row) => row['role'] == 'user').single['id'], source['id']);
     } finally {
       await room.close(tester);

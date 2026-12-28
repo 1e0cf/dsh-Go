@@ -109,7 +109,7 @@ async function fixture(body, options = {}) {
       timeout: 20_000,
       env: {
         ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH')),
-        PATH: bin, FIXTURE_ROOT: root,
+        PATH: bin, FIXTURE_ROOT: root, DSH_GO_NO_HOST_ENV_PROBE: '1',
         SKIP_PACKAGE: options.skipPackage ?? '', SKIP_COMMAND: options.skipCommand ?? '',
         STUBBORN: options.stubborn ? '1' : '', OLD_DETECT: options.oldDetect ? '1' : '',
         EXTRA_OUTPUT: options.output ?? '',
@@ -125,6 +125,33 @@ test('missing Codex and Pi advertise their fixed installation versions', async (
   const { rows } = await fixture('console.log(JSON.stringify({rows:await hub.list()}));');
   assert.equal(rows.find(row => row.id === 'codex').install.version, '0.177.4');
   assert.equal(rows.find(row => row.id === 'acp:pi').install.version, '1.10.0');
+});
+
+for (const bridge of [false, true]) test(`${bridge ? 'bridge' : 'host'}: an existing Pi CLI only needs the ACP adapter`, async () => {
+  const result = await fixture(`
+    fs.writeFileSync(command('pi'), 'existing', {mode:0o755});
+    if (process.platform === 'win32') {
+      const dir = join(bin, 'node_modules', '@earendil-works', 'pi-coding-agent', 'dist', 'bundle');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(join(dir, 'cli.js'), '');
+    }
+    const pi = async mode => (await hub.list({mode})).find(row => row.id === 'acp:pi');
+    const before = [await pi('fast'), await pi('full')];
+    const install = await hub.install('acp:pi');
+    console.log(JSON.stringify({before,install,after:await pi('full'),cli:fs.readFileSync(command('pi'),'utf8')}));
+  `, { bridge });
+  for (const row of result.before) {
+    assert.equal(row.status, 'needs-component');
+    assert.equal(row.cliFound, true);
+    assert.equal(row.installed, false);
+    assert.equal(row.install.version, '0.0.36');
+  }
+  assert.equal(result.install.ok, true);
+  assert.equal(result.after.installed, true);
+  assert.equal(result.cli, 'existing');
+  const args = result.calls.find(call => call.args[0] === 'install').args;
+  assert.ok(args.includes('pi-acp@0.0.36'));
+  assert.ok(!args.some(arg => arg.startsWith('@earendil-works/pi-coding-agent@')));
 });
 
 test('per-backend installs coalesce requests and isolate progress while refreshing detection', async () => {

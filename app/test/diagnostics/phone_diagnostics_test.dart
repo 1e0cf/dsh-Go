@@ -6,6 +6,7 @@ import 'package:dsh_app/diagnostics/diagnostics_channel.dart';
 import 'package:dsh_app/diagnostics/diagnostics_markdown.dart';
 import 'package:dsh_app/runtime/runtime_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
+import 'package:dsh_app/state/ios_phone_link_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/state/voice_settings.dart';
 import 'package:flutter/services.dart';
@@ -172,4 +173,74 @@ void main() {
       expect(markdown, isNot(contains('PRIVATE_NATIVE_DETAIL')));
     });
   }
+
+  testWidgets('iOS exports observed link facts without waking the link or leaking pairing and app details', (
+    tester,
+  ) async {
+    const link = MethodChannel('dsh/phone_link');
+    const events = MethodChannel('dsh/phone_link/events');
+    messenger.setMockMethodCallHandler(channel, (_) async => {'enabled': true, 'bridgeListening': true});
+    messenger.setMockMethodCallHandler(events, (call) async => null);
+    messenger.setMockMethodCallHandler(link, (call) async {
+      calls.add(call.method);
+      return {
+        'enabled': true,
+        'buildAvailable': true,
+        'xctestEnabled': false,
+        'pairing': {'present': true, 'code': 'PRIVATE_PAIRING'},
+        'appRoutes': {'PRIVATE_APP': 'xctest'},
+        'clipboard': {'pendingRestore': true},
+        'connection': {
+          'phase': 'faulted',
+          'code': 'ERR_PHONE_STOP_UNCONFIRMED',
+          'stage': 'PRIVATE_STAGE',
+          'checks': {'vpnReachable': true, 'PRIVATE_CHECK': true},
+        },
+        'ddiCache': {'readyToMount': true},
+        'lastCheck': {
+          'time': 1794000000,
+          'connection': {
+            'phase': 'ready',
+            'code': 'OK',
+            'checks': {'pairingVerified': true, 'ddiMounted': false},
+            'capabilities': {'screenshot': true, 'apps': true, 'touch': false, 'PRIVATE_CAP': true},
+          },
+        },
+      };
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(link, null);
+      messenger.setMockMethodCallHandler(events, null);
+    });
+
+    final before = await collect();
+    expect((summary(before)['phone'] as Map)['iosLink'], {'observed': false});
+    expect(diagnosticsMarkdown(before), contains('尚未观察到状态'));
+    expect(calls, isEmpty);
+    expect(container.exists(phoneLinkProvider), isFalse);
+    container.read(phoneLinkProvider); // Simulate opening the setup page.
+    await tester.pump();
+    final snapshot = await collect();
+    final phone = summary(snapshot)['phone'] as Map;
+    expect(phone, isNot(contains('a11y')));
+    final facts = phone['iosLink'] as Map;
+    expect(facts['phase'], 'faulted');
+    expect(facts['checks'], {'vpnReachable': true});
+    expect(facts['pairingPresent'], true);
+    expect(facts['xctestEnabled'], false);
+    expect(facts['ddiCached'], true);
+    expect(facts['lastCheck'], {
+      'phase': 'ready',
+      'passed': true,
+      'checks': {'pairingVerified': true, 'ddiMounted': false},
+      'capabilities': {'screenshot': true, 'apps': true, 'touch': false},
+    });
+    final markdown = diagnosticsMarkdown(snapshot);
+    expect(markdown, contains('faulted'));
+    expect(markdown, contains('ddiMounted'));
+    expect(markdown, isNot(contains('无障碍开关')));
+    expect('$phone $markdown', isNot(contains('PRIVATE_')));
+    expect('$phone $markdown', isNot(contains('clipboard')));
+    expect(calls, ['status']);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

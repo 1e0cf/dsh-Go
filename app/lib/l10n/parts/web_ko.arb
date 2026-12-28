@@ -2,6 +2,8 @@
   "webTitle": "DSH Web",
   "webSshAppOnly": "SSH 터널 주소는 앱 안에서만 열 수 있어요",
   "webRelayUnavailable": "DSH Remote 릴레이로 연결 중에는 DSH Web을 열 수 없어요. 해당 컴퓨터에서 직접 열어 주세요",
+  "webMissingStructuredClone": "structuredClone을 지원하지 않아 플러그인을 불러올 수 없어요. Android 시스템 WebView를 업데이트하고 페이지를 다시 여세요.",
+  "webWindowsUnavailable": "이 PC에서 DSH 웹을 열 수 없습니다. Microsoft Edge WebView2 런타임이 설치되어 있는지 확인하세요.",
   "webSshHost": "SSH 호스트",
   "webLocalAppOnly": "로컬 주소에는 시작 토큰이 포함되어 앱 안에서만 열 수 있어요",
   "webEngineStatus": "엔진 상태",

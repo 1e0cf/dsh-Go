@@ -17,6 +17,8 @@ import '../remote/relay/webrtc_peer.dart';
 import '../remote/secret_store.dart';
 import '../remote/ssh/ssh_host_config.dart';
 import '../remote/ssh/ssh_transport.dart';
+import 'draft_store.dart' show draftStoreProvider, sshDraftTarget;
+import 'new_chat_modes.dart' show owedSetupsProvider;
 import 'sessions_state.dart';
 import 'read_list_epoch.dart';
 
@@ -151,22 +153,38 @@ class HostsController extends Notifier<HostsState> {
       return;
     }
 
-    var hosts = const <SshHostConfig>[];
+    if (owner.mounted) state = HostsState(ssh: decodeSaved(raw), loaded: true);
+  }
+
+  static List<SshHostConfig> decodeSaved(String? raw) {
     try {
       if (raw != null) {
         final list = jsonDecode(raw);
-        if (list is List) hosts = list.map(SshHostConfig.fromJson).whereType<SshHostConfig>().toList();
+        if (list is List) return list.map(SshHostConfig.fromJson).whereType<SshHostConfig>().toList();
       }
     } catch (_) {
       // Keep the existing fallback for corrupt JSON in a readable store.
     }
-    if (owner.mounted) state = HostsState(ssh: hosts, loaded: true);
+    return const [];
   }
 
-  Future<bool> _waitForSnapshot() async {
+  // A credential write or a legacy draft migration can yield. Apply the next
+  // edit to the resulting snapshot, even if the previous write failed.
+  Future<void> _edits = Future.value();
+
+  Future<bool> _edit(Future<bool> Function() apply) async {
     final owner = ref;
-    await ready;
-    return owner.mounted && state.loaded;
+    final previous = _edits;
+    final done = Completer<void>();
+    _edits = done.future;
+    try {
+      await previous;
+      if (!owner.mounted) return false;
+      await ready;
+      return owner.mounted && state.loaded && await apply();
+    } finally {
+      done.complete();
+    }
   }
 
   Future<bool> _persist(List<SshHostConfig> hosts) async {
@@ -184,12 +202,17 @@ class HostsController extends Notifier<HostsState> {
   /// password next to its key.
   /// Returns the preferences write result. A false result does not undo the
   /// in-memory config or any completed secret operations.
-  Future<bool> saveSsh(SshHostConfig config, {SshSecrets? secrets}) async {
-    if (!await _waitForSnapshot()) return false;
-    return _saveLoaded(config, secrets: secrets);
-  }
+  Future<bool> saveSsh(SshHostConfig config, {SshSecrets? secrets}) =>
+      _edit(() => _saveLoaded(config, secrets: secrets));
 
   Future<bool> _saveLoaded(SshHostConfig config, {SshSecrets? secrets}) async {
+    final previous = state.sshById(config.id);
+    if (previous != null && sshDraftTarget(previous) != sshDraftTarget(config)) {
+      // Stamp legacy drafts from the old saved address even if chat has not
+      // been opened yet in this process.
+      await ref.read(draftStoreProvider.notifier).flush();
+      await ref.read(owedSetupsProvider.notifier).ready;
+    }
     ref.read(readListCredentialEpochProvider.notifier).advance();
     if (secrets != null) await _writeSecrets(config, secrets);
     final hosts = [...state.ssh];
@@ -250,8 +273,9 @@ class HostsController extends Notifier<HostsState> {
 
   /// Removes the host and its secrets; switches back to 本机 if it was active.
   /// Returns whether the host list was saved; credential cleanup remains best effort.
-  Future<bool> removeSsh(String id) async {
-    if (!await _waitForSnapshot()) return false;
+  Future<bool> removeSsh(String id) => _edit(() async {
+    await ref.read(draftStoreProvider.notifier).flush();
+    await ref.read(owedSetupsProvider.notifier).ready;
     final saved = await _persist([...state.ssh.where((h) => h.id != id)]);
     for (final key in [
       SshSecrets.passwordKey(id),
@@ -265,32 +289,33 @@ class HostsController extends Notifier<HostsState> {
     }
     unawaited(ref.read(activeHostProvider.notifier).forget((h) => h == HostRef.ssh(id)));
     return saved;
-  }
+  });
 
   /// Trust on first use: remembers the key the person accepted.
-  Future<void> pinHostKey(String id, PresentedHostKey key) async {
-    if (!await _waitForSnapshot()) return;
-    final host = state.sshById(id);
-    if (host == null) return;
-    await _saveLoaded(host.copyWith(hostKeyType: () => key.type, hostKeyFingerprint: () => key.fingerprint));
-  }
+  Future<bool> pinHostKey(SshHostConfig expected, PresentedHostKey key) => _setHostKey(expected, key);
 
   /// Forgets the pinned key (after the person confirmed the machine changed).
-  Future<void> resetHostKey(String id) async {
-    if (!await _waitForSnapshot()) return;
-    final host = state.sshById(id);
-    if (host == null) return;
-    await _saveLoaded(host.copyWith(hostKeyType: () => null, hostKeyFingerprint: () => null));
-  }
+  Future<bool> resetHostKey(SshHostConfig expected) => _setHostKey(expected, null);
+
+  Future<bool> _setHostKey(SshHostConfig expected, PresentedHostKey? key) => _edit(() async {
+    final host = state.sshById(expected.id);
+    // The confirmation was for the connection shown in the prompt, not
+    // whichever machine happens to use the same saved id when it returns.
+    if (host == null ||
+        host.connectionKey != expected.connectionKey ||
+        host.hostKeyFingerprint != expected.hostKeyFingerprint) {
+      return false;
+    }
+    return _saveLoaded(host.copyWith(hostKeyType: () => key?.type, hostKeyFingerprint: () => key?.fingerprint));
+  });
 
   /// Updates concurrent Hive membership in place without touching secrets or host key.
-  Future<bool> setSshJoinHive(String id, bool joinHive) async {
-    if (!await _waitForSnapshot()) return false;
+  Future<bool> setSshJoinHive(String id, bool joinHive) => _edit(() async {
     final host = state.sshById(id);
     if (host == null) return false;
     if (host.joinHive == joinHive) return true;
     return _saveLoaded(host.copyWith(joinHive: joinHive));
-  }
+  });
 }
 
 final hostsProvider = NotifierProvider<HostsController, HostsState>(HostsController.new);

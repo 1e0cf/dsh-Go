@@ -1,6 +1,7 @@
 // Interaction: switching hosts from the sheet (with the first-use host-key
 // check), relay trust, saving an SSH host, and going back to 本机.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Tristate;
 
@@ -14,6 +15,7 @@ import 'package:dsh_app/ui/remote/host_switcher.dart';
 import 'package:dsh_app/ui/remote/remote_screen.dart';
 import 'package:dsh_app/ui/remote/ssh_host_form.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -25,6 +27,17 @@ import 'support/fake_relay.dart';
 import 'support/fake_ssh.dart';
 
 const _unpinned = SshHostConfig(id: 'ssh-lab', name: '实验室服务器', host: 'lab.example.com', user: 'root');
+
+class _RetryConnection extends RemoteConnectionController {
+  _RetryConnection(super.host, this.retries);
+  final List<HostRef> retries;
+
+  @override
+  Future<HostConnection?> build() async => null;
+
+  @override
+  void retry() => retries.add(host);
+}
 
 void main() {
   late MemorySecretStore secrets;
@@ -65,9 +78,13 @@ void main() {
     localRuntimeProvider.overrideWith(() => FakeRuntime(const LocalRuntimeState(loaded: true, status: runningStatus))),
   ];
 
-  Future<ProviderContainer> pump(WidgetTester tester, Widget home) async {
+  Future<ProviderContainer> pump(WidgetTester tester, Widget home, {List<HostRef>? retries}) async {
     usePhoneSurface(tester);
-    await tester.pumpWidget(goldenApp(home: home, brightness: Brightness.light, overrides: overrides()));
+    final providers = overrides();
+    if (retries != null) {
+      providers.add(remoteConnectionProvider.overrideWith2((host) => _RetryConnection(host, retries)));
+    }
+    await tester.pumpWidget(goldenApp(home: home, brightness: Brightness.light, overrides: providers));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     return ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
@@ -83,6 +100,38 @@ void main() {
     for (var i = 0; i < n; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }
+  }
+
+  for (final (status, canRetry) in const [
+    (HostLinkStatus(HostLinkPhase.reconnecting), true),
+    (
+      HostLinkStatus(HostLinkPhase.failed, error: HostLinkError(HostLinkErrorKind.other, 'offline', retryable: true)),
+      true,
+    ),
+    (HostLinkStatus(HostLinkPhase.connected), false),
+    (
+      HostLinkStatus(HostLinkPhase.failed, error: HostLinkError(HostLinkErrorKind.hostKeyMismatch, 'key changed')),
+      false,
+    ),
+  ]) {
+    testWidgets('host switcher reconnect for ${status.phase} (available: $canRetry)', (tester) async {
+      final retries = <HostRef>[];
+      linkStatus = status;
+      final host = HostRef.ssh(sampleSsh.id);
+      final c = await pump(tester, const _Launcher(), retries: retries);
+      c.read(activeHostProvider.notifier).select(host);
+      await openSheet(tester);
+      final retry = find.byTooltip('重新连接');
+      expect(retry, canRetry ? findsOneWidget : findsNothing);
+      expect(retries, isEmpty);
+      if (canRetry) {
+        await tester.tap(retry);
+        await tester.pump();
+        expect(retries, [host]);
+      }
+      expect(c.read(activeHostProvider), host);
+      expect(server.transports, isEmpty);
+    });
   }
 
   testWidgets('expired relay login offers 重新登录 even after account sign-out', (tester) async {
@@ -385,6 +434,108 @@ void main() {
     expect(c.read(activeHostProvider), HostRef.local);
   });
 
+  testWidgets('#3810 a relay nickname updates the row, active host and switcher without changing the connection', (
+    tester,
+  ) async {
+    const host = HostRef.relay('mac', name: '家里的 Mac');
+    SharedPreferences.setMockInitialValues({ActiveHostController.prefsKey: host.encode()});
+    final c = await pump(tester, const RemoteScreen());
+    await frames(tester);
+    final row = find.byKey(const ValueKey('remote-row-mac'));
+    final connected = List.of(relay.connected);
+    await tester.ensureVisible(row);
+    await tester.tap(find.byKey(const ValueKey('remote-alias-mac')));
+    await frames(tester);
+    await tester.enterText(find.byType(TextField), '  办公电脑  ');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await frames(tester);
+    expect(find.descendant(of: row, matching: find.text('办公电脑')), findsOneWidget);
+    expect(c.read(hostNameProvider(host)), '办公电脑');
+    expect(c.read(activeHostProvider).name, host.name);
+    expect(relay.hosts.single.name, host.name);
+    expect(relay.connected, connected);
+    final context = tester.element(find.byType(RemoteScreen));
+    unawaited(showHostSheet(context, onManage: () {}));
+    await frames(tester);
+    expect(find.descendant(of: find.byType(HostSheet), matching: find.text('办公电脑')), findsOneWidget);
+    Navigator.pop(tester.element(find.byType(HostSheet)));
+    await frames(tester);
+    await tester.longPress(find.descendant(of: row, matching: find.text('办公电脑')));
+    await frames(tester);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '办公电脑');
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await frames(tester);
+    expect(c.read(hostNameProvider(host)), host.name);
+    expect(find.descendant(of: row, matching: find.text(host.name!)), findsOneWidget);
+  });
+
+  testWidgets('#3810 right-click edits cannot follow an account change', (tester) async {
+    final c = await pump(tester, const RemoteScreen());
+    await frames(tester);
+    final title = find.text('家里的 Mac');
+    await tester.ensureVisible(title);
+    await tester.tap(title, buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
+    await frames(tester);
+    await tester.enterText(find.byType(TextField), '旧账号备注');
+    relay.user = const RelayUser(id: 'new-user', displayName: 'New');
+    c.invalidate(relayAccountProvider);
+    await frames(tester);
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await frames(tester);
+    expect(c.read(hostNameProvider(const HostRef.relay('mac'))), '家里的 Mac');
+    expect(find.text('旧账号备注'), findsNothing);
+    expect(relay.connected, isEmpty);
+  });
+
+  testWidgets('#3810 a nickname is shown in the chip, never in the host identity confirmation', (tester) async {
+    final c = await pump(
+      tester,
+      Scaffold(
+        body: Column(
+          children: [
+            HostChip(onTap: () {}),
+            const Expanded(child: _Launcher()),
+          ],
+        ),
+      ),
+    );
+    await c.read(relayAccountProvider.future);
+    await openSheet(tester);
+    expect(await c.read(relayHostAliasProvider('mac'))!.save('书房电脑'), isTrue);
+    await frames(tester);
+    await tester.tap(find.text('书房电脑'));
+    await frames(tester);
+    expect(find.textContaining('家里的 Mac'), findsOneWidget);
+    expect(find.text('3F2A 9C41 07BE'), findsOneWidget);
+    await tester.tap(find.text('信任并连接'));
+    await frames(tester);
+    expect(c.read(activeHostProvider).name, '家里的 Mac');
+    expect(find.descendant(of: find.byType(HostChip), matching: find.textContaining('书房电脑')), findsOneWidget);
+  });
+
+  testWidgets('#3810 aliases stay with one account, server and device', (tester) async {
+    const host = HostRef.relay('mac');
+    relay.hosts.add(const RelayHost(id: 'other', name: '另一台', online: true));
+    final c = await pump(tester, const RemoteScreen());
+    await frames(tester);
+    expect(await c.read(relayHostAliasProvider(host.id))!.save('本地名字'), isTrue);
+    await frames(tester);
+    expect(c.read(hostNameProvider(host)), '本地名字');
+    expect(c.read(hostNameProvider(const HostRef.relay('other'))), '另一台');
+    relay.user = const RelayUser(id: 'another', displayName: 'Another');
+    c.invalidate(relayAccountProvider);
+    await frames(tester);
+    expect(c.read(hostNameProvider(host)), '家里的 Mac');
+    relay.user = sampleRelayUser;
+    await c.read(relayServerProvider.notifier).useServer('https://dsh.r2049.cn:8443');
+    await frames(tester);
+    expect(c.read(hostNameProvider(host)), '家里的 Mac');
+    await c.read(relayServerProvider.notifier).useDefault();
+    await frames(tester);
+    expect(c.read(hostNameProvider(host)), '本地名字');
+  });
+
   testWidgets('offline relay host exposes remove button, confirms, and revokes membership', (tester) async {
     relay.hosts = [
       const RelayHost(id: 'mac', name: '家里的 Mac', online: true, platform: 'darwin'),
@@ -411,14 +562,55 @@ void main() {
     expect(find.text('已移除「旧 NAS」'), findsOneWidget);
   });
 
-  testWidgets('offline relay host removal surfaces unsupported server error with web console shortcut', (
-    tester,
-  ) async {
+  for (final change in ['account', 'online', 'identity', 'active host']) {
+    testWidgets('offline relay host removal cancels stale confirmation after $change changes', (tester) async {
+      relay.hosts = [const RelayHost(id: 'nas', name: 'NAS', online: false, identityKey: 'original')];
+      final c = await pump(tester, const RemoteScreen(), retries: []);
+      await frames(tester, 3);
+      await tester.tap(find.byKey(const ValueKey('remote-remove-nas')));
+      await frames(tester, 3);
+      if (change == 'account') {
+        relay.user = const RelayUser(id: 'other', displayName: 'Other');
+        c.invalidate(relayAccountProvider);
+      } else if (change == 'active host') {
+        c.read(activeHostProvider.notifier).select(HostRef.relay('nas'));
+      } else {
+        relay.hosts = [
+          RelayHost(
+            id: 'nas',
+            name: 'NAS',
+            online: change == 'online',
+            identityKey: change == 'identity' ? 'new' : 'original',
+          ),
+        ];
+        await c.read(relayAccountProvider.notifier).refresh();
+      }
+      await frames(tester, 3);
+      await tester.tap(find.widgetWithText(FilledButton, '移除'));
+      await frames(tester, 4);
+      expect(relay.removedHosts, isEmpty);
+      expect(find.byKey(const ValueKey('remote-row-nas')), findsOneWidget);
+    });
+  }
+
+  testWidgets('offline relay host snackbar cannot open a removal dialog for a different account', (tester) async {
+    relay.hosts = [const RelayHost(id: 'nas', name: 'NAS', online: false)];
+    final c = await pump(tester, const RemoteScreen());
+    await frames(tester, 3);
+    await tester.tap(find.text('NAS'));
+    await frames(tester, 3);
+    relay.user = const RelayUser(id: 'other', displayName: 'Other');
+    c.invalidate(relayAccountProvider);
+    await frames(tester, 3);
+    await tester.tap(find.byType(SnackBarAction));
+    await frames(tester, 3);
+    expect(find.text('移除「NAS」？'), findsNothing);
+    expect(relay.removedHosts, isEmpty);
+  });
+
+  testWidgets('offline relay host removal surfaces unsupported server error with web console shortcut', (tester) async {
     relay.hosts = [const RelayHost(id: 'stale-nas', name: '旧 NAS', online: false, platform: 'linux')];
-    relay.removeError = const HostLinkError(
-      HostLinkErrorKind.unavailable,
-      '当前服务器暂不支持直接移除设备，请前往网页控制台管理',
-    );
+    relay.removeError = const HostLinkError(HostLinkErrorKind.unavailable, '当前服务器暂不支持直接移除设备，请前往网页控制台管理');
     await pump(tester, const RemoteScreen());
     await frames(tester, 3);
 

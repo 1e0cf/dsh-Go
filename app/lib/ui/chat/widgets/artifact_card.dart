@@ -247,6 +247,11 @@ class _ArtifactTileState extends ConsumerState<ArtifactTile> {
         await _open();
       case ArtifactAction.openWith:
         await _open(chooser: true);
+      case ArtifactAction.reveal:
+        await _run(_Busy.opening, (files) async {
+          await files.reveal(widget.sessionId, _artifact);
+          return null;
+        });
       case ArtifactAction.share:
         await shareArtifact(context, sessionId: widget.sessionId, artifact: _artifact);
       case ArtifactAction.save:
@@ -450,6 +455,7 @@ enum ArtifactAction {
   preview(AppIcons.preview),
   open(AppIcons.openExternal),
   openWith(AppIcons.openWith),
+  reveal(AppIcons.folderOpen),
   share(AppIcons.share),
   save(AppIcons.save),
   copyPath(AppIcons.copy);
@@ -461,6 +467,7 @@ enum ArtifactAction {
     ArtifactAction.preview => appL10n.chatPreview,
     ArtifactAction.open => appL10n.commonOpen,
     ArtifactAction.openWith => appL10n.commonOpenWith,
+    ArtifactAction.reveal => appL10n.fileSharingOpenFilesTitle,
     ArtifactAction.share => appL10n.commonShare,
     ArtifactAction.save =>
       harmony
@@ -548,7 +555,10 @@ Future<ArtifactAction?> showArtifactMenu(
   WidgetBuilder? extraBuilder,
 }) {
   final l10n = context.l10n;
-  final harmony = ProviderScope.containerOf(context, listen: false).read(operatingSystemProvider) == 'ohos';
+  final container = ProviderScope.containerOf(context, listen: false);
+  final os = container.read(operatingSystemProvider);
+  final harmony = os == 'ohos';
+  final reveal = canFetch && os == 'windows' && container.read(artifactFilesProvider).canReveal(artifact);
   // HarmonyOS has no /sdcard: a path that reads like one isn't in this phone's Downloads.
   // A turn snapshot can differ from the current file at its original path.
   final inDownloads = !harmony && !artifact.snapshotImage && artifact.inPhoneDownloads;
@@ -561,7 +571,11 @@ Future<ArtifactAction?> showArtifactMenu(
       final dsh = DshColors.of(sheet);
       final actions = [
         if (canFetch && artifactPreviewable(artifact, officeToPdf: officeToPdf)) ArtifactAction.preview,
-        if (canFetch) ...[ArtifactAction.open, ArtifactAction.openWith, ArtifactAction.share],
+        if (canFetch) ...[
+          ArtifactAction.open,
+          reveal ? ArtifactAction.reveal : ArtifactAction.openWith,
+          ArtifactAction.share,
+        ],
         if (canFetch && !inDownloads) ArtifactAction.save,
         ArtifactAction.copyPath,
       ];

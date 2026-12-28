@@ -839,7 +839,7 @@ class _CompanionLogState extends State<CompanionLog> with TickerProviderStateMix
         mainAxisSize: MainAxisSize.min,
         children: [
           if (row.stamp case final at?)
-            CompanionLogTime(at: at, newDay: row.newDay, first: row.key == _rows.first.key)
+            CompanionLogTime(at: at, newDay: row.newDay, newChat: row.newChat, first: row.key == _rows.first.key)
           else
             SizedBox(height: row.gap),
           _body(row),

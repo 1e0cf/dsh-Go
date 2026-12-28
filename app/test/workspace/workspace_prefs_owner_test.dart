@@ -25,6 +25,34 @@ class _Preferences extends InMemorySharedPreferencesStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('project actions during startup merge with stored pins, folders and collapsed projects', () async {
+    final key = WorkspacePrefsController.keyFor(HostRef.local);
+    SharedPreferences.setMockInitialValues({
+      key: jsonEncode({
+        'pinned': ['pinned'],
+        'groups': {'pinned': 'Work'},
+        'collapsed': ['opened', 'other'],
+        'recent': ['/tmp/project'],
+      }),
+    });
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final prefs = container.read(workspacePrefsProvider.notifier);
+    await Future.wait([prefs.showProjects(startIn: 'opened'), prefs.toggleProject('another')]);
+
+    void check(WorkspacePrefs view) {
+      expect(view.byProject, isTrue);
+      expect(view.selected, 'opened');
+      expect(view.collapsed, {'other', 'another'});
+      expect(view.pinned, ['pinned']);
+      expect(view.groups, {'pinned': 'Work'});
+      expect(view.recent, ['/tmp/project']);
+    }
+
+    check(container.read(workspacePrefsProvider));
+    check(WorkspacePrefs.fromJson(jsonDecode((await SharedPreferences.getInstance()).getString(key)!)));
+  });
+
   for (final cold in [true, false]) {
     test('a pending workspace selection stays with its host (${cold ? 'cold storage' : 'cached storage'})', () async {
       const remote = HostRef.ssh('workspace-preference-owner');

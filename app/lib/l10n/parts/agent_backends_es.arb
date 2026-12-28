@@ -111,6 +111,7 @@
   "agentSessionEnded": "Esta sesión se detuvo en el host; tu próximo mensaje la reanudará",
   "agentOpeningSession": "Abriendo sesión",
   "agentAsleep": "En reposo",
+  "agentWake": "Reactivar sesión",
   "agentWaking": "Despertando",
   "agentLoginTitle": "Iniciar sesión en {name}",
   "agentLoginChecking": "Comprobando sesión…",

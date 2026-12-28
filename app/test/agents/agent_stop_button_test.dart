@@ -6,18 +6,33 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dsh_app/desktop/platform.dart';
+import 'package:dsh_app/desktop/window.dart';
+import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/agent_backend_state.dart';
+import 'package:dsh_app/state/agent_settings_state.dart';
 import 'package:dsh_app/state/agent_transcript_cache.dart';
+import 'package:dsh_app/state/attachments.dart';
+import 'package:dsh_app/state/composer_quote.dart';
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/draft_store.dart';
 import 'package:dsh_app/state/engine_settings_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
+import 'package:dsh_app/ui/chat/agent/agent_model_sheet.dart';
+import 'package:dsh_app/ui/chat/agent_chat_list.dart';
 import 'package:dsh_app/ui/chat/agent_chat_screen.dart';
+import 'package:dsh_app/ui/chat/dsh_ui/dsh_ui.dart';
+import 'package:dsh_app/ui/common/segmented_pill.dart';
+import 'package:dsh_app/ui/session/agent_conversation_panel.dart';
+import 'package:dsh_app/ui/shell/drawer/agent_session_list.dart' show agentSessionsProvider;
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:dsh_client/src/hive/node.dart';
+import 'package:flutter/material.dart' show Scaffold, TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,12 +80,29 @@ class _FeedSocket extends StreamView<dynamic> implements WebSocket {
         } else {
           ok(server.attachView(feed: req['feed'] == true));
         }
+      case 'preview':
+        void reply() => ok({'events': server.preview});
+        final pending = server.onPreview;
+        if (pending == null) {
+          reply();
+        } else {
+          pending(reply);
+        }
       case 'open':
+        if (server.onOpen case final handler?) return handler(req, this);
         ok(server.attachView(feed: req['feed'] == true));
+      case 'model' || 'mode' || 'question' || 'session-fork' || 'capabilities':
+        if (server.onControl case final handler?) return handler(req, this);
+        ok({'kind': 'switched'});
       case 'cancel':
         server.cancelTargets.add(req['target']);
+        if (server.onCancel case final handler?) {
+          handler(req, this);
+          return;
+        }
         ok({'outcome': 'confirmed', 'target': req['target'], 'stillQueued': <Object?>[]});
       case 'submit':
+        if (server.onSubmit case final handler?) return handler(req, this);
         ok({'accepted': true});
       default:
         ok(<String, Object?>{});
@@ -88,25 +120,37 @@ class _FeedSocket extends StreamView<dynamic> implements WebSocket {
 }
 
 class _FakeFeedHost {
-  _FakeFeedHost({this.sessionId = 's1', this.supportsLinks = true, this.instanceId = 'inst-1'});
+  _FakeFeedHost({
+    this.backend = 'claude',
+    this.sessionId = 's1',
+    this.supportsLinks = true,
+    this.instanceId = 'inst-1',
+  });
 
+  final String backend;
   final String sessionId;
   final bool supportsLinks;
   final String instanceId;
   final node = HiveNode('host-node');
   final requests = <Map<String, Object?>>[];
   final cancelTargets = <Object?>[];
+  final preview = <Map<String, Object?>>[];
+  void Function(void Function() reply)? onPreview;
   final legacyEvents = <Map<String, Object?>>[];
   void Function(Map<String, Object?> req, _FeedSocket socket)? onAttach;
+  void Function(Map<String, Object?> req, _FeedSocket socket)? onOpen;
+  void Function(Map<String, Object?> req, _FeedSocket socket)? onControl;
+  void Function(Map<String, Object?> req, _FeedSocket socket)? onSubmit;
+  void Function(Map<String, Object?> req, _FeedSocket socket)? onCancel;
   Map<String, Object?>? activeTurn;
   String status = 'idle';
   _FeedSocket? lastSocket;
 
-  String get key => 'claude/$sessionId';
+  String get key => '$backend/$sessionId';
 
   Map<String, Object?> attachView({required bool feed}) => {
     'key': key,
-    'backendId': 'claude',
+    'backendId': backend,
     'sessionId': sessionId,
     'cwd': '/work',
     'status': status,
@@ -123,10 +167,12 @@ class _FakeFeedHost {
 
   void appendHostState({Map<String, Object?>? turn}) {
     activeTurn = turn;
-    node.feed('s/$key').append(
-      {'type': 'host.state', 'instanceId': instanceId, 'activeTurn': turn, 'cost': null},
-      {'k': 'host.state', 'x': 'host.state'},
-    );
+    node
+        .feed('s/$key')
+        .append(
+          {'type': 'host.state', 'instanceId': instanceId, 'activeTurn': turn, 'cost': null},
+          {'k': 'host.state', 'x': 'host.state'},
+        );
   }
 
   DshClient client() => DshClient(_FakeConn(this));
@@ -137,8 +183,31 @@ class _FakeConn extends DshConnection {
   final _FakeFeedHost server;
 
   @override
-  Future<WebSocket> connectWebSocket(String path, {Duration? timeout}) async =>
-      server.lastSocket = _FeedSocket(server);
+  Future<DshHttpResponse> get(
+    String path, {
+    Map<String, String>? query,
+    Map<String, String>? headers,
+    Duration? timeout,
+    bool followRedirects = true,
+    int? maxResponseBytes,
+  }) async {
+    if (!path.endsWith('/sessions')) throw StateError('unexpected GET $path');
+    server.requests.add({'op': 'sessions', ...?query});
+    return DshHttpResponse(
+      200,
+      'application/json',
+      utf8.encode(
+        jsonEncode({
+          'sessions': [
+            {'id': 'copy', 'title': 'Copied', 'cwd': '/work'},
+          ],
+        }),
+      ),
+    );
+  }
+
+  @override
+  Future<WebSocket> connectWebSocket(String path, {Duration? timeout}) async => server.lastSocket = _FeedSocket(server);
 }
 
 class _FixedHost extends ActiveHostController {
@@ -146,6 +215,7 @@ class _FixedHost extends ActiveHostController {
   final HostRef _host;
   @override
   HostRef build() => _host;
+  void pointAt(HostRef host) => state = host;
 }
 
 class _FixedChoice extends AgentBackendChoiceController {
@@ -199,10 +269,18 @@ void main() {
       },
     ]);
 
-    expect(
-      settled.where((e) => e['type'] == 'assistant.delta').map((e) => e['attemptId']).toList(),
-      ['a2'],
-    );
+    expect(settled.where((e) => e['type'] == 'assistant.delta').map((e) => e['attemptId']).toList(), ['a2']);
+  });
+
+  test('a completed child attempt only compacts deltas from its own lane', () {
+    final delta = {'type': 'assistant.delta', 'attemptId': 'same'};
+    final kept = settleAgentEvents([
+      delta,
+      {...delta, 'parentCallId': 'left'},
+      {...delta, 'parentCallId': 'right'},
+      {'type': 'assistant.attempt.end', 'attemptId': 'same', 'parentCallId': 'left'},
+    ]);
+    expect(kept.where((e) => e['type'] == 'assistant.delta').map((e) => e['parentCallId']), [null, 'right']);
   });
 
   test('mid-turn trimmed attach and feed reset stay running, cancel with target, and settle on turn.end', () async {
@@ -233,7 +311,9 @@ void main() {
         agentBackendChoiceProvider.overrideWith(() => _FixedChoice('claude')),
         agentTranscriptCacheProvider.overrideWithValue(cache),
         activeConnectionProvider.overrideWithValue(
-          AsyncData<HostConnection?>(HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc-trim')),
+          AsyncData<HostConnection?>(
+            HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc-trim'),
+          ),
         ),
       ],
     );
@@ -243,9 +323,9 @@ void main() {
     addTearDown(sub.close);
     await Future<void>.delayed(const Duration(milliseconds: 30));
 
-    await container.read(agentChatProvider.notifier).resume(
-      const AgentSessionSummary(id: 's-trim', cwd: '/work', title: 'Trimmed'),
-    );
+    await container
+        .read(agentChatProvider.notifier)
+        .resume(const AgentSessionSummary(id: 's-trim', cwd: '/work', title: 'Trimmed'));
     await Future<void>.delayed(const Duration(milliseconds: 40));
 
     expect(container.read(agentChatProvider).running, isTrue);
@@ -299,7 +379,9 @@ void main() {
         agentBackendChoiceProvider.overrideWith(() => _FixedChoice('claude')),
         agentTranscriptCacheProvider.overrideWithValue(cache),
         activeConnectionProvider.overrideWithValue(
-          AsyncData<HostConnection?>(HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc-ooo')),
+          AsyncData<HostConnection?>(
+            HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc-ooo'),
+          ),
         ),
       ],
     );
@@ -309,9 +391,9 @@ void main() {
     addTearDown(sub.close);
     await Future<void>.delayed(const Duration(milliseconds: 30));
 
-    await container.read(agentChatProvider.notifier).resume(
-      const AgentSessionSummary(id: 's-ooo', cwd: '/work', title: 'Out of order'),
-    );
+    await container
+        .read(agentChatProvider.notifier)
+        .resume(const AgentSessionSummary(id: 's-ooo', cwd: '/work', title: 'Out of order'));
     await Future<void>.delayed(const Duration(milliseconds: 30));
     // Explicit trailing session.status: idle stays idle (no false running on e.g. systemError).
     expect(container.read(agentChatProvider).running, isFalse);
@@ -356,6 +438,7 @@ void main() {
     ]);
 
     final host = _FakeFeedHost(sessionId: 's-disp', supportsLinks: false, instanceId: 'inst-disp')
+      ..preview.add({'type': 'session.title', 'title': 'While away'})
       ..onAttach = (req, s) {
         s.send({
           'id': req['id'],
@@ -375,7 +458,9 @@ void main() {
         agentBackendChoiceProvider.overrideWith(() => _FixedChoice('claude')),
         agentTranscriptCacheProvider.overrideWithValue(cache),
         activeConnectionProvider.overrideWithValue(
-          AsyncData<HostConnection?>(HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc-disp')),
+          AsyncData<HostConnection?>(
+            HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc-disp'),
+          ),
         ),
       ],
     );
@@ -388,7 +473,52 @@ void main() {
     final asleepView = container.read(agentChatProvider);
     expect((asleepView.asleep, asleepView.transcript.status, asleepView.running), (true, 'idle', false));
 
-    expect(await container.read(agentChatProvider.notifier).send('continue'), isTrue);
+    expect(asleepView.transcript.title, 'While away');
+    expect(host.requests.where((r) => r['op'] == 'preview'), hasLength(1));
+    host.preview.clear();
+    const summary = AgentSessionSummary(id: 's-disp', title: 'Disposed', cwd: '/work');
+    final controller = container.read(agentChatProvider.notifier);
+    await controller.resume(summary);
+    expect(container.read(agentChatProvider).transcript.title, 'While away');
+
+    // Another device continued this sleeping conversation after we cached it.
+    host.preview.add({'type': 'session.title', 'title': 'Newer on Host'});
+    await controller.resume(summary);
+    await pumpEventQueue();
+    expect(container.read(agentChatProvider).transcript.title, 'Newer on Host');
+    expect(cache.peek('ssh.pc-disp', host.key)!.last['title'], 'Newer on Host');
+    expect(container.read(agentChatProvider).asleep, isTrue);
+    expect(host.requests.where((r) => r['op'] == 'open'), isEmpty);
+
+    // A repeated selection can overlap the first background preview. The
+    // older result arriving first must not prevent the newer one taking over.
+    final earlier = Completer<void Function()>();
+    final later = Completer<void Function()>();
+    host.onPreview = earlier.complete;
+    final firstRefresh = controller.resume(summary);
+    final finishFirst = await earlier.future;
+    host.onPreview = later.complete;
+    final secondRefresh = controller.resume(summary);
+    final finishSecond = await later.future;
+    host.preview.add({'type': 'session.title', 'title': 'Earlier preview'});
+    finishFirst();
+    await firstRefresh;
+    host.preview.add({'type': 'session.title', 'title': 'Latest preview'});
+    finishSecond();
+    await secondRefresh;
+    expect(container.read(agentChatProvider).transcript.title, 'Latest preview');
+    expect(cache.peek('ssh.pc-disp', host.key)!.last['title'], 'Latest preview');
+    expect(host.requests.where((r) => r['op'] == 'open'), isEmpty);
+
+    final pending = Completer<void Function()>();
+    host.onPreview = pending.complete;
+    final refresh = controller.resume(summary);
+    final finish = await pending.future;
+    expect(await controller.send('continue'), isTrue);
+    host.preview.add({'type': 'session.title', 'title': 'Too late'});
+    finish();
+    await refresh;
+    expect(container.read(agentChatProvider).transcript.title, isNot('Too late'));
     host.lastSocket!.send({
       'op': 'events',
       'key': host.key,
@@ -402,6 +532,1558 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 30));
 
     expect(container.read(agentChatProvider).running, isTrue);
+  });
+
+  Future<void> withSleepingChat(
+    WidgetTester tester,
+    String hostId,
+    Future<void> Function(_FakeFeedHost host, ProviderContainer container) exercise, {
+    bool detail = false,
+    String backend = 'claude',
+    AgentActiveChannelSummary? activeChannel,
+  }) async {
+    usePhoneView(tester);
+    final hostRef = HostRef.ssh(hostId);
+    SharedPreferences.setMockInitialValues({
+      'agent_session.ssh.$hostId.$backend': jsonEncode({'sessionId': 's-recover', 'cwd': '/work', 'title': 'Recover'}),
+    });
+    final host = _FakeFeedHost(backend: backend, sessionId: 's-recover', supportsLinks: false)
+      ..onAttach = (req, s) {
+        s.send({
+          'id': req['id'],
+          'ok': false,
+          'error': {'code': 'not-live', 'message': 'closed'},
+        });
+      }
+      ..legacyEvents.add({'type': 'session.title', 'title': 'Recovered log'});
+    final client = host.client();
+    final cache = _memoryCache();
+
+    await tester.pumpWidget(
+      testApp(
+        overrides: [
+          activeHostProvider.overrideWith(() => _FixedHost(hostRef)),
+          agentBackendChoiceProvider.overrideWith(() => _FixedChoice(backend)),
+          agentTranscriptCacheProvider.overrideWithValue(cache),
+          localConnectionProvider.overrideWith(NoLocalEngine.new),
+          sessionsProvider.overrideWith(() => FakeSessions()),
+          engineSettingsProvider.overrideWith(_NoEngineSettings.new),
+          agentBackendsProvider.overrideWith(
+            (ref) async => activeChannel == null
+                ? null
+                : AgentBackendsSnapshot(
+                    backends: [
+                      AgentBackendInfo(
+                        id: backend,
+                        label: 'Antigravity',
+                        acp: true,
+                        installed: true,
+                        activeChannel: activeChannel,
+                      ),
+                    ],
+                    live: const [],
+                  ),
+          ),
+          settingsProvider.overrideWith(() => TestSettings()),
+          activeConnectionProvider.overrideWithValue(
+            AsyncData<HostConnection?>(
+              HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: hostId),
+            ),
+          ),
+        ],
+        detail ? const Scaffold(body: AgentConversationPanel()) : const AgentChatScreen(),
+      ),
+    );
+    await pumpFrames(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    await pumpFrames(tester);
+
+    final screen = find.byType(detail ? AgentConversationPanel : AgentChatScreen);
+    final container = ProviderScope.containerOf(tester.element(screen), listen: false);
+    await exercise(host, container);
+    // Unmount and drain timers inside FakeAsync so teardown never waits across zones.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+    await cache.flush();
+    await client.close();
+  }
+
+  const selectable = {
+    'models': {
+      'current': 'large',
+      'options': [
+        {'id': 'large', 'label': 'Large'},
+        {'id': 'small', 'label': 'Small'},
+      ],
+    },
+    'effort': {
+      'levels': [
+        {'id': 'focus', 'label': 'Focused'},
+      ],
+    },
+  };
+
+  Future<void> switchToNext(_FakeFeedHost host, AgentChatController controller) async {
+    host.onAttach = (req, socket) => socket.send({
+      'id': req['id'],
+      'ok': true,
+      'result': {
+        ...host.attachView(feed: false),
+        'key': 'claude/next',
+        'sessionId': 'next',
+        'capabilities': selectable,
+      },
+    });
+    await controller.resume(const AgentSessionSummary(id: 'next', title: 'Next', cwd: '/next'));
+  }
+
+  testWidgets('#3802 a title entered in the previous session must not rename the next one', (tester) async {
+    await withSleepingChat(tester, 'rename-next', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      host.onOpen = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {
+          ...host.attachView(feed: false),
+          'capabilities': {'rename': true},
+        },
+      });
+      await controller.wake();
+      await pumpFrames(tester);
+      await tester.tap(find.byIcon(AppIcons.rename));
+      await pumpFrames(tester);
+      await tester.enterText(find.byType(TextField), 'Current title');
+      await tester.tap(find.text(appL10n.commonSave));
+      await pumpFrames(tester);
+      final rename = host.requests.singleWhere((r) => r['op'] == 'rename');
+      expect((rename['key'], rename['title']), ('claude/s-recover', 'Current title'));
+      host.requests.clear();
+
+      await tester.tap(find.text('Recovered log').first);
+      await pumpFrames(tester);
+      await tester.enterText(find.byType(TextField), 'Previously open chat');
+      await switchToNext(host, controller);
+      await pumpFrames(tester);
+      await tester.tap(find.text(appL10n.commonSave));
+      await pumpFrames(tester);
+      expect(host.requests.where((r) => r['op'] == 'rename'), isEmpty);
+      expect(find.byIcon(AppIcons.rename), findsNothing);
+    }, detail: true);
+  });
+
+  testWidgets('fork needs host support and an idle session, and leaves the original open', (tester) async {
+    await withSleepingChat(tester, 'pc-fork', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      final fork = find.byKey(const ValueKey('agent-overview-fork'));
+      void advertise(bool supported) {
+        host.onOpen = (req, socket) => socket.send({
+          'id': req['id'],
+          'ok': true,
+          'result': {
+            ...host.attachView(feed: false),
+            'capabilities': {'fork': true, if (supported) 'sessionFork': true},
+          },
+        });
+      }
+
+      advertise(false);
+      await controller.wake();
+      await pumpFrames(tester);
+      expect(fork, findsNothing);
+      await controller.newChat();
+      await controller.resume(const AgentSessionSummary(id: 's-recover', title: 'Recover', cwd: '/work'));
+      advertise(true);
+      await controller.wake();
+      await pumpFrames(tester);
+      await tester.ensureVisible(fork);
+      await pumpFrames(tester);
+      final history = agentSessionsProvider(null);
+      final workspace = agentSessionsProvider('/work');
+      container.listen(history, (_, _) {});
+      container.listen(workspace, (_, _) {});
+      host.requests.clear();
+      void status(String value) => host.lastSocket!.send({
+        'op': 'events',
+        'key': host.key,
+        'events': [
+          {'type': 'session.status', 'status': value},
+        ],
+      });
+      status('requires-action');
+      await pumpFrames(tester);
+      expect(container.read(agentChatProvider).running, isTrue);
+      await tester.tap(fork);
+      await pumpFrames(tester);
+      expect(host.requests, isEmpty);
+
+      status('idle');
+      await pumpFrames(tester);
+      late VoidCallback finish;
+      host.onControl = (req, socket) => finish = () => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {'backendId': 'claude', 'sessionId': 'copy'},
+      });
+      await tester.tap(fork);
+      await pumpFrames(tester);
+      await tester.tap(fork);
+      await pumpFrames(tester);
+      expect(host.requests.single['op'], 'session-fork');
+      expect(host.requests.single['key'], host.key);
+      finish();
+      await pumpFrames(tester);
+      expect(find.textContaining('已创建分叉'), findsOneWidget);
+      expect(container.read(agentChatProvider).session?.key, host.key);
+      expect(host.requests.map((r) => r['op']), ['session-fork', 'sessions', 'sessions']);
+      expect(host.requests.skip(1).map((r) => r['cwd']), unorderedEquals([null, '/work']));
+      for (final list in [history, workspace]) {
+        expect(container.read(list).sessions.single.id, 'copy');
+      }
+    }, detail: true);
+  });
+
+  testWidgets('a late fork result cannot open or notify another host', (tester) async {
+    await withSleepingChat(tester, 'pc-fork-old', (host, container) async {
+      host.onOpen = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {
+          ...host.attachView(feed: false),
+          'capabilities': {'sessionFork': true},
+        },
+      });
+      await container.read(agentChatProvider.notifier).wake();
+      await pumpFrames(tester);
+      final fork = find.byKey(const ValueKey('agent-overview-fork'));
+      await tester.ensureVisible(fork);
+      late VoidCallback finish;
+      host.onControl = (req, socket) => finish = () => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {'backendId': 'claude', 'sessionId': 'copy'},
+      });
+      host.requests.clear();
+      await tester.tap(fork);
+      await pumpFrames(tester);
+      expect(host.requests.single['op'], 'session-fork');
+      (container.read(activeHostProvider.notifier) as _FixedHost).pointAt(const HostRef.ssh('pc-fork-new'));
+      finish();
+      await pumpFrames(tester);
+      expect(find.textContaining('已创建分叉'), findsNothing);
+      expect(container.read(agentChatProvider).session, isNull);
+      expect(host.requests.where((r) => r['op'] == 'open' || r['op'] == 'sessions'), isEmpty);
+    }, detail: true);
+  });
+
+  testWidgets('a new chat detaches before the same session is opened again', (tester) async {
+    await withSleepingChat(tester, 'pc-quick-reopen', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      host.requests.clear();
+      host.onAttach = null;
+      final leaving = controller.newChat();
+      await controller.resume(const AgentSessionSummary(id: 's-recover', title: 'Recover', cwd: '/work'));
+      await leaving;
+      final ops = host.requests.map((req) => req['op']).where((op) => op == 'attach' || op == 'detach');
+      expect(ops, ['detach', 'attach']);
+      expect(container.read(agentChatProvider).session?.key, host.key);
+    });
+  });
+
+  testWidgets('a late mode failure cannot mark a different conversation as ended', (tester) async {
+    await withSleepingChat(tester, 'pc-late-mode', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      late VoidCallback finish;
+      host.onControl = (req, socket) => finish = () => socket.send({
+        'id': req['id'],
+        'ok': false,
+        'error': {'code': 'not-live', 'message': 'closed'},
+      });
+      final change = controller.setMode('plan');
+      await pumpFrames(tester);
+      await switchToNext(host, controller);
+      finish();
+      await change;
+      expect(container.read(agentChatProvider).session?.key, 'claude/next');
+      expect(container.read(agentChatProvider).error, isNull);
+    });
+  });
+
+  const extended = 'ccs-claude-demo--flash[1m]';
+  const switched = {
+    'kind': 'switched',
+    'effort': {
+      'current': 'low',
+      'levels': [
+        {'id': 'low', 'label': 'Low'},
+        {'id': 'max', 'label': 'Max'},
+      ],
+    },
+  };
+
+  for (final leave in [false, true]) {
+    testWidgets('#4237 late ACP options follow the first prompt and stay in their session (leave=$leave)', (
+      tester,
+    ) async {
+      await withSleepingChat(tester, 'late-options', (host, container) async {
+        final controller = container.read(agentChatProvider.notifier);
+        await controller.newChat();
+        expect(await controller.send('first ACP prompt'), isTrue);
+        expect(host.requests.where((r) => r['op'] == 'submit'), hasLength(1));
+        expect(container.read(agentChatProvider).capabilities.models, isEmpty);
+        late VoidCallback reply;
+        host.onControl = (req, socket) =>
+            reply = () => socket.send({'id': req['id'], 'ok': true, 'result': selectable});
+        void update() => host.lastSocket!.send({
+          'op': 'events',
+          'key': host.key,
+          'events': [
+            {'type': 'model.changed', 'model': 'large', 'source': 'settings'},
+          ],
+        });
+        update();
+        update();
+        await pumpFrames(tester);
+        expect(host.requests.where((r) => r['op'] == 'capabilities'), hasLength(1));
+        if (leave) await controller.newChat();
+        reply();
+        await pumpFrames(tester);
+        final caps = container.read(agentChatProvider).capabilities;
+        if (leave) {
+          expect(caps.models, isEmpty);
+          expect(caps.efforts, isEmpty);
+        } else {
+          expect(caps.models.map((o) => o.id), ['large', 'small']);
+          expect(caps.efforts.single.id, 'focus');
+          expect(caps.permissions, isTrue);
+          update();
+          await pumpFrames(tester);
+          expect(host.requests.where((r) => r['op'] == 'capabilities'), hasLength(1));
+          unawaited(showAgentModelSheet(tester.element(find.byType(AgentChatScreen))));
+          await pumpFrames(tester);
+          expect(find.text('Small'), findsOneWidget);
+        }
+        expect(host.requests.where((r) => r['op'] == 'submit'), hasLength(1));
+      }, backend: 'acp:custom-test');
+    });
+  }
+
+  testWidgets('#3986 refresh keeps the last list on errors and never changes the selected model', (tester) async {
+    await withSleepingChat(tester, 'reload-models', (host, container) async {
+      host.onOpen = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {...host.attachView(feed: false), 'capabilities': selectable},
+      });
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      await pumpFrames(tester);
+      unawaited(showAgentModelSheet(tester.element(find.byType(AgentChatScreen))));
+      await pumpFrames(tester);
+      late VoidCallback reply;
+      const updated = {
+        'models': {
+          'current': 'new',
+          'options': [
+            {'id': 'new', 'label': 'Brand new'},
+            {'id': 'large', 'label': 'Large'},
+          ],
+        },
+      };
+      host.onControl = (req, socket) {
+        expect(req['op'], 'capabilities');
+        expect(req['refreshModels'], isTrue);
+        reply = () => socket.send({'id': req['id'], 'ok': true, 'result': updated});
+      };
+      Future<void> reload() async {
+        await tester.tap(find.byTooltip('刷新可用模型'));
+        await pumpFrames(tester);
+      }
+
+      await reload();
+      expect(find.byTooltip('刷新可用模型'), findsNothing);
+      expect(find.text('Small'), findsOneWidget);
+      reply();
+      await pumpFrames(tester);
+      expect(find.text('Small'), findsNothing);
+      expect(find.text('Brand new'), findsOneWidget);
+      expect(container.read(agentChatProvider).model, 'large');
+      host.onControl = (req, socket) => socket.send({'id': req['id'], 'ok': true, 'result': {}});
+      await reload();
+      expect(find.text('当前会话没有返回可选模型'), findsOneWidget);
+      expect(find.text('Brand new'), findsOneWidget);
+      host.onControl = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': false,
+        'error': {'code': 'model-list-failed', 'message': 'offline'},
+      });
+      await reload();
+      expect(find.text('未能刷新模型，已保留原列表'), findsOneWidget);
+      expect(find.text('Brand new'), findsOneWidget);
+      expect(host.requests.where((r) => r['op'] == 'model' || r['op'] == 'submit'), isEmpty);
+    });
+  });
+
+  testWidgets('#3978 ACP groups survive the defaults cache and select the original id', (tester) async {
+    await withSleepingChat(tester, 'grouped', (host, container) async {
+      host.onOpen = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {
+          ...host.attachView(feed: false),
+          'capabilities': {
+            'models': {
+              'current': 'large',
+              'options': [
+                {'id': 'large', 'label': 'Shared', 'group': 'one', 'groupName': 'Primary'},
+                {'id': 'custom:small', 'label': 'Shared', 'group': 'two', 'groupName': 'Backup'},
+                {'id': 'other', 'label': 'Plain'},
+              ],
+            },
+          },
+        },
+      });
+      await container.read(agentChatProvider.notifier).wake();
+      await pumpFrames(tester);
+      final saved = container.read(agentChatDefaultsProvider(host.backend));
+      final restored = AgentChatDefaults.fromJson(jsonDecode(jsonEncode(saved)));
+      expect(restored.models.map((m) => (m.group, m.groupName)), [('one', 'Primary'), ('two', 'Backup'), (null, null)]);
+      unawaited(showAgentModelSheet(tester.element(find.byType(AgentChatScreen))));
+      await pumpFrames(tester);
+      expect(find.textContaining('DSH acp 配置方案'), findsOneWidget);
+      expect(find.text('Primary'), findsOneWidget);
+      expect(find.text('Backup'), findsOneWidget);
+      expect(find.text('Plain'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Backup')).dy,
+        greaterThan(tester.getBottomLeft(find.byKey(const ValueKey('large'))).dy),
+      );
+      await tester.tap(find.byKey(const ValueKey('custom:small')));
+      await pumpFrames(tester);
+      expect(host.requests.singleWhere((r) => r['op'] == 'model')['model'], 'custom:small');
+    }, backend: 'acp:dsh');
+  });
+
+  for (final transport in ['gateway', 'direct']) {
+    testWidgets('#4046 Antigravity explains gateway options without replacing ACP models ($transport)', (tester) async {
+      await withSleepingChat(
+        tester,
+        'agy-$transport',
+        (host, container) async {
+          host.onOpen = (req, socket) => socket.send({
+            'id': req['id'],
+            'ok': true,
+            'result': {...host.attachView(feed: false), 'capabilities': selectable},
+          });
+          await container.read(agentChatProvider.notifier).wake();
+          await pumpFrames(tester);
+          unawaited(showAgentModelSheet(tester.element(find.byType(AgentChatScreen))));
+          await pumpFrames(tester);
+          expect(find.textContaining('Antigravity 的 ACP'), transport == 'gateway' ? findsOneWidget : findsNothing);
+          expect(find.text('Small'), findsOneWidget);
+          expect(host.requests.where((req) => req['op'] == 'model' || req['op'] == 'channel-use'), isEmpty);
+        },
+        backend: 'acp:agy',
+        activeChannel: AgentActiveChannelSummary(id: 'one', name: 'One', transport: transport),
+      );
+    });
+  }
+
+  for (final (channel, mixed) in [(true, false), (true, true), (false, false)]) {
+    testWidgets('#4219 #4220 Pi uses explicit levels and reports channel-only models (channel=$channel mixed=$mixed)', (
+      tester,
+    ) async {
+      await withSleepingChat(tester, 'pi-effort', (host, container) async {
+        final controller = container.read(agentChatProvider.notifier);
+        final model = channel ? 'dsh-go-stepfun/step-5' : 'stepfun/step-5';
+        host.onOpen = (req, socket) => socket.send({
+          'id': req['id'],
+          'ok': true,
+          'result': {
+            ...host.attachView(feed: false),
+            'capabilities': {
+              'models': {
+                'current': model,
+                'options': [
+                  {'id': model, 'label': 'Step 5'},
+                  if (mixed) {'id': 'stepfun/step-5', 'label': 'Native'},
+                ],
+              },
+              'effort': {
+                'current': 'high',
+                'levels': [
+                  if (channel) {'id': 'default', 'label': 'Auto'},
+                  {'id': 'high', 'label': 'High'},
+                ],
+              },
+            },
+          },
+        });
+        await controller.wake();
+        await pumpFrames(tester);
+        await controller.setEffort(null);
+        expect(host.requests.where((req) => req['op'] == 'effort'), isEmpty);
+        expect(container.read(agentChatProvider).effort, 'high');
+        unawaited(showAgentModelSheet(tester.element(find.byType(AgentChatScreen))));
+        await pumpFrames(tester);
+        expect(find.textContaining('Pi 原生模型'), channel && !mixed ? findsOneWidget : findsNothing);
+        final pill = find.byType(SegmentedPill<String?>);
+        if (channel) {
+          final levels = tester.widget<SegmentedPill<String?>>(pill);
+          expect(levels.segments.map((s) => s.value), ['default', 'high']);
+          levels.onChanged!('default');
+          await pumpFrames(tester);
+          expect(host.requests.singleWhere((req) => req['op'] == 'effort')['effort'], 'default');
+          expect(container.read(agentChatProvider).effort, 'default');
+        } else {
+          expect(pill, findsNothing);
+        }
+      }, backend: 'acp:pi');
+    });
+  }
+
+  for (final backend in ['codex', 'acp:agy']) {
+    testWidgets('#3852 $backend keeps asleep picks off new-chat defaults and applies them before submit', (
+      tester,
+    ) async {
+      await withSleepingChat(tester, 'sleep-picks', (host, container) async {
+        final ref = tester.element(find.byType(AgentChatScreen)) as WidgetRef;
+        final defaults = agentChatDefaultsProvider(backend);
+        await container.read(defaults.notifier).learn(const AgentSessionCapabilities());
+        await container.read(defaults.notifier).pick(model: 'next-chat', effort: 'high');
+        host.preview.addAll([
+          {'type': 'model.changed', 'model': 'large', 'source': 'settings'},
+          {'type': 'effort.changed', 'effort': 'low'},
+        ]);
+        await container.read(agentChatProvider.notifier).refreshSleeping();
+        final kept = container.read(agentChatControlsProvider).view;
+        expect((kept.model, kept.effort), ('large', 'low'));
+        await pickAgentModel(ref, 'small');
+        await pickAgentEffort(ref, 'focus');
+        host.preview.add({'type': 'session.title', 'title': 'Another device'});
+        await container.read(agentChatProvider.notifier).refreshSleeping();
+        final asleep = container.read(agentChatControlsProvider).view;
+        expect((asleep.asleep, asleep.model, asleep.effort), (true, 'small', 'focus'));
+        expect((asleep.title, asleep.transcript.model, asleep.transcript.effort), ('Another device', 'large', 'low'));
+        expect(host.requests.where((r) => r['op'] == 'open'), isEmpty);
+        final saved = container.read(defaults);
+        expect((saved.model, saved.effort), ('next-chat', 'high'));
+        expect(await container.read(agentChatProvider.notifier).send('resume'), isTrue);
+        final sent = host.requests.where((r) => const {'model', 'effort', 'submit'}.contains(r['op']));
+        expect(sent.map((r) => r['op']), ['model', 'effort', 'submit']);
+        expect(sent.first['model'], 'small');
+        expect(sent.elementAt(1)['effort'], 'focus');
+        expect(container.read(agentChatProvider).effort, 'focus');
+      }, backend: backend);
+    });
+  }
+
+  testWidgets('#3852 explicit effort reset survives wake and pending picks never leak to a new chat', (tester) async {
+    await withSleepingChat(tester, 'sleep-reset', (host, container) async {
+      final ref = tester.element(find.byType(AgentChatScreen)) as WidgetRef;
+      final controller = container.read(agentChatProvider.notifier);
+      await pickAgentEffort(ref, 'high');
+      await pickAgentEffort(ref, null);
+      await controller.wake();
+      final reset = host.requests.singleWhere((r) => r['op'] == 'effort');
+      expect(reset.containsKey('effort'), isTrue);
+      expect(reset['effort'], isNull);
+      expect(container.read(agentChatProvider).effort, isNull);
+    });
+    await withSleepingChat(tester, 'sleep-switch', (host, container) async {
+      final ref = tester.element(find.byType(AgentChatScreen)) as WidgetRef;
+      await pickAgentModel(ref, 'old-pick');
+      await pickAgentEffort(ref, 'high');
+      await container.read(agentChatProvider.notifier).newChat();
+      final fresh = container.read(agentChatControlsProvider).view;
+      expect((fresh.model, fresh.effort), (null, null));
+    });
+  });
+
+  testWidgets('#3852 another client has resumed the chat and a newer effort pick wins during model switch', (
+    tester,
+  ) async {
+    await withSleepingChat(tester, 'sleep-attach', (host, container) async {
+      final ref = tester.element(find.byType(AgentChatScreen)) as WidgetRef;
+      final controller = container.read(agentChatProvider.notifier);
+      await pickAgentModel(ref, extended);
+      await pickAgentEffort(ref, 'low');
+      host.onAttach = null;
+      late VoidCallback finish;
+      host.onControl = (req, socket) => finish = () => socket.send({'id': req['id'], 'ok': true, 'result': switched});
+      final waking = controller.wake();
+      await pumpFrames(tester);
+      await controller.setEffort('max');
+      finish();
+      await waking;
+      expect(host.requests.where((r) => r['op'] == 'open'), isEmpty);
+      expect(host.requests.singleWhere((r) => r['op'] == 'effort')['effort'], 'max');
+      expect(container.read(agentChatProvider).effort, 'max');
+    });
+  });
+
+  testWidgets('#3852 a rejected sleeping model does not submit to the old model', (tester) async {
+    await withSleepingChat(tester, 'sleep-refusal', (host, container) async {
+      final ref = tester.element(find.byType(AgentChatScreen)) as WidgetRef;
+      await pickAgentModel(ref, 'removed');
+      host.onControl = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {'kind': 'refused'},
+      });
+      expect(await container.read(agentChatProvider.notifier).send('only to selected model'), isFalse);
+      expect(host.requests.where((r) => r['op'] == 'submit'), isEmpty);
+      expect(container.read(agentChatProvider).error, isNotEmpty);
+    });
+  });
+
+  testWidgets('#4301 switching Claude models refreshes effort levels and clears them for a plain model', (
+    tester,
+  ) async {
+    await withSleepingChat(tester, 'pc-claude-levels', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      host.onControl = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': req['model'] == extended
+            ? switched
+            : {
+                'kind': 'switched',
+                'effort': {'current': null, 'levels': []},
+              },
+      });
+      await controller.setModel(extended);
+      final view = container.read(agentChatProvider);
+      expect((view.model, view.effort), (extended, 'low'));
+      expect(view.capabilities.efforts.map((level) => level.id), ['low', 'max']);
+      expect(view.capabilities.permissions, isTrue);
+      await controller.setModel('plain');
+      final plain = container.read(agentChatProvider);
+      expect((plain.model, plain.effort), ('plain', null));
+      expect(plain.capabilities.efforts, isEmpty);
+      expect(host.requests.where((req) => req['op'] == 'capabilities'), isEmpty);
+    });
+  });
+
+  testWidgets('#4301 delayed Claude switch refreshes the levels but preserves newer effort picks', (tester) async {
+    await withSleepingChat(tester, 'pc-claude-late', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      late VoidCallback finish;
+      host.onControl = (req, socket) => finish = () => socket.send({'id': req['id'], 'ok': true, 'result': switched});
+      final switching = controller.setModel(extended);
+      await pumpFrames(tester);
+      await controller.setEffort('max');
+      finish();
+      await switching;
+      final view = container.read(agentChatProvider);
+      expect((view.model, view.effort), (extended, 'max'));
+      expect(view.capabilities.efforts.map((level) => level.id), ['low', 'max']);
+    });
+  });
+
+  testWidgets('#4301 a new chat applies its saved effort against the switched model before submitting', (tester) async {
+    await withSleepingChat(tester, 'pc-claude-first', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.newChat();
+      await (await SharedPreferences.getInstance()).setString(
+        'agent_defaults.ssh.pc-claude-first.claude',
+        jsonEncode({'learned': true, 'model': extended, 'effort': 'max'}),
+      );
+      host.onOpen = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {
+          ...host.attachView(feed: false),
+          'capabilities': {
+            'models': {
+              'current': 'plain',
+              'options': [
+                {'id': 'plain', 'label': 'Plain'},
+                {'id': extended, 'label': 'Flash'},
+              ],
+            },
+          },
+        },
+      });
+      host.onControl = (req, socket) => socket.send({'id': req['id'], 'ok': true, 'result': switched});
+      expect(await controller.send('first message'), isTrue);
+      final sent = host.requests.where((r) => const {'model', 'effort', 'submit'}.contains(r['op']));
+      expect(sent.map((r) => r['op']), ['model', 'effort', 'submit']);
+      expect(sent.first['model'], extended);
+      expect(sent.elementAt(1)['effort'], 'max');
+      expect(container.read(agentChatProvider).effort, 'max');
+    });
+  });
+
+  testWidgets('#4301 a late switch response cannot undo a newer model pick', (tester) async {
+    await withSleepingChat(tester, 'pc-claude-new-pick', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      late VoidCallback finish;
+      host.onControl = (req, socket) => finish = () => socket.send({'id': req['id'], 'ok': true, 'result': switched});
+      final switching = controller.setModel(extended);
+      await pumpFrames(tester);
+      host.onControl = null;
+      await controller.setModel('plain');
+      finish();
+      await switching;
+      final view = container.read(agentChatProvider);
+      expect((view.model, view.effort), ('plain', null));
+      expect(view.capabilities.efforts, isEmpty);
+    });
+  });
+
+  testWidgets('late new-chat defaults do not apply effort to another conversation', (tester) async {
+    await withSleepingChat(tester, 'pc-late-model', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.newChat();
+      await (await SharedPreferences.getInstance()).setString(
+        'agent_defaults.ssh.pc-late-model.claude',
+        jsonEncode({'learned': true, 'model': 'small', 'effort': 'focus'}),
+      );
+      host.onOpen = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {...host.attachView(feed: false), 'capabilities': selectable},
+      });
+      late VoidCallback finish;
+      host.onControl = (req, socket) => finish = () => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {'kind': 'switched'},
+      });
+      final sending = controller.send('original');
+      await pumpFrames(tester);
+      await switchToNext(host, controller);
+      finish();
+      expect(await sending, isFalse);
+      expect(host.requests.where((req) => req['op'] == 'effort' || req['op'] == 'submit'), isEmpty);
+      expect(container.read(agentChatProvider).session?.key, 'claude/next');
+    });
+  });
+
+  testWidgets('refusing the requested model returns the first message to the composer', (tester) async {
+    await withSleepingChat(tester, 'pc-model-refusal', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.newChat();
+      await (await SharedPreferences.getInstance()).setString(
+        'agent_defaults.ssh.pc-model-refusal.claude',
+        jsonEncode({'learned': true, 'model': 'small'}),
+      );
+      host.onOpen = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {...host.attachView(feed: false), 'capabilities': selectable},
+      });
+      host.onControl = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {'kind': 'refused'},
+      });
+      final sent = await controller.send('only on the selected model');
+      expect(host.requests.where((r) => r['op'] == 'model'), hasLength(1));
+      expect(host.requests.where((r) => r['op'] == 'submit'), isEmpty);
+      expect(container.read(agentChatProvider).error, isNotEmpty);
+      expect(container.read(agentChatProvider).model, 'large');
+      expect(sent, isFalse);
+    });
+  });
+
+  for (final code in ['bad-request', 'submission-unknown']) {
+    testWidgets('a submit error $code distinguishes rejection from unknown delivery', (tester) async {
+      await withSleepingChat(tester, 'pc-$code', (host, container) async {
+        final controller = container.read(agentChatProvider.notifier);
+        await controller.wake();
+        host.onSubmit = (req, socket) => socket.send({
+          'id': req['id'],
+          'ok': false,
+          'error': {'code': code, 'message': 'input error'},
+        });
+        expect(await controller.send('test input'), code == 'submission-unknown');
+        expect(container.read(agentChatProvider).pending, isNull);
+        expect(container.read(agentChatProvider).error, isNotEmpty);
+        expect(host.requests.where((r) => r['op'] == 'submit'), hasLength(1));
+      });
+    });
+  }
+
+  for (final queued in [false, true]) {
+    testWidgets('a late submit reply cannot displace the next message (queued: $queued)', (tester) async {
+      await withSleepingChat(tester, 'pc-recorded-$queued', (host, container) async {
+        final controller = container.read(agentChatProvider.notifier);
+        await controller.wake();
+        late VoidCallback lateReply;
+        host.onSubmit = (req, socket) {
+          final id = (req['input'] as Map)['clientMessageId'];
+          final input = {'id': id, 'text': 'first'};
+          socket.send({
+            'op': 'events',
+            'key': host.key,
+            'events': [
+              if (queued)
+                {
+                  'type': 'pending.changed',
+                  'items': [input],
+                }
+              else
+                {'type': 'user.message', ...input},
+            ],
+          });
+          lateReply = () => socket.send({
+            'id': req['id'],
+            'ok': false,
+            'error': {'code': 'submission-unknown', 'message': 'late reply'},
+          });
+        };
+        final first = controller.send('first');
+        await pumpFrames(tester);
+        expect(container.read(agentChatProvider).pending, isNull);
+        host.onSubmit = null;
+        expect(await controller.send('second'), isTrue);
+        lateReply();
+        expect(await first, isTrue);
+        expect(container.read(agentChatProvider).pending?.text, 'second');
+        expect(container.read(agentChatProvider).error, isNull);
+        expect(host.requests.where((r) => r['op'] == 'submit'), hasLength(2));
+      });
+    });
+  }
+
+  testWidgets('two same-tick sends cannot race past the pending message', (tester) async {
+    await withSleepingChat(tester, 'pc-double-send', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      final first = controller.send('first');
+      final second = controller.send('second');
+      expect(await Future.wait([first, second]), [true, false]);
+      expect(host.requests.where((req) => req['op'] == 'submit'), hasLength(1));
+      expect(container.read(agentChatProvider).pending?.text, 'first');
+    });
+  });
+
+  testWidgets('restoring the desktop reads phone updates without waking a sleeping conversation', (tester) async {
+    final window = DesktopWindow.instance;
+    final oldDesktop = debugDesktop;
+    debugDesktop = true;
+    addTearDown(() {
+      debugDesktop = oldDesktop;
+      window.debugReset();
+    });
+    await withSleepingChat(tester, 'pc-restore', (host, container) async {
+      AgentChatView view() => container.read(agentChatProvider);
+      expect(view().asleep, isTrue);
+      window.onWindowEvent('hide');
+      host.preview.add({'type': 'session.title', 'title': 'Continued from phone'});
+      await pumpFrames(tester);
+      expect(host.requests.where((r) => r['op'] == 'preview'), hasLength(1));
+      window.onWindowEvent('show');
+      window.onWindowEvent('focus');
+      await pumpFrames(tester);
+      expect(view().transcript.title, 'Continued from phone');
+      expect(view().asleep, isTrue);
+      expect(host.requests.where((r) => r['op'] == 'preview'), hasLength(2));
+      expect(host.requests.where((r) => r['op'] == 'open' || r['op'] == 'submit'), isEmpty);
+      await container.read(agentChatProvider.notifier).wake();
+      window.onWindowEvent('minimize');
+      window.onWindowEvent('restore');
+      await pumpFrames(tester);
+      expect(host.requests.where((r) => r['op'] == 'preview'), hasLength(2));
+    });
+  });
+
+  for (final readable in [false, true]) {
+    testWidgets('explicitly reopening an empty restored ACP chat with disk preview=$readable (#4118)', (tester) async {
+      await withSleepingChat(tester, 'pc-acp-$readable', (host, container) async {
+        final controller = container.read(agentChatProvider.notifier);
+        expect(container.read(agentChatProvider).asleep, isTrue);
+        expect(host.requests.where((r) => r['op'] == 'open'), isEmpty);
+        if (readable) host.preview.add({'type': 'session.title', 'title': 'On disk'});
+        await controller.resume(const AgentSessionSummary(id: 's-recover', title: 'Recover', cwd: '/work'));
+        await pumpFrames(tester);
+        final view = container.read(agentChatProvider);
+        expect(view.transcript.title, readable ? 'On disk' : 'Recovered log');
+        expect(view.asleep, readable);
+        final opened = host.requests.where((r) => r['op'] == 'open');
+        if (readable) {
+          expect(opened, isEmpty);
+        } else {
+          expect(opened.single['target'], {'kind': 'resume', 'sessionId': 's-recover', 'cwd': '/work'});
+        }
+        expect(host.requests.where((r) => r['op'] == 'submit'), isEmpty);
+      }, backend: 'acp:agy');
+    });
+  }
+
+  testWidgets('a cold restore keeps the sleeping session and can wake it without submitting', (tester) async {
+    await withSleepingChat(tester, 'pc-recover', (host, container) async {
+      AgentChatView view() => container.read(agentChatProvider);
+      expect(view().sessionId, 's-recover');
+      expect(view().asleep, isTrue);
+      expect(host.requests.where((r) => r['op'] == 'preview'), hasLength(1));
+      expect(host.requests.where((r) => r['op'] == 'open'), isEmpty);
+      await tester.tap(find.text('唤醒会话'));
+      await pumpFrames(tester);
+      expect(host.requests.singleWhere((r) => r['op'] == 'open')['target'], {
+        'kind': 'resume',
+        'sessionId': 's-recover',
+        'cwd': '/work',
+      });
+      expect(view().transcript.title, 'Recovered log');
+      expect(host.requests.where((r) => r['op'] == 'submit'), isEmpty);
+      expect(find.text('唤醒会话'), findsNothing);
+    });
+  });
+
+  testWidgets('#4395 starts only on request, preserves the draft and picks models for this session', (tester) async {
+    await withSleepingChat(tester, 'pc-models', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      final chat = tester.element(find.byType(AgentChatScreen));
+      const start = '启动空会话并读取模型';
+      unawaited(showAgentModelSheet(chat));
+      await pumpFrames(tester);
+      expect(find.text(start), findsNothing); // sleeping conversation
+      Navigator.of(chat).pop();
+      await pumpFrames(tester);
+
+      final image = DraftAttachment(name: 'draft.png', bytes: tinyPng, mediaType: 'image/png');
+      const prefix = 'agent:ssh.pc-models:claude:';
+      container.read(draftStoreProvider.notifier).save('${prefix}new', 'not sent yet', [image]);
+      await controller.newChat();
+      await pumpFrames(tester);
+      await tester.tap(find.byType(AgentModelChip));
+      await pumpFrames(tester);
+      expect(host.requests.where((r) => r['op'] == 'open'), isEmpty);
+
+      late VoidCallback finish;
+      host.onOpen = (req, socket) => finish = () => socket.send({
+        'id': req['id'],
+        'ok': true,
+        'result': {...host.attachView(feed: false), 'capabilities': selectable},
+      });
+      await tester.tap(find.text(start));
+      await pumpFrames(tester);
+      expect(container.read(agentChatProvider).opening, isTrue);
+      expect(find.text(start), findsNothing);
+      finish();
+      await pumpFrames(tester);
+      expect(host.requests.singleWhere((r) => r['op'] == 'open')['target'], {'kind': 'create'});
+      await tester.tap(find.byKey(const ValueKey('small')));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Focused').first);
+      await pumpFrames(tester, 10);
+      final view = container.read(agentChatProvider);
+      expect((view.model, view.effort), ('small', 'focus'));
+      expect(host.requests.singleWhere((r) => r['op'] == 'model')['key'], host.key);
+      expect(host.requests.singleWhere((r) => r['op'] == 'effort')['key'], host.key);
+      final defaults = container.read(agentChatDefaultsProvider('claude'));
+      expect((defaults.learned, defaults.model, defaults.effort), (true, null, null));
+      final drafts = container.read(draftStoreProvider).drafts;
+      expect(drafts['${prefix}new'], isNull);
+      expect(drafts['$prefix${host.key}']?.text, 'not sent yet');
+      expect(drafts['$prefix${host.key}']?.attachments.single, image);
+      expect(tester.widget<EditableText>(find.byType(EditableText).last).controller.text, 'not sent yet');
+      await controller.newChat();
+      await pumpFrames(tester);
+      unawaited(showAgentModelSheet(chat));
+      await pumpFrames(tester);
+      expect(find.text(start), findsNothing); // learned defaults
+      expect(host.requests.where((r) => r['op'] == 'open'), hasLength(1));
+      expect(host.requests.where((r) => r['op'] == 'submit' || r['op'] == 'put-file'), isEmpty);
+    });
+  });
+
+  testWidgets('#4395 reports startup failure and discards a late empty session after switching chats', (tester) async {
+    await withSleepingChat(tester, 'pc-model-retry', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.newChat();
+      await pumpFrames(tester);
+      unawaited(showAgentModelSheet(tester.element(find.byType(AgentChatScreen))));
+      await pumpFrames(tester);
+      host.onOpen = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': false,
+        'error': {'code': 'too-many-sessions', 'message': 'full'},
+      });
+      const start = '启动空会话并读取模型';
+      await tester.tap(find.text(start));
+      await pumpFrames(tester);
+      final failed = container.read(agentChatProvider);
+      expect(failed.opening, isFalse);
+      expect(failed.error, isNotEmpty);
+      expect(find.text(failed.error!), findsWidgets);
+
+      late VoidCallback reply;
+      host.onOpen = (req, socket) =>
+          reply = () => socket.send({'id': req['id'], 'ok': true, 'result': host.attachView(feed: false)});
+      await tester.tap(find.text(start));
+      await pumpFrames(tester);
+      await controller.newChat();
+      reply();
+      await pumpFrames(tester);
+      expect(container.read(agentChatProvider).session, isNull);
+      expect(container.read(agentChatProvider).error, isNull);
+      expect(host.requests.singleWhere((r) => r['op'] == 'close')['key'], host.key);
+      expect(host.requests.where((r) => r['op'] == 'submit'), isEmpty);
+    });
+  });
+
+  const cardSource =
+      '```dsh-ui\n{"type":"options","id":"plan","title":"选一个方案","options":[{"label":"方案 A"},{"label":"方案 B"}]}\n```';
+  const cardMessage = {
+    'type': 'assistant.message',
+    'seq': 1,
+    'canonical': true,
+    'blocks': [
+      {'type': 'text', 'text': cardSource},
+    ],
+  };
+
+  for (final backend in ['acp:agy', 'claude']) {
+    testWidgets('#3836 the active $backend card answers once without consuming the draft', (tester) async {
+      await withSleepingChat(tester, 'pc-card', (host, container) async {
+        host.legacyEvents.add(cardMessage);
+        await container.read(agentChatProvider.notifier).wake();
+        await pumpFrames(tester);
+        final editor = find.byType(EditableText).last;
+        await tester.enterText(editor, '下一条消息');
+        await pumpFrames(tester);
+        expect(find.byType(DshUiCard), findsOneWidget);
+        final card = tester.element(find.byType(DshUiCard));
+        expect(DshUiScope.forApp(card), isNull, reason: 'external sessions are not DSH web app sessions');
+        await tester.ensureVisible(find.text('方案 B'));
+        await tester.tap(find.text('方案 B'));
+        await pumpFrames(tester);
+        final submits = host.requests.where((r) => r['op'] == 'submit');
+        expect(submits, hasLength(1));
+        expect(submits.single['key'], host.key);
+        final reply = (submits.single['input'] as Map)['text'] as String;
+        expect(parseDshUiReply(reply)?.chipLabel, contains('方案 B'));
+        expect(find.byType(DshUiReplyChip), findsOneWidget);
+        expect(find.textContaining('[dsh-ui reply]'), findsNothing);
+        expect(tester.widget<EditableText>(editor).controller.text, '下一条消息');
+        await tester.tap(find.text('方案 A'), warnIfMissed: false);
+        await pumpFrames(tester);
+        expect(submits, hasLength(1));
+      }, backend: backend);
+    });
+  }
+
+  for (final change in ['answered', 'replaced', 'unchanged']) {
+    testWidgets('#3836 a card rechecks the history returned by reattach ($change)', (tester) async {
+      await withSleepingChat(tester, 'pc-card-reattach', (host, container) async {
+        host.legacyEvents.add(cardMessage);
+        await container.read(agentChatProvider.notifier).wake();
+        await pumpFrames(tester);
+        final editor = find.byType(EditableText).last;
+        await tester.enterText(editor, 'keep this draft');
+        await host.lastSocket!.close();
+        await pumpFrames(tester);
+        expect(container.read(agentChatProvider).connected, isFalse);
+        host.onAttach = null;
+        if (change == 'answered') {
+          host.appendEvent({'type': 'user.message', 'id': 'phone', 'text': 'answered elsewhere'});
+        }
+        if (change == 'replaced') {
+          host.legacyEvents.last = {
+            ...cardMessage,
+            'blocks': [
+              {'type': 'text', 'text': cardSource.replaceFirst('方案 B', '方案 C')},
+            ],
+          };
+        }
+        await tester.ensureVisible(find.text('方案 B'));
+        await tester.tap(find.text('方案 B'));
+        await pumpFrames(tester);
+        expect(container.read(agentChatProvider).connected, isTrue);
+        expect(host.requests.where((r) => r['op'] == 'submit'), hasLength(change == 'unchanged' ? 1 : 0));
+        expect(tester.widget<EditableText>(editor).controller.text, 'keep this draft');
+      });
+    });
+  }
+
+  testWidgets('#3836 a refused card waits for a fresh tap after waking the same session', (tester) async {
+    await withSleepingChat(tester, 'pc-card-sleep', (host, container) async {
+      host.legacyEvents.add({
+        ...cardMessage,
+        'blocks': [
+          {'type': 'text', 'text': cardSource.replaceFirst('"id":"plan"', '"id":"plan","multi":true')},
+        ],
+      });
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      await pumpFrames(tester);
+      final opens = host.requests.where((r) => r['op'] == 'open');
+      final submissions = host.requests.where((r) => r['op'] == 'submit');
+      host.onSubmit = (req, socket) => socket.send({
+        'id': req['id'],
+        'ok': false,
+        'error': {'code': 'not-live', 'message': 'closed'},
+      });
+      await tester.ensureVisible(find.text('方案 B'));
+      await tester.tap(find.text('方案 B'));
+      await pumpFrames(tester);
+      final send = find.descendant(of: find.byType(DshUiCard), matching: find.text('发送'));
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await pumpFrames(tester);
+      expect(submissions, hasLength(1));
+      expect(opens, hasLength(1));
+      expect(container.read(agentChatProvider).asleep, isTrue);
+      expect(container.read(agentChatProvider).pending, isNull);
+      host.onSubmit = null;
+      await controller.wake();
+      await pumpFrames(tester);
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await pumpFrames(tester);
+      expect(submissions, hasLength(2));
+      expect(opens, hasLength(2));
+      expect((submissions.last['input'] as Map)['text'], contains('方案 B'));
+    });
+  });
+
+  testWidgets('#3836 a form that returns after a switch cannot answer in a new conversation', (tester) async {
+    await withSleepingChat(tester, 'pc-late-card', (host, container) async {
+      host.legacyEvents.add(cardMessage);
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      await pumpFrames(tester);
+      final reply = DshUiScope.maybeOf(tester.element(find.byType(DshUiCard)))!.onReply!;
+      await controller.newChat();
+      expect(await reply('[dsh-ui reply] 选一个方案\n选择：方案 B'), isFalse);
+      expect(host.requests.where((r) => r['op'] == 'submit'), isEmpty);
+    });
+  });
+
+  testWidgets('#3836 a subagent lane remains read-only', (tester) async {
+    usePhoneView(tester);
+    await tester.pumpWidget(
+      testApp(
+        const Scaffold(
+          body: AgentChatList(
+            items: [AssistantChatItem(id: 'a1', text: cardSource, reasoning: '')],
+            turns: [],
+            running: false,
+            readOnly: true,
+            sessionId: 'ext:claude:lane',
+          ),
+        ),
+      ),
+    );
+    await pumpFrames(tester);
+    expect(DshUiScope.maybeOf(tester.element(find.byType(DshUiCard))), isNull);
+  });
+
+  testWidgets('a rejected submit cannot add an earlier quote to the next message', (tester) async {
+    await withSleepingChat(tester, 'pc-quoted', (host, container) async {
+      await container.read(agentChatProvider.notifier).wake();
+      await pumpFrames(tester);
+      const key = 'agent:ssh.pc-quoted:claude:claude/s-recover';
+      container.read(composerQuoteProvider.notifier).set(key, 'old quote');
+      late VoidCallback reject;
+      host.onSubmit = (req, socket) {
+        reject = () => socket.send({
+          'id': req['id'],
+          'ok': false,
+          'error': {'code': 'bad-request', 'message': 'input error'},
+        });
+      };
+      final editor = find.byType(EditableText).last;
+      await tester.enterText(editor, 'first message');
+      await pumpFrames(tester);
+      await tester.tap(find.byIcon(AppIcons.send));
+      await pumpFrames(tester);
+      expect(container.read(composerQuoteProvider)[key], isNull);
+      await tester.enterText(editor, 'next message');
+      reject();
+      await pumpFrames(tester);
+      expect(tester.widget<EditableText>(editor).controller.text, 'next message');
+      expect(container.read(composerQuoteProvider)[key], isNull);
+    });
+  });
+
+  for (final edit in [false, true]) {
+    testWidgets('a rejected typed answer restores only an empty composer (new draft: $edit)', (tester) async {
+      await withSleepingChat(tester, 'pc-answer-$edit', (host, container) async {
+        host.legacyEvents.add({
+          'type': 'question.request',
+          'request': {
+            'requestId': 'q1',
+            'questions': [
+              {'question': 'Which branch?'},
+            ],
+          },
+        });
+        await container.read(agentChatProvider.notifier).wake();
+        await pumpFrames(tester);
+        expect(container.read(agentChatProvider).questions.single.eventId, 'q1');
+        late VoidCallback reject;
+        host.onControl = (req, socket) {
+          reject = () => socket.send({
+            'id': req['id'],
+            'ok': false,
+            'error': {'code': 'bad-request', 'message': 'answer refused'},
+          });
+        };
+        final editor = find.byType(EditableText).last;
+        await tester.enterText(editor, 'feature/first');
+        await pumpFrames(tester);
+        await tester.tap(find.byIcon(AppIcons.send));
+        await pumpFrames(tester);
+        expect(host.requests.singleWhere((r) => r['op'] == 'question')['requestId'], 'q1');
+        if (edit) await tester.enterText(editor, 'new draft');
+        reject();
+        await pumpFrames(tester);
+        expect(tester.widget<EditableText>(editor).controller.text, edit ? 'new draft' : 'feature/first');
+        expect(container.read(agentChatProvider).error, isNotEmpty);
+        expect(host.requests.where((r) => r['op'] == 'submit'), isEmpty);
+      });
+    });
+  }
+
+  testWidgets('switching chats during attach keeps the draft in its own chat without waking it', (tester) async {
+    await withSleepingChat(tester, 'pc-switch', (host, container) async {
+      final closed = host.onAttach!;
+      late VoidCallback reply;
+      host.onAttach = (req, socket) => reply = () => closed(req, socket);
+      await tester.enterText(find.byType(EditableText).last, 'for the original chat');
+      await pumpFrames(tester);
+      await tester.tap(find.byIcon(AppIcons.send));
+      await pumpFrames(tester);
+      expect(container.read(agentChatProvider).pending, isNotNull);
+      await container.read(agentChatProvider.notifier).newChat();
+      reply();
+      await pumpFrames(tester);
+      expect(host.requests.where((r) => r['op'] == 'open' || r['op'] == 'submit'), isEmpty);
+      expect(tester.widget<EditableText>(find.byType(EditableText).last).controller.text, isEmpty);
+      final drafts = container.read(draftStoreProvider).drafts;
+      expect(drafts['agent:ssh.pc-switch:claude:claude/s-recover']?.text, 'for the original chat');
+    });
+  });
+
+  testWidgets('a late image error stays out of the next chat', (tester) async {
+    await withSleepingChat(tester, 'pc-image-switch', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      // This host has no image support. Switch after the optimistic bubble,
+      // before the async image check delivers its error.
+      final sub = container.listen(agentChatProvider, (previous, next) {
+        if (previous?.pending == null && next.pending != null) scheduleMicrotask(controller.newChat);
+      });
+      final sent = await controller.send(
+        'image for A',
+        images: [DraftAttachment(name: 'a.png', bytes: Uint8List(1), mediaType: 'image/png')],
+      );
+      sub.close();
+      await pumpFrames(tester);
+      expect(sent, isFalse);
+      expect(container.read(agentChatProvider).sessionId, isNull);
+      expect(container.read(agentChatProvider).error, isNull);
+      expect(host.requests.where((r) => r['op'] == 'submit'), isEmpty);
+    });
+  });
+
+  testWidgets('interrupt and send never submits to a chat opened while cancellation was pending', (tester) async {
+    await withSleepingChat(tester, 'pc-interrupt-switch', (host, container) async {
+      host.status = 'running';
+      host.legacyEvents.add({'type': 'session.status', 'status': 'running'});
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      expect(container.read(agentChatProvider).running, isTrue);
+      final result = controller.interruptAndSend('only for A');
+      await tester.pump();
+      expect(host.cancelTargets, hasLength(1));
+      await controller.newChat();
+      await tester.pump(const Duration(seconds: 9));
+      expect(await result, isFalse);
+      expect(host.requests.where((r) => r['op'] == 'submit'), isEmpty);
+      expect(container.read(agentChatProvider).sessionId, isNull);
+    });
+  });
+
+  testWidgets('a stale cancellation error cannot end or mark the next chat', (tester) async {
+    await withSleepingChat(tester, 'pc-cancel-switch', (host, container) async {
+      final controller = container.read(agentChatProvider.notifier);
+      await controller.wake();
+      late VoidCallback reject;
+      host.onCancel = (req, socket) {
+        reject = () => socket.send({
+          'id': req['id'],
+          'ok': false,
+          'error': {'code': 'not-live', 'message': 'closed'},
+        });
+      };
+      final stopping = controller.stop();
+      await tester.pump();
+      await controller.newChat();
+      reject();
+      await stopping;
+      expect(container.read(agentChatProvider).error, isNull);
+    });
+  });
+
+  testWidgets('slow history times out once and retries only on request', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final host = _FakeFeedHost(supportsLinks: false);
+    final client = host.client();
+
+    final container = ProviderContainer(
+      overrides: [
+        activeHostProvider.overrideWith(() => _FixedHost(const HostRef.ssh('pc-timeout'))),
+        agentBackendChoiceProvider.overrideWith(() => _FixedChoice('claude')),
+        agentTranscriptCacheProvider.overrideWithValue(_memoryCache()),
+        activeConnectionProvider.overrideWithValue(
+          AsyncData<HostConnection?>(
+            HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc-timeout'),
+          ),
+        ),
+      ],
+    );
+
+    final sub = container.listen(agentChatProvider, (_, _) {});
+
+    await tester.pump();
+    host.onAttach = (req, s) {};
+    final controller = container.read(agentChatProvider.notifier);
+    final open = controller.resume(const AgentSessionSummary(id: 's1', title: 'Session', cwd: '/work'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 91));
+    await open;
+    final timedOut = container.read(agentChatProvider);
+    expect(timedOut.retryable, isTrue);
+    expect(timedOut.error, isNotEmpty);
+    expect(timedOut.opening, isFalse);
+    await tester.pump(const Duration(seconds: 32));
+    expect(host.requests.where((r) => r['op'] == 'attach'), hasLength(1));
+    host.onAttach = null;
+    await controller.retry();
+    expect(container.read(agentChatProvider).session?.key, host.key);
+    expect(host.requests.where((r) => r['op'] == 'attach'), hasLength(2));
+    expect(host.requests.where((r) => r['op'] == 'submit' || r['op'] == 'open'), isEmpty);
+    sub.close();
+    container.dispose();
+    await client.close();
+  });
+
+  for (final explicit in [true, false]) {
+    testWidgets('#4009 reattach settles a lost end only for an explicit idle snapshot ($explicit)', (tester) async {
+      await withSleepingChat(tester, 'pc-ended-$explicit', (host, container) async {
+        host
+          ..status = 'running'
+          ..activeTurn = {'turn': 1, 'turnToken': 7}
+          ..appendEvent({'type': 'turn.start', 'turn': 1})
+          ..appendEvent({
+            'type': 'assistant.delta',
+            'attemptId': 'stream',
+            'delta': {'kind': 'text', 'text': 'partial'},
+          });
+        final controller = container.read(agentChatProvider.notifier);
+        await controller.wake();
+        expect(container.read(agentChatProvider).running, isTrue);
+        host
+          ..status = 'idle'
+          ..activeTurn = null;
+        host.onAttach = (req, socket) {
+          final result = host.attachView(feed: false);
+          if (!explicit) result.remove('activeTurn');
+          socket.send({'id': req['id'], 'ok': true, 'result': result});
+        };
+        await host.lastSocket!.close();
+        await pumpFrames(tester);
+        await tester.pump(const Duration(seconds: 2));
+        await pumpFrames(tester);
+        final view = container.read(agentChatProvider);
+        expect(view.connected, isTrue);
+        expect(view.running, !explicit);
+        expect(view.transcript.turns.single.end != null, explicit);
+        expect(view.transcript.turns.single.endReason, isNull);
+        final reply = view.transcript.items.whereType<AssistantChatItem>().single;
+        expect((reply.text, reply.streaming), ('partial', !explicit));
+        expect(host.requests.where((r) => r['op'] == 'submit'), isEmpty);
+      });
+    });
+  }
+
+  testWidgets('#4009 an older end cannot settle a newer turn', (tester) async {
+    await withSleepingChat(tester, 'pc-late-idle', (host, container) async {
+      await container.read(agentChatProvider.notifier).wake();
+      void push(List<Map<String, Object?>> events, {int? active, int? ended, String? instance}) {
+        host.lastSocket!.send({
+          'op': 'events',
+          'key': host.key,
+          'instanceId': instance ?? host.instanceId,
+          'activeTurn': active == null ? null : {'turn': 2, 'turnToken': active},
+          'lastTurnToken': ?ended,
+          'events': events,
+        });
+      }
+
+      push([
+        {'type': 'turn.start', 'turn': 2},
+      ], active: 8);
+      push([
+        {'type': 'turn.end', 'turn': 1},
+      ], active: 8);
+      push([], active: 7);
+      push([
+        {'type': 'session.status', 'status': 'idle'},
+      ], ended: 7);
+      push([], ended: 8, instance: 'old');
+      push([]);
+      await pumpFrames(tester);
+      expect(container.read(agentChatProvider).running, isTrue);
+      expect(container.read(agentChatProvider).transcript.turns.single.end, isNull);
+      await container.read(agentChatProvider.notifier).stop();
+      expect(host.cancelTargets.single, {'instanceId': host.instanceId, 'turnToken': 8});
+      push([], ended: 8);
+      await pumpFrames(tester);
+      final view = container.read(agentChatProvider);
+      expect((view.running, view.stopping), (false, false));
+      expect(view.transcript.turns.single.end, isNotNull);
+      push([
+        {'type': 'turn.start', 'turn': 3},
+      ], active: 9);
+      push([], ended: 10);
+      await pumpFrames(tester);
+      expect(container.read(agentChatProvider).running, isFalse);
+      push([
+        {'type': 'turn.start', 'turn': 5},
+      ], active: 11);
+      host.lastSocket!.send({'op': 'closed', 'key': host.key, 'reason': 'ended'});
+      await pumpFrames(tester);
+      final asleep = container.read(agentChatProvider);
+      expect(asleep.asleep, isTrue);
+      expect(asleep.transcript.turns.last.running, isFalse);
+    });
+  });
+
+  for (final (restarted, recorded) in [(true, false), (true, true), (false, false)]) {
+    testWidgets('#4165 reattach checks instance and history (restarted=$restarted, recorded=$recorded)', (
+      tester,
+    ) async {
+      await withSleepingChat(tester, 'pc-restarted-$restarted-$recorded', (host, container) async {
+        final controller = container.read(agentChatProvider.notifier);
+        await controller.wake();
+        expect(await controller.send('unconfirmed'), isTrue);
+        final pending = container.read(agentChatProvider).pending!;
+        if (recorded) {
+          host.appendEvent({'type': 'user.message', 'id': pending.requestId, 'text': pending.text});
+        }
+        final instance = restarted ? 'new-process' : host.instanceId;
+        host.onAttach = (req, socket) => socket.send({
+          'id': req['id'],
+          'ok': true,
+          'result': {...host.attachView(feed: false), 'instanceId': instance},
+        });
+        await host.lastSocket!.close();
+        await pumpFrames(tester);
+        expect(container.read(agentChatProvider).connected, isFalse);
+        await tester.pump(const Duration(seconds: 2));
+        await pumpFrames(tester);
+        final view = container.read(agentChatProvider);
+        expect(view.connected, isTrue);
+        expect(view.session?.instanceId, instance);
+        expect(view.pending, restarted ? isNull : isNotNull);
+        expect(view.error, restarted && !recorded ? appL10n.agentSubmitUnsure : isNull);
+        expect(host.requests.where((r) => r['op'] == 'submit'), hasLength(1));
+        if (restarted) expect(await controller.send('next'), isTrue);
+      });
+    });
+  }
+
+  for (final recorded in [false, true]) {
+    test('#4165 engine restart reports only unrecorded sends and never replays (recorded=$recorded)', () async {
+      SharedPreferences.setMockInitialValues({});
+      final previous = _FakeFeedHost(supportsLinks: false);
+      final restarted = _FakeFeedHost(supportsLinks: false, instanceId: 'restarted');
+      final first = previous.client();
+      final second = restarted.client();
+      addTearDown(first.close);
+      addTearDown(second.close);
+      HostConnection? connection = HostConnection(client: first, isLocal: true);
+      final container = ProviderContainer(
+        overrides: [
+          activeHostProvider.overrideWith(() => _FixedHost(HostRef.local)),
+          agentBackendChoiceProvider.overrideWith(() => _FixedChoice('claude')),
+          agentTranscriptCacheProvider.overrideWithValue(_memoryCache()),
+          agentBackendsConnectionProvider.overrideWith((ref) => connection),
+        ],
+      );
+      addTearDown(container.dispose);
+      final sub = container.listen(agentChatProvider, (_, _) {});
+      addTearDown(sub.close);
+      await pumpEventQueue();
+      final controller = container.read(agentChatProvider.notifier);
+      final notices = <String>[];
+      final listener = controller.toasts.listen(notices.add);
+      addTearDown(listener.cancel);
+      await controller.resume(const AgentSessionSummary(id: 's1', title: 'Session', cwd: '/work'));
+      expect(await controller.send('first'), isTrue);
+      final pending = container.read(agentChatProvider).pending!;
+      if (recorded) {
+        previous.lastSocket!.send({
+          'op': 'events',
+          'key': previous.key,
+          'events': [
+            {'type': 'user.message', 'id': pending.requestId, 'text': 'first'},
+          ],
+        });
+        await pumpEventQueue();
+        expect(container.read(agentChatProvider).pending, isNull);
+      }
+
+      connection = null;
+      container.invalidate(agentBackendsConnectionProvider);
+      await pumpEventQueue();
+      connection = HostConnection(client: second, isLocal: true);
+      container.invalidate(agentBackendsConnectionProvider);
+      await pumpEventQueue();
+      expect(container.read(agentChatProvider).session?.key, previous.key);
+      expect(container.read(agentChatProvider).pending, isNull);
+      expect(restarted.requests.where((r) => r['op'] == 'open' || r['op'] == 'submit'), isEmpty);
+      expect(notices, recorded ? isEmpty : [appL10n.agentSubmitUnsure]);
+      expect(await controller.send('next'), isTrue);
+      expect(restarted.requests.where((r) => r['op'] == 'submit'), hasLength(1));
+    });
+  }
+
+  test('an ended session releases an unconfirmed message without replaying it', () async {
+    SharedPreferences.setMockInitialValues({});
+    final host = _FakeFeedHost(supportsLinks: false);
+    final client = host.client();
+    addTearDown(client.close);
+    final container = ProviderContainer(
+      overrides: [
+        activeHostProvider.overrideWith(() => _FixedHost(const HostRef.ssh('pc-ended'))),
+        agentBackendChoiceProvider.overrideWith(() => _FixedChoice('claude')),
+        agentTranscriptCacheProvider.overrideWithValue(_memoryCache()),
+        activeConnectionProvider.overrideWithValue(
+          AsyncData<HostConnection?>(
+            HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc-ended'),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final sub = container.listen(agentChatProvider, (_, _) {});
+    addTearDown(sub.close);
+    await pumpEventQueue();
+    final controller = container.read(agentChatProvider.notifier);
+    await controller.resume(const AgentSessionSummary(id: 's1', title: 'Session', cwd: '/work'));
+    expect(await controller.send('first'), isTrue);
+    expect(container.read(agentChatProvider).pending, isNotNull);
+    host.lastSocket!.send({'op': 'closed', 'key': host.key, 'reason': 'ended'});
+    await pumpEventQueue();
+    final ended = container.read(agentChatProvider);
+    expect(ended.asleep, isTrue);
+    expect(ended.pending, isNull);
+    expect(ended.error, isNotEmpty);
+    expect(host.requests.where((r) => r['op'] == 'submit'), hasLength(1));
+    expect(await controller.send('next'), isTrue);
+    expect(host.requests.where((r) => r['op'] == 'submit'), hasLength(2));
   });
 
   testWidgets('AgentChatScreen shows 运行中 and Stop button during streaming after trimmed attach and cancels on tap', (
@@ -440,7 +2122,9 @@ void main() {
           agentBackendsProvider.overrideWith((ref) async => null),
           settingsProvider.overrideWith(() => TestSettings()),
           activeConnectionProvider.overrideWithValue(
-            AsyncData<HostConnection?>(HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc-ui')),
+            AsyncData<HostConnection?>(
+              HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc-ui'),
+            ),
           ),
         ],
         const AgentChatScreen(),

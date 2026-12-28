@@ -246,6 +246,75 @@ test('Anthropic -> OpenAI Chat / Responses / Gemini strips cache_control, thinki
   assert.equal(resp.input.some(i => i.type === 'function_call_output' && i.output === '[Error] permission denied'), true);
 });
 
+test('Gemini thinking levels reach Responses and opted-in Chat routes only as supported efforts', () => {
+  const request = thinkingConfig => ({
+    contents: [{ role: 'user', parts: [{ text: 'Explain' }] }],
+    generationConfig: { thinkingConfig },
+  });
+  for (const effort of ['minimal', 'low', 'medium', 'high']) {
+    const body = request({ thinkingLevel: effort.toUpperCase() });
+    assert.deepEqual(translateRequest('gemini', 'responses', body).body.reasoning, { effort });
+    assert.equal(translateRequest('gemini', 'openai', body, { passReasoningEffort: true }).body.reasoning_effort, effort);
+    assert.equal(translateRequest('gemini', 'openai', body).body.reasoning_effort, undefined);
+  }
+  const snake = { generation_config: { thinking_config: { thinking_level: 'medium' } } };
+  assert.deepEqual(translateRequest('gemini', 'responses', snake).body.reasoning, { effort: 'medium' });
+  assert.equal(translateRequest('gemini', 'responses', request({ thinkingLevel: 'AUTO' })).body.reasoning, undefined);
+  const budget = request({ thinkingBudget: 2048, thinkingLevel: 'HIGH' });
+  assert.deepEqual(translateRequest('gemini', 'responses', budget).body.reasoning, { effort: 'low' });
+});
+
+test('Gemini functionResponse from either model or user reaches each tool result encoder', () => {
+  for (const role of ['model', 'user']) {
+    const input = { contents: [
+      { role: 'user', parts: [{ text: 'Read once' }] },
+      { role: 'model', parts: [{ functionCall: { id: 'c1', name: 'read_file', args: {} } }] },
+      { role, parts: [{ functionResponse: { id: 'c1', name: 'read_file', response: { output: 'MARKER_OK' } } }] },
+    ] };
+    const chat = translateRequest('gemini', 'openai', input).body;
+    assert.deepEqual(chat.messages.map(m => m.role), ['user', 'assistant', 'tool']);
+    assert.deepEqual(chat.messages[2], { role: 'tool', tool_call_id: 'c1', content: '{"output":"MARKER_OK"}' });
+    const messages = translateRequest('gemini', 'anthropic', input).body.messages;
+    assert.equal(messages.at(-1).role, 'user');
+    assert.equal(messages.at(-1).content[0].tool_use_id, 'c1');
+    const responses = translateRequest('gemini', 'responses', input).body;
+    assert.deepEqual(responses.input.at(-1), { type: 'function_call_output', call_id: 'c1', output: '{"output":"MARKER_OK"}' });
+  }
+});
+
+test('Gemini mixed model parts keep the call, paired results and following assistant text in order', () => {
+  const input = { contents: [{ role: 'model', parts: [
+    { functionCall: { id: 'one', name: 'read', args: {} } },
+    { functionCall: { id: 'two', name: 'read', args: {} } },
+    { functionResponse: { id: 'one', name: 'read', response: { result: 'ok' } } },
+    { functionResponse: { name: 'read', response: { error: 'missing' } } },
+    { text: 'One file found' },
+  ] }] };
+  const { messages } = translateRequest('gemini', 'openai', input).body;
+  assert.deepEqual(messages.map(m => m.role), ['assistant', 'tool', 'tool', 'assistant']);
+  assert.deepEqual(messages.slice(1), [
+    { role: 'tool', tool_call_id: 'one', content: 'ok' },
+    { role: 'tool', tool_call_id: 'two', content: '[Error] missing' },
+    { role: 'assistant', content: 'One file found' },
+  ]);
+});
+
+test('a repeated unsigned Gemini call drops a stale signature and unrelated Chat routes never use it', () => {
+  const store = createLruCache(8);
+  const opts = { thoughtSignatureStore: store };
+  const input = { messages: [{ role: 'assistant', content: [{ type: 'tool_use', id: 'one', name: 'read', input: {} }] }] };
+  store.set('one', 'original');
+  const chat = translateRequest('anthropic', 'openai', input, opts).body;
+  assert.equal(chat.messages[0].tool_calls[0].extra_content, undefined);
+  chat.messages[0].tool_calls[0].extra_content = { google: { thought_signature: 'foreign' } };
+  translateResponse('openai', 'anthropic', { choices: [{ message: chat.messages[0] }] }, opts);
+  assert.equal(store.get('one'), 'original');
+  const parts = [{ functionCall: { id: 'one', name: 'read', args: {} } }];
+  translateResponse('gemini', 'anthropic', { candidates: [{ content: { parts } }] }, opts);
+  const replay = translateRequest('anthropic', 'gemini', input, opts).body;
+  assert.equal(replay.contents[0].parts[0].thoughtSignature, undefined);
+});
+
 test('Gemini thoughtSignature LRU preserves opaque signature across tool-call turns for Anthropic/OpenAI clients', () => {
   const sigStore = createLruCache(32);
 

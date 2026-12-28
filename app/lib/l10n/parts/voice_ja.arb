@@ -33,6 +33,8 @@
   "voiceErrorDownloadEvents": "音声サービスがモデルダウンロード進捗の取得に対応していません",
   "voiceErrorUnknown": "音声サービスからエラー{code}が返されました。別の認識サービスをお試しください",
   "voiceSettingsFailed": "音声設定を読み込めませんでした。もう一度お試しください",
+  "voiceHoldEmptyField": "空の入力欄を長押しして話す",
+  "voiceHoldEmptyFieldHint": "オフにすると長押しで貼り付けができます。マイクの長押しでも話せます。",
   "voiceModeSection": "認識方式",
   "voiceModelSection": "音声モデル",
   "voiceModelFooter": "ダウンロードすると中国語・英語・広東語・日本語・韓国語を端末内で認識でき、録音は外へ送信されません。",

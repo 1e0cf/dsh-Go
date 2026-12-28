@@ -13,6 +13,7 @@ import '../../../l10n/l10n.dart';
 import '../../../performance/refresh_rate.dart';
 import '../../../speech/read_aloud.dart';
 import '../../../state/chat_state.dart';
+import '../../../state/settings_state.dart';
 import '../../../ui_config/ui_config.dart' show UiHideItem, uiHiddenProvider;
 import '../../speech/speech_ui.dart';
 import '../../common/expand_reveal.dart';
@@ -56,6 +57,7 @@ class AssistantMessage extends StatefulWidget {
     super.key,
     required this.item,
     this.showActions = false,
+    this.expandThinking = false,
     this.onBranch,
     this.branching = false,
     this.onRegenerate,
@@ -71,6 +73,7 @@ class AssistantMessage extends StatefulWidget {
 
   /// 是否在正文下方显示复制等操作(只给一轮里最后一条助手正文)。
   final bool showActions;
+  final bool expandThinking;
 
   /// "从这里分叉";null = 这条不是已完成一轮的最后一条回复。
   final VoidCallback? onBranch;
@@ -158,11 +161,18 @@ class _AssistantMessageState extends State<AssistantMessage> {
     if (pill != null &&
         pill.reasoning == reasoning &&
         pill.active == active &&
+        pill.expandByDefault == widget.expandThinking &&
         pill.streaming == streaming &&
         pill.growIn == _waited) {
       return pill;
     }
-    return _thinking = ThinkingPill(reasoning: reasoning, active: active, streaming: streaming, growIn: _waited);
+    return _thinking = ThinkingPill(
+      reasoning: reasoning,
+      active: active,
+      streaming: streaming,
+      growIn: _waited,
+      expandByDefault: widget.expandThinking,
+    );
   }
 
   /// 同一段文字只建一次 Markdown 子树:列表每 32ms 重建一次时,
@@ -206,11 +216,11 @@ class _AssistantMessageState extends State<AssistantMessage> {
     if (!_hasProviderScope(context)) return _buildContent(context, hideReasoning: false);
     return Consumer(
       builder: (context, ref, _) =>
-          _buildContent(context, hideReasoning: ref.watch(uiHiddenProvider(UiHideItem.reasoningDetails))),
+          _buildContent(context, ref: ref, hideReasoning: ref.watch(uiHiddenProvider(UiHideItem.reasoningDetails))),
     );
   }
 
-  Widget _buildContent(BuildContext context, {required bool hideReasoning}) {
+  Widget _buildContent(BuildContext context, {WidgetRef? ref, required bool hideReasoning}) {
     final l10n = context.l10n;
     final item = widget.item;
     final text = item.text.trimRight();
@@ -247,6 +257,7 @@ class _AssistantMessageState extends State<AssistantMessage> {
         if (text.isNotEmpty)
           _wrapAssistantBody(
             context,
+            ref,
             MessageSelection(
               text: text,
               onQuote: widget.onQuote,
@@ -273,20 +284,29 @@ class _AssistantMessageState extends State<AssistantMessage> {
           curve: AppMotion.std,
           child: actions
               ? Consumer(
-                  builder: (context, ref, _) => ReplyActionRow(
-                    // Copy / share carry a one-line summary of each visual
-                    // reply, never its raw JSON.
-                    text: () => dshUiPlainText(text),
-                    onBranch: widget.onBranch,
-                    branching: widget.branching,
-                    onShare: () => shareReply(context, widget.item),
-                    onReadAloud: isDesktop ? null : () => readAloudReply(context, widget.item.key, dshUiPlainText(text)),
-                    reading: ref.watch(readAloudProvider.select((s) => s.phaseOf(widget.item.key))),
-                    onRegenerate: widget.onRegenerate,
-                    regenerating: widget.regenerating,
-                    onMore: () => _menu(text),
-                    trailing: widget.footnote,
-                  ),
+                  builder: (context, ref, _) {
+                    final id = widget.item.key;
+                    final reading = ref.watch(readAloudProvider.select((s) => s.id == id ? s : const ReadAloudState()));
+                    return ReplyActionRow(
+                      // Copy / share carry a one-line summary of each visual
+                      // reply, never its raw JSON.
+                      text: () => dshUiPlainText(text),
+                      onBranch: widget.onBranch,
+                      branching: widget.branching,
+                      onShare: () => shareReply(context, widget.item),
+                      onReadAloud: isDesktop
+                          ? null
+                          : () => readAloudReply(context, id, dshUiPlainText(text), pausable: true),
+                      reading: reading.phase,
+                      onPauseReading: reading.canPause
+                          ? () => ref.read(readAloudProvider.notifier).togglePause(id)
+                          : null,
+                      onRegenerate: widget.onRegenerate,
+                      regenerating: widget.regenerating,
+                      onMore: () => _menu(text),
+                      trailing: widget.footnote,
+                    );
+                  },
                 )
               : const SizedBox.shrink(),
         ),
@@ -304,7 +324,7 @@ class _AssistantMessageState extends State<AssistantMessage> {
     return _waited ? _HandOff(waiting: false, child: message) : message;
   }
 
-  Widget _wrapAssistantBody(BuildContext context, Widget child) {
+  Widget _wrapAssistantBody(BuildContext context, WidgetRef? ref, Widget child) {
     final themeStyle = DshThemeStyle.of(context);
     if (themeStyle.pack == null) return child;
     final scheme = Theme.of(context).colorScheme;
@@ -380,7 +400,14 @@ class _AssistantMessageState extends State<AssistantMessage> {
         ),
       ),
     };
-    final tag = themeRoleTag(context, themeStyle, user: false);
+    final tag = themeRoleTag(
+      context,
+      themeStyle,
+      user: false,
+      avatarSize: themeStyle.components.assistantAvatar == null
+          ? AssistantAvatarSize.standard
+          : ref?.watch(settingsProvider.select((s) => s.assistantAvatarSize)) ?? AssistantAvatarSize.standard,
+    );
     if (tag == null) return body;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [tag, body]);
   }
@@ -417,7 +444,7 @@ class _AssistantMessageState extends State<AssistantMessage> {
       case MessageAction.share:
         await shareReply(context, widget.item);
       case MessageAction.readAloud:
-        readAloudReply(context, widget.item.key, text);
+        readAloudReply(context, widget.item.key, text, pausable: true);
       case MessageAction.secondLook:
         widget.onSecondLook?.call();
       case MessageAction.regenerate:

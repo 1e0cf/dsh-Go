@@ -6,6 +6,7 @@
 //                      its replay; a lone character card → 酒馆; anything
 //                      else → 新对话 with the text and attachments in the
 //                      composer, not sent
+//   Android drop       add files to the visible chat draft captured at drop time
 //   launcher shortcut  新对话 / 语音输入 → 新对话 (listening) · a recent
 //                      conversation → that conversation, on its host
 //   Quick Settings     新对话
@@ -34,6 +35,8 @@ import '../../l10n/l10n.dart';
 import '../../links/app_links.dart';
 import '../../links/launcher_entries.dart';
 import '../../links/share_intake.dart';
+import '../../pets/pet_prefs.dart';
+import '../../state/agent_backend_state.dart' show activeAgentBackendProvider;
 import '../../state/android_features.dart';
 import '../../state/attachments.dart';
 import '../../state/compose_inbox.dart';
@@ -49,7 +52,10 @@ import '../tavern/tavern_intake.dart';
 
 /// Draws nothing. Put it once in the home shell's stack, next to [LinkHost].
 class SystemEntryHost extends ConsumerStatefulWidget {
-  const SystemEntryHost({super.key, this.onReveal});
+  const SystemEntryHost({super.key, this.onReveal, this.chatVisible});
+
+  /// The sessions drawer or quick panel can hide a still-selected chat.
+  final bool Function()? chatVisible;
 
   /// Brings the chat out from under the sessions drawer (false: at once).
   final ValueChanged<bool>? onReveal;
@@ -59,6 +65,7 @@ class SystemEntryHost extends ConsumerStatefulWidget {
 }
 
 class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
+  late final ShareIntake _intake;
   StreamSubscription<IncomingShare>? _shares;
   StreamSubscription<LauncherEntry>? _entries;
   VoidCallback? _offFiles;
@@ -68,7 +75,8 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
   @override
   void initState() {
     super.initState();
-    _shares = ref.read(shareIntakeProvider).shares.listen((share) => unawaited(_onShare(share)));
+    _intake = ref.read(shareIntakeProvider)..dropTarget = _dropTarget;
+    _shares = _intake.shares.listen((share) => unawaited(_onShare(share)));
     _entries = ref.read(launcherBridgeProvider).entries.listen((entry) => unawaited(_onEntry(entry)));
     _offFiles = ref.read(linkRouterProvider).registerFileFallback(_onFile);
     ref.listenManual(recentShortcutsProvider, (_, recents) {
@@ -80,10 +88,18 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
 
   @override
   void dispose() {
+    if (_intake.dropTarget == _dropTarget) _intake.dropTarget = null;
     unawaited(_shares?.cancel());
     unawaited(_entries?.cancel());
     _offFiles?.call();
     super.dispose();
+  }
+
+  String? _dropTarget() {
+    if (widget.chatVisible?.call() == false || ModalRoute.isCurrentOf(context) == false) return null;
+    final session = ref.read(currentSessionProvider);
+    if (session == null || ref.read(activeAgentBackendProvider) != null) return null;
+    return ref.read(chatDraftOwnerProvider).keyFor(session);
   }
 
   Future<void> _onShare(IncomingShare share) async {
@@ -123,7 +139,15 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
     // as the next arrives, with no way to say one is still wanted: read it now.
     final os = ref.read(operatingSystemProvider);
     if (os != 'ohos' && os != 'ios') {
-      final request = await ComposeRequest.fromShare(share, heldBytes: _heldDraftBytes);
+      // Only a real Android drop can name a draft. A slow copy must not
+      // attach to a different chat selected while the provider was reading.
+      final target = share.dropTarget != null && share.dropTarget == _dropTarget() ? share.dropTarget : null;
+      final draft = ref.read(draftStoreProvider).drafts[target ?? 'new'];
+      final request = await ComposeRequest.fromShare(
+        share,
+        targetDraftKey: target,
+        heldBytes: totalAttachmentBytes(draft?.attachments ?? const []),
+      );
       if (mounted) await _compose(request);
       return;
     }
@@ -136,15 +160,10 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
     if (mounted) ref.read(composeInboxProvider.notifier).push(request);
   }
 
-  /// Bytes the draft this arrival lands in already holds; share loading checks
-  /// the message's whole budget before buffering anything.
-  int get _heldDraftBytes {
-    // iOS shares always merge into the new-chat draft, even when another
-    // conversation is selected. Its attachments own the pre-read budget.
-    final key = ref.read(operatingSystemProvider) == 'ios' ? 'new' : ref.read(currentSessionProvider) ?? 'new';
-    final draft = ref.read(draftStoreProvider).drafts[key];
-    return totalAttachmentBytes(draft?.attachments ?? const []);
-  }
+  // Ordinary shares and opened files always land in a new chat. Its existing
+  // attachments count against intake even when a different chat is open.
+  int get _heldDraftBytes =>
+      totalAttachmentBytes(ref.read(draftStoreProvider).drafts['new']?.attachments ?? const []);
 
   Future<void> _onEntry(LauncherEntry entry) async {
     final generation = ++_entryGeneration;
@@ -152,9 +171,12 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
         ? ref.read(currentSessionProvider.notifier).selectionRevision
         : null;
     if (selection != null) _lastDraftEntry = generation;
-    bool current() => mounted && generation >= _lastDraftEntry &&
+    bool current() =>
+        mounted &&
+        generation >= _lastDraftEntry &&
         (selection == null ||
-            (generation == _entryGeneration && ref.read(currentSessionProvider.notifier).selectionRevision == selection));
+            (generation == _entryGeneration &&
+                ref.read(currentSessionProvider.notifier).selectionRevision == selection));
     if (entry is OpenChatEntry) {
       // A cold start may still be reading her saved sessions.
       await ref.read(companionSessionsProvider.notifier).ready;
@@ -168,13 +190,21 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
         if (voice) await _untilResumed();
         if (mounted) await _compose(ComposeRequest(text: text, voice: voice));
       case ScreenshotEntry(:final path):
-        final draft = ref.read(draftStoreProvider).drafts['new'];
+        final session = ref.read(currentSessionProvider);
+        final owner = ref.read(chatDraftOwnerProvider);
+        final share = IncomingShare(files: [SharedFile(path: path, name: path.split('/').last)]);
+        await ref.read(petPrefsProvider.notifier).ready;
+        if (!mounted) return ComposeRequest.discardShare(share);
+        final target =
+            ref.read(petPrefsProvider).screenshotHere && session != null && ref.read(activeAgentBackendProvider) == null
+            ? owner.keyFor(session)
+            : null;
+        final draft = ref.read(draftStoreProvider).drafts[target ?? 'new'];
         // Reuse share intake's validation and cache cleanup; unlike an opened
         // file, this copy belongs only to this pending attachment.
         final request = await ComposeRequest.fromShare(
-          IncomingShare(
-            files: [SharedFile(path: path, name: path.split('/').last)],
-          ),
+          share,
+          targetDraftKey: target,
           heldBytes: totalAttachmentBytes(draft?.attachments ?? const []),
         );
         await _untilResumed();
@@ -250,9 +280,7 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
     return true;
   }
 
-  /// Queues [request] for the new-chat composer. If the person keeps a page
-  /// with unsaved edits open, it still lands there, ready for when they're
-  /// back.
+  /// A request can wait for the composer if a page with unsaved edits stays open.
   Future<void> _compose(ComposeRequest request) async {
     final revealed = await _showChat();
     if (!mounted) return;

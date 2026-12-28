@@ -62,7 +62,9 @@ import 'package:dsh_client/dsh_client.dart'
         CompanionHostTasksApi,
         CompanionReminderSpec,
         CompanionMapStore,
+        DshEvent,
         DshTransportException,
+        WatchOptions,
         MemoryBatch,
         MemoryRow,
         SessionSummary,
@@ -148,6 +150,17 @@ class _Settings extends SettingsController {
   AppSettings build() => AppSettings(loaded: true, apiKey: apiKey);
 }
 
+class _DelayedLogPeer extends CompanionSessionPeer {
+  _DelayedLogPeer(super.connection);
+  final releaseHistory = Completer<void>();
+
+  @override
+  Stream<DshEvent> watch(String sessionId, {WatchOptions options = const WatchOptions()}) async* {
+    await releaseHistory.future;
+    yield* super.watch(sessionId, options: options);
+  }
+}
+
 class _MapsFullMode extends CompanionModeSetting {
   @override
   CompanionMode? build() => CompanionMode.full;
@@ -229,6 +242,13 @@ class _BoundSessions extends CompanionSessions {
   @override
   Future<CompanionBinding> ensure({String? memoryArchiveId, int? memoryControlRevision, int? memoryHistoryAfterSeq}) async =>
       CompanionBinding(id, memoryArchiveId: memoryArchiveId, memoryControlRevision: memoryControlRevision);
+}
+
+class _LogBindings extends _BoundSessions {
+  String session = _BoundSessions.id;
+
+  @override
+  CompanionBinding of(HostRef host) => CompanionBinding(session);
 }
 
 /// Computer tools are offered only in a connected full room now (light is
@@ -1106,11 +1126,12 @@ void main() {
       );
       await tester.tap(find.byIcon(AppIcons.more));
       await _settle(tester);
-      await tester.ensureVisible(find.text('清空对话'));
+      await tester.ensureVisible(find.text('新对话'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('清空对话'));
+      await tester.tap(find.text('新对话'));
       await _settle(tester);
-      await tester.tap(find.widgetWithText(FilledButton, '清空对话'));
+      expect(find.textContaining('当前对话会归档到主机'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '新对话'));
       await settleMixed(tester, archiveEntered.future);
       expect(archiveRequests.single, {'sessionId': first.sessionId, 'stopActivity': false});
 
@@ -2513,11 +2534,11 @@ void main() {
 
       await tester.tap(find.byIcon(AppIcons.more));
       await _settle(tester);
-      await tester.ensureVisible(find.text('清空对话'));
+      await tester.ensureVisible(find.text('新对话'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('清空对话'));
+      await tester.tap(find.text('新对话'));
       await _settle(tester);
-      final confirm = find.widgetWithText(FilledButton, '清空对话');
+      final confirm = find.widgetWithText(FilledButton, '新对话');
       expect(confirm, findsOneWidget);
 
       // Reset only the connection producer. The real Visit observes full→light
@@ -2667,11 +2688,11 @@ void main() {
           allocation.failCreate = failedCreate;
           await tester.tap(find.byIcon(AppIcons.more));
           await _settle(tester);
-          await tester.ensureVisible(find.text('清空对话'));
+          await tester.ensureVisible(find.text('新对话'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('清空对话'));
+          await tester.tap(find.text('新对话'));
           await _settle(tester);
-          await tester.tap(find.widgetWithText(FilledButton, '清空对话'));
+          await tester.tap(find.widgetWithText(FilledButton, '新对话'));
           if (failedCreate) {
             final error = L10n.of(tester.element(find.byType(CompanionPage))).companionSendFailed;
             await _until2(tester, () => find.text(error).evaluate().isNotEmpty);
@@ -2812,11 +2833,11 @@ void main() {
         preferences.refuseNextBinding = !refusedPhoneBinding;
         await tester.tap(find.byIcon(AppIcons.more));
         await _settle(tester);
-        await tester.ensureVisible(find.text('清空对话'));
+        await tester.ensureVisible(find.text('新对话'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('清空对话'));
+        await tester.tap(find.text('新对话'));
         await _settle(tester);
-        await tester.tap(find.widgetWithText(FilledButton, '清空对话'));
+        await tester.tap(find.widgetWithText(FilledButton, '新对话'));
         final error = L10n.of(tester.element(find.byType(CompanionPage))).companionSendFailed;
         await _until2(tester, () => refusedPhoneBinding
             ? commands.any((command) => command.$1 == 'say')
@@ -2949,11 +2970,11 @@ void main() {
 
       await tester.tap(find.byIcon(AppIcons.more));
       await _settle(tester);
-      await tester.ensureVisible(find.text('清空对话'));
+      await tester.ensureVisible(find.text('新对话'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('清空对话'));
+      await tester.tap(find.text('新对话'));
       await _settle(tester);
-      await tester.tap(find.widgetWithText(FilledButton, '清空对话'));
+      await tester.tap(find.widgetWithText(FilledButton, '新对话'));
       final error = L10n.of(tester.element(find.byType(CompanionPage))).companionSendFailed;
       await _until2(tester, () => find.text(error).evaluate().isNotEmpty);
       await _settle(tester);
@@ -3237,8 +3258,9 @@ void main() {
           CompanionLocal.at(root),
         );
         final peer = (await tester.runAsync(NotesPeer.open))!;
-        final host = CompanionSessionPeer(peer.connection);
+        final host = _DelayedLogPeer(peer.connection);
         addTearDown(() async {
+          if (!host.releaseHistory.isCompleted) host.releaseHistory.complete();
           await tester.pumpWidget(const SizedBox());
           await tester.pump(const Duration(seconds: 16));
           await _drained(tester, memory);
@@ -3298,8 +3320,11 @@ void main() {
         });
         await tester.tap(find.byIcon(AppIcons.history));
         List<CompanionLogEntry> entries() => tester.widget<CompanionLog>(find.byType(CompanionLog)).entries;
-        await _until2(tester, () => find.byType(CompanionLog).evaluate().isNotEmpty &&
-            entries().any((entry) => entry.text == '刚才河边有什么？'));
+        await _until2(tester, () => find.byKey(ValueKey('log-host:${binding.sessionId}')).evaluate().isNotEmpty);
+        expect(entries(), isEmpty, reason: 'phone screen lines wait for the initial host snapshot');
+        expect(tester.widget<CompanionLog>(find.byType(CompanionLog)).loadingOlder, isTrue);
+        host.releaseHistory.complete();
+        await _until2(tester, () => entries().any((entry) => entry.text == '刚才河边有什么？'));
         final screen = entries().where((entry) => entry.screen).toList();
         expect(screen.map((entry) => entry.text), [corrected]);
         expect(screen.single.messageId, isNull);
@@ -8823,6 +8848,69 @@ void main() {
         await tester.pump(const Duration(seconds: 20));
       });
 
+      testWidgets('#4259 opening main chat explains room context once for the confirmed binding', (tester) async {
+        final bindings = _LogBindings();
+        await openLight(
+          tester,
+          apiKey: '',
+          client: MockClient((_) async => http.Response('', 500)),
+          extra: [
+            companionModeProvider.overrideWith(_MapsFullMode.new),
+            companionSessionsProvider.overrideWith(() => bindings),
+            sessionsProvider.overrideWith(_RestartLogSessions.new),
+          ],
+          prefs: {'companion_room_view': 'chat'},
+        );
+        final log = find.byType(CompanionLog);
+        final element = tester.element(find.byType(CompanionPage));
+        final navigator = Navigator.of(element);
+        final container = ProviderScope.containerOf(element);
+        final previous = container.read(currentSessionProvider);
+        Future<void> open() async {
+          tester.widget<CompanionLog>(log).onOpenChat!();
+          await tester.pump();
+        }
+
+        await open();
+        expect(find.textContaining('手机记忆'), findsOneWidget);
+        expect(find.textContaining('默认设定'), findsOneWidget);
+        expect(container.read(currentSessionProvider), previous);
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+        expect(container.read(currentSessionProvider), previous);
+
+        await open();
+        bindings.session = 'replacement';
+        await tester.tap(find.text('继续'));
+        await tester.pumpAndSettle();
+        expect(container.read(currentSessionProvider), previous);
+
+        bindings.session = _BoundSessions.id;
+        await open();
+        await tester.tap(find.text('继续'));
+        await tester.pumpAndSettle();
+        expect(container.read(currentSessionProvider), _BoundSessions.id);
+        navigator.pop();
+        await tester.pumpAndSettle();
+        expect(container.read(currentSessionProvider), previous);
+        await open();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(container.read(currentSessionProvider), _BoundSessions.id);
+        await tester.pumpAndSettle();
+        navigator.pop();
+        await tester.pumpAndSettle();
+
+        bindings.session = 'replacement';
+        await open();
+        expect(find.textContaining('手机记忆'), findsOneWidget);
+        expect(container.read(currentSessionProvider), previous);
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 20));
+      });
+
       testWidgets('her room opens in the view last chosen: the full log, the half one or her stage', (tester) async {
         final client = MockClient.streaming(
           (_, _) async => http.StreamedResponse(Stream.value(utf8.encode(_sse(['你来啦。']))), 200),
@@ -9940,6 +10028,49 @@ void main() {
         );
       }
 
+      testWidgets('new light chats stay in history with a divider even between identical messages (#4263)', (tester) async {
+        // Leave the first user message unanswered so it immediately precedes an
+        // identical message in a different chat. The second reply should survive reopening.
+        var attempts = 0;
+        final client = MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, Object?>;
+          if (_isChat2(body) && ++attempts == 2) return _reply2(words: '新会话的回答。');
+          return http.Response('', 401);
+        });
+        await openLight(tester, apiKey: 'sk-test', client: client);
+        await say(tester, '你好');
+        final memory = await memoryOf(tester);
+        final old = memory.store.lightSessionId;
+        await tester.tap(find.byIcon(AppIcons.more));
+        await _settle(tester);
+        await tester.ensureVisible(find.text('新对话'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('新对话'));
+        await _settle(tester);
+        expect(find.textContaining('记忆和旧对话会保留在本机'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, '新对话'));
+        await settleIo(tester);
+        expect(memory.store.lightSessionId, isNot(old));
+        await say(tester, '你好');
+        final current = memory.store.lightSessionId;
+        expect(memory.store.messages().map((e) => e['session_id']), [old, current, current]);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 20));
+        await openLight(tester, apiKey: 'sk-test', client: client);
+        final reopened = await memoryOf(tester);
+        expect(reopened.store, isNot(same(memory.store)));
+        expect(reopened.store.messages(sessionId: current).map((e) => e['text']), ['你好', '新会话的回答。']);
+
+        await tester.tap(find.byIcon(AppIcons.history));
+        await settleMixed(tester, CompanionLightHistory.at(root).load());
+        await tester.pumpAndSettle();
+        final words = tester.widgetList<CompanionYourWords>(find.byType(CompanionYourWords));
+        expect(words.map((w) => (w.text, w.follows)), [('你好', false), ('你好', false)]);
+        expect(find.descendant(of: find.byType(CompanionLog), matching: find.textContaining('新对话')), findsOneWidget);
+        expect(find.descendant(of: find.byType(CompanionLog), matching: find.text('新会话的回答。')), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      });
+
       testWidgets('starting over drops the reply on its way: it never writes itself back', (tester) async {
         final body = StreamController<List<int>>();
         final client = MockClient.streaming((_, _) async => http.StreamedResponse(body.stream, 200));
@@ -9951,11 +10082,11 @@ void main() {
         await tester.tap(find.byIcon(AppIcons.more));
         await settleIo(tester);
         // The menu scrolls on a short screen.
-        await tester.ensureVisible(find.text('清空对话'));
+        await tester.ensureVisible(find.text('新对话'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('清空对话'));
+        await tester.tap(find.text('新对话'));
         await settleIo(tester);
-        await tester.tap(find.widgetWithText(FilledButton, '清空对话'));
+        await tester.tap(find.widgetWithText(FilledButton, '新对话'));
         await settleIo(tester);
 
         final composer = tester.widget<CompanionComposer>(find.byType(CompanionComposer));

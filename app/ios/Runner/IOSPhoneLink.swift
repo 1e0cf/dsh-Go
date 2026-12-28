@@ -7,7 +7,9 @@ import Darwin
 /// Setup-only channel. It is never registered as a model tool, and never returns
 /// pairing bytes, a Keychain value, an import URL, or a native launch credential.
 @MainActor
-final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocumentPickerDelegate {
+final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocumentPickerDelegate,
+  UIAdaptivePresentationControllerDelegate
+{
   static let shared = IOSPhoneLink()
   private let pairing = IOSPhonePairingStore.shared
   private let core = IOSPhoneCoreDevice.shared
@@ -332,6 +334,7 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
     return await withCheckedContinuation { continuation in
       let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.propertyList, .data], asCopy: false)
       picker.allowsMultipleSelection = false; picker.delegate = self
+      picker.presentationController?.delegate = self
       pickedFile = continuation; modal = picker
       host.present(picker, animated: true)
     }
@@ -346,6 +349,11 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
     guard modal === controller else { return }
     let callback = pickedFile; pickedFile = nil; modal = nil
     callback?.resume(returning: nil)
+  }
+  // Some Files sheets dismiss on a swipe without calling the picker delegate.
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    guard let picker = presentationController.presentedViewController as? UIDocumentPickerViewController else { return }
+    documentPickerWasCancelled(picker)
   }
 
   private func removeLegacy() throws {

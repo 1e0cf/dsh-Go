@@ -7,6 +7,7 @@ import 'package:dsh_app/ui/settings/direct_engine_settings.dart';
 import 'package:dsh_app/ui/settings/settings_widgets.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,7 +45,7 @@ void main() {
   Future<void> show(
     WidgetTester tester,
     _Runtime runtime,
-    _Bridge bridge, {
+    RuntimeBridge bridge, {
     Locale locale = AppLocale.zhCN,
     double scale = 1,
   }) async {
@@ -72,6 +73,40 @@ void main() {
 
   SettingsSwitchTile tile(WidgetTester tester) =>
       tester.widget<SettingsSwitchTile>(find.byType(SettingsSwitchTile).first);
+
+  testWidgets('startup timeout updates the next launch over the runtime channel without a stop', (tester) async {
+    const channel = MethodChannel('dsh/runtime');
+    final calls = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'getStatus') return {'phase': 'running', 'startupTimeoutMinutes': 3};
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final bridge = RuntimeBridge();
+    final runtime = _Runtime(await bridge.status());
+    await show(tester, runtime, bridge, scale: 1.4);
+    final tile = find.byType(SettingsSegmentTile<int>);
+    expect(tester.widget<SettingsSegmentTile<int>>(tile).selected, 3);
+    final longer = find.text(appL10n.engineFieldMinutes('10'));
+    await tester.ensureVisible(longer);
+    await tester.tap(longer);
+    await tester.pumpAndSettle();
+    expect(calls.map((call) => call.method), ['getStatus', 'setStartupTimeoutMinutes']);
+    expect(calls.last.arguments, {'minutes': 10});
+    final updated = RuntimeStatus.fromMap({'phase': 'running', 'startupTimeoutMinutes': 10});
+    runtime.update(updated);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SettingsSegmentTile<int>>(tile).selected, 10);
+    expect(updated.launchDiagnostics['startupTimeoutMinutes'], 10);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a platform without a token wait setting has no timeout row', (tester) async {
+    await show(tester, _Runtime(stopped), _Bridge());
+    expect(find.byType(SettingsSegmentTile<int>), findsNothing);
+  });
 
   testWidgets('failed direct launch offers original compatible setter, once', (tester) async {
     final bridge = _Bridge()..pending = Completer<void>();

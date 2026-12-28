@@ -219,7 +219,12 @@ export class LinuxControl {
    */
   async #discard() {
     if (this.#closing) throw fail('ERR_OHOS_LINUX_CLOSED', 'Final shutdown already started');
-    const failedInstall = this.#installSettled && ['failed', 'unavailable'].includes(this.#phase);
+    // An earlier reinstall prompt may still be open. Deleting the retained
+    // instance cannot replace a missing package, even after switching off.
+    if (this.#lastError === 'ERR_OHOS_LINUX_ASSETS_UNAVAILABLE') {
+      throw fail(this.#lastError, 'Signed Linux assets are unavailable');
+    }
+    const failedInstall = this.#installSettled && this.#phase === 'failed';
     if (this.#discardPromise || this.#disablePromise || (this.#installPromise && !this.#installSettled) ||
         (this.#enabled && !failedInstall) || (this.#job && this.#job.state !== 'settled') || this.#routed) {
       throw fail('ERR_OHOS_LINUX_BUSY', 'Linux must be off and idle before its data is discarded');
@@ -283,6 +288,9 @@ export class LinuxControl {
           throw routed(127, 'ERR_OHOS_LINUX_INSTALLING', `Linux 环境正在首次安装，完成后重试；进度见 ${settings}。`);
         }
         if (status.state !== 'installing' || performance.now() >= resumeBy) {
+          if (status.lastErrorCode === 'ERR_OHOS_LINUX_ASSETS_UNAVAILABLE') {
+            throw routed(127, 'ERR_OHOS_LINUX_UNAVAILABLE', `Linux 环境不可用（${status.lastErrorCode}）：当前安装包缺少可用的 Linux 组件，请换用包含这些组件的 App 版本。`);
+          }
           throw routed(127, 'ERR_OHOS_LINUX_UNAVAILABLE', `Linux 环境当前不可用（${status.state}${status.lastErrorCode ? '，' + status.lastErrorCode : ''}）：请在 ${settings} 查看，必要时重启 App。`);
         }
       } else if (performance.now() >= busyBy) {

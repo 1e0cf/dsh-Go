@@ -116,6 +116,70 @@ class PhoneTaskSessionsTest {
         sessions.run(admit(session, run), tool, emptyMap())
     private fun task(session: String, run: String = "1") = sessions.all().single { it.sessionId == session && it.runId == run }
     private fun end(session: String, run: String = "1") { sessions.admitEnd(session, run)?.let(sessions::settleEnd) }
+    private fun relayCall(relay: Any, caller: PhoneCaller? = null): PhoneCallWork {
+        val server = McpServer(emptyList(), { _, _, _ -> error("native tool work owns dispatch") })
+        val call = McpServer.Dispatch.Call(1L, PhoneToolCatalog.APPS, emptyMap(), caller, server)
+        return sessions.nativeToolWork(call, relay = relay)
+    }
+
+    @Test fun lastRelayDisconnectEndsOnlyItsLegacyScope() {
+        val first = Any()
+        val second = Any()
+        relayCall(first).run()
+        relayCall(second).run()
+        val current = checkNotNull(legacy.activeOwner())
+        relayCall(second, PhoneCaller("modern", "run", "call", 1)).run()
+        sessions.relayClosed(Any()) // A connection that only listed tools.
+        sessions.relayClosed(second)
+        assertTrue(legacy.isCurrent(current))
+        sessions.relayClosed(first)
+        assertFalse(legacy.isActive)
+        assertFalse(legacy.isStopped())
+        assertTrue(task("modern", "run").tasks.isActive)
+        relayCall(second).run()
+        sessions.relayClosed(first)
+        assertTrue(legacy.isActive)
+        assertNotEquals(current.taskId, legacy.snapshot().id)
+    }
+
+    @Test fun relayDisconnectWaitsForAdmittedWorkAndRespectsTheNextClient() {
+        val first = Any()
+        val queued = relayCall(first)
+        sessions.relayClosed(first)
+        queued.run()
+        assertFalse(legacy.isActive)
+        val second = Any()
+        val next = relayCall(first)
+        sessions.relayClosed(first)
+        relayCall(second).run()
+        next.run()
+        assertTrue(legacy.isActive)
+        legacy.stop("user stopped")
+        sessions.relayClosed(second)
+        assertTrue(legacy.isStopped())
+    }
+
+    @Test fun disconnectDuringARelayCallPublishesTheEndOnlyAfterTheWorkerDrains() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val ended = CountDownLatch(1)
+        legacy.addListener { if (it.id != 0L && !it.active) ended.countDown() }
+        lookup = { entered.countDown(); check(release.await(5, TimeUnit.SECONDS)) }
+        val relay = Any()
+        val work = relayCall(relay)
+        val result = pool.submit<String?> { work.run() }
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            sessions.relayClosed(relay)
+            assertTrue(legacy.isActive)
+            assertEquals(1L, ended.count)
+        } finally {
+            release.countDown()
+        }
+        assertNotNull(result.get(5, TimeUnit.SECONDS))
+        assertTrue(ended.await(5, TimeUnit.SECONDS))
+        assertFalse(legacy.isStopped())
+    }
     @After fun close() { pool.shutdownNow(); worker.shutdown(); backgroundWorkers.toList().forEach { it.shutdown() } }
 
     private fun journalCount(): Int = journalBytes?.let { ((Json.parse(it) as Map<*, *>)["records"] as List<*>).size } ?: 0
@@ -327,6 +391,26 @@ class PhoneTaskSessionsTest {
         assertFalse(legacy.isCurrent(owner))
     }
 
+    @Test fun stopDiagnosticsFollowTheRunEvenAfterTheEnvironmentRecovers() {
+        assertFalse(invoke("A").isError)
+        val queued = admit("A")
+        sessions.stopAll("service disconnected")
+        assertEquals(PhoneTasks.ENV_STOPPED_MESSAGE, admit("A").refusal)
+        val blocked = sessions.run(queued, PhoneToolCatalog.APPS, emptyMap())
+        assertTrue(blocked.isError)
+        assertTrue(blocked.text.startsWith(PhoneTasks.ENV_STOPPED_MESSAGE))
+
+        time.addAndGet(task("A").tasks.stopHoldMs + 1)
+        assertFalse(invoke("A", "2").isError)
+        assertEquals(PhoneTasks.ENV_STOPPED_MESSAGE, admit("A").refusal)
+        val old = sessions.snapshot().single { it["sessionId"] == "A" && it["runId"] == "1" }
+        assertEquals("ENVIRONMENT", old["stopSource"])
+        assertTrue(sessions.stop(task("A", "2"), "manual"))
+        assertEquals(PhoneTasks.STOPPED_MESSAGE, admit("A", "2").refusal)
+        assertEquals(PhoneTasks.STOPPED_MESSAGE, admit("A", "3").refusal)
+        assertEquals(PhoneTasks.ENV_STOPPED_MESSAGE, admit("A").refusal)
+    }
+
     @Test fun environmentStopAllowsOnlyANewRunAfterReadinessReturnsEvenWithoutHostEnd() {
         assertFalse(invoke("A", tool = PhoneToolCatalog.SCREEN).isError)
         val owner = checkNotNull(task("A").tasks.activeOwner())
@@ -450,7 +534,7 @@ class PhoneTaskSessionsTest {
             assertTrue(entered.await(5, TimeUnit.SECONDS))
             assertNull(task("A").activeWorker) // OPEN resolves its app before selecting a worker.
             sessions.stopAll("screen off", PhoneTasks.StopSource.SCREEN_OFF)
-            assertEquals(PhoneTasks.STOPPED_MESSAGE, admit("A", "2").refusal)
+            assertEquals(PhoneTasks.ENV_STOPPED_MESSAGE, admit("A", "2").refusal)
         } finally { release.countDown() }
         assertTrue(running.get(5, TimeUnit.SECONDS).isError)
         lookup = {}
@@ -477,7 +561,7 @@ class PhoneTaskSessionsTest {
             assertSame(worker, task("A").activeWorker)
             sessions.stopAll("screen off", PhoneTasks.StopSource.SCREEN_OFF)
             assertTrue(interrupted.await(5, TimeUnit.SECONDS))
-            assertEquals(PhoneTasks.STOPPED_MESSAGE, admit("A", "2").refusal)
+            assertEquals(PhoneTasks.ENV_STOPPED_MESSAGE, admit("A", "2").refusal)
         } finally { release.countDown() }
         assertTrue(running.get(5, TimeUnit.SECONDS).isError)
         lookup = {}

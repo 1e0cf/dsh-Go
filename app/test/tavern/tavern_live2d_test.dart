@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dsh_app/companion/companion_pack.dart';
+import 'package:dsh_app/tavern/tavern_archive.dart';
 import 'package:dsh_app/tavern/tavern_live2d.dart';
 import 'package:dsh_app/tavern/tavern_preview.dart';
 import 'package:dsh_app/tavern/tavern_provider.dart';
@@ -221,10 +222,11 @@ void main() {
           tavernCompanionPackProvider.overrideWithValue(() async => companion),
           tavernBundledPackProvider.overrideWithValue(() async => null),
           tavernLive2dRuntimeProvider.overrideWithValue(_runtimeDigest),
-          tavernLive2dPickerProvider.overrideWithValue(() async {
+          tavernArchivePickerProvider.overrideWithValue((use) async {
             if (withRuntime) _writeRuntime(companion);
-            return File('${tmp.path}/pick-${DateTime.now().microsecondsSinceEpoch}.zip')
-              ..writeAsBytesSync(_bareModel());
+            final zip = File('${tmp.path}/model.zip')..writeAsBytesSync(_bareModel());
+            await use(zip.path);
+            expect(zip.existsSync(), isTrue);
           }),
         ],
         child: MaterialApp(

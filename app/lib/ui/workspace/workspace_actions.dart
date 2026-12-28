@@ -5,12 +5,14 @@
 import 'dart:async';
 
 import 'package:dsh_client/dsh_client.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/connection_state.dart';
 import '../../state/deepseek_import_state.dart';
+import '../../state/drawer_view_state.dart';
 import '../../state/sessions_state.dart';
 import '../../state/workspaces_state.dart';
 import '../common/app_dialog.dart';
@@ -26,32 +28,58 @@ import 'text_prompt.dart';
 import 'workspace_format.dart';
 import '../common/brief_notice.dart';
 
+enum WorkspaceEntry { browser, sidebar, typePath }
+
 /// Picks a folder and registers it as a workspace, then shows that
 /// workspace in the drawer. Returns it, or null when dismissed or failed.
-Future<Workspace?> addWorkspace(BuildContext context) async {
+Future<Workspace?> addWorkspace(BuildContext context, {WorkspaceEntry entry = WorkspaceEntry.browser}) async {
   final l10n = context.l10n;
   final container = ProviderScope.containerOf(context, listen: false);
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final path = await showDirectoryPicker(context, title: l10n.remoteWorkspaceAdd, confirmLabel: l10n.commonAdd);
-  if (path == null) return null;
+  final connection = container.read(activeConnectionProvider).value;
+  bool stillHere() =>
+      context.mounted && identical(container.read(activeConnectionProvider).value?.client, connection?.client);
   try {
+    final path = await switch (entry) {
+      WorkspaceEntry.typePath => askFolderPath(context, confirm: l10n.commonAdd),
+      WorkspaceEntry.sidebar when connection?.isThisComputer == true => FilePicker.getDirectoryPath(
+        dialogTitle: l10n.remoteWorkspaceAdd,
+      ),
+      _ => showDirectoryPicker(context, title: l10n.remoteWorkspaceAdd, confirmLabel: l10n.commonAdd),
+    };
+    if (path == null || !stillHere()) return null;
     final workspace = await container.read(workspacesProvider.notifier).add(path);
+    if (!stillHere()) return null;
     final prefs = container.read(workspacePrefsProvider.notifier);
     if (parentFolder(path) case final parent?) await prefs.remember(parent);
-    await prefs.select(workspace.workspaceId);
+    if (!stillHere()) return null;
+    if (entry == WorkspaceEntry.browser) {
+      await prefs.select(workspace.workspaceId);
+    } else {
+      await prefs.showProjects(startIn: workspace.workspaceId);
+    }
     messenger?.showBriefNotice(l10n.remoteWorkspaceAdded(workspaceTitle(workspace)));
     return workspace;
   } catch (e) {
-    messenger?.showSnackBar(SnackBar(content: Text(workspaceErrorText(e, fallback: l10n.remoteWorkspaceErrAdd))));
+    if (stillHere()) {
+      messenger?.showSnackBar(SnackBar(content: Text(workspaceErrorText(e, fallback: l10n.remoteWorkspaceErrAdd))));
+    }
     return null;
   }
 }
 
-/// Conversation counts per workspace among the drawer's conversations.
-final workspaceCountsProvider = Provider<Map<String, int>>((ref) {
-  final visible = [for (final s in ref.watch(sessionsProvider).value ?? const <SessionSummary>[]) s.sessionId];
+/// Null is "all chats", as for the workspace selection. Resolve membership
+/// before folding: two versions may belong to different workspaces.
+final workspaceCountsProvider = Provider<Map<String?, int>>((ref) {
+  final versions = ref.watch(drawerReplyVersionsProvider);
+  final visible = {
+    for (final s in ref.watch(sessionsProvider).value ?? const <SessionSummary>[])
+      s.sessionId: versions?.drawerGroupId(s.sessionId) ?? s.sessionId,
+  };
   return {
-    for (final w in ref.watch(workspacesProvider).workspaces) w.workspaceId: workspaceConversationCount(w, visible),
+    null: visible.values.toSet().length,
+    for (final w in ref.watch(workspacesProvider).workspaces)
+      w.workspaceId: w.sessionIds.map((id) => visible[id]).nonNulls.toSet().length,
   };
 });
 

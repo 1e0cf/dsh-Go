@@ -27,6 +27,14 @@ class RuntimeNotice {
   const RuntimeNotice(this.seq, this.text);
   final int seq;
   final String text;
+
+  /// iOS and HarmonyOS send the same message in both status and notice events.
+  /// Match only their known wording and keep the original for diagnostics.
+  static String? localized(String text, L10n l10n) => switch (text) {
+    // l10n:keep iOS EngineChannel.notice and HarmonyOS LIFECYCLE_NOTICE
+    '前后台状态尚未同步，本机任务可能仍在暂停或运行；正在重试。' => l10n.engineLifecycleRetry,
+    _ => null,
+  };
 }
 
 /// What the engine reported about moving saved paths when the app's container changed

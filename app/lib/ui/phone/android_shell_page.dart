@@ -16,7 +16,7 @@ import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import 'phone_widgets.dart';
 
-String androidShellErrorText(L10n l10n, String code) => switch (code) {
+String androidShellErrorText(L10n l10n, String code, {AndroidShellBackend? backend}) => switch (code) {
   'disabled' => l10n.androidShellErrorDisabled,
   'stopped' => l10n.androidShellErrorStopped,
   'notConnected' => l10n.androidShellErrorNotConnected,
@@ -24,7 +24,8 @@ String androidShellErrorText(L10n l10n, String code) => switch (code) {
   'shizukuStopped' => l10n.androidShellErrorShizukuStopped,
   'permissionRequired' => l10n.androidShellErrorPermissionRequired,
   'adbNotPaired' => l10n.androidShellErrorAdbNotPaired,
-  'connectFailed' => l10n.androidShellErrorConnectFailed,
+  'connectFailed' when backend == AndroidShellBackend.adb => l10n.androidShellErrorConnectFailed,
+  'connectFailed' => l10n.androidShellErrorServiceConnectFailed,
   'identityChanged' => l10n.androidShellErrorIdentityChanged,
   'helperStartFailed' => l10n.androidShellErrorHelperStartFailed,
   'busy' => l10n.androidShellErrorBusy,
@@ -32,6 +33,7 @@ String androidShellErrorText(L10n l10n, String code) => switch (code) {
   'cancelled' => l10n.androidShellErrorCancelled,
   'timeout' || 'rootTimeout' => l10n.androidShellErrorTimeout,
   'confirmationDenied' => l10n.androidShellErrorConfirmationDenied,
+  'cleanupFailed' when backend == AndroidShellBackend.shizuku => l10n.androidShellErrorShizukuCleanup,
   'cleanupFailed' => l10n.androidShellErrorCleanupFailed,
   'locked' => l10n.androidShellErrorLocked,
   'confirmationUnavailable' => l10n.androidShellErrorConfirmationUnavailable,
@@ -92,6 +94,11 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
     setState(() {
       _status = status;
       _loading = false;
+      if (_errorCode == 'permissionRequired' && status.shizuku.granted) _errorCode = null;
+      if (_errorCode == 'connectFailed' || _errorCode == 'cleanupFailed') {
+        // Once status owns the warning it also owns clearing it on recovery.
+        if (status.ready || status.reasonCode == _errorCode) _errorCode = null;
+      }
     });
   }
 
@@ -265,9 +272,9 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
               subtitle: _loading
                   ? l10n.phoneNotReadyYet
                   : !_status.supported
-                  ? androidShellErrorText(l10n, reasonCode ?? 'invalidResponse')
+                  ? androidShellErrorText(l10n, reasonCode ?? 'invalidResponse', backend: backend)
                   : reasonCode != null
-                  ? androidShellErrorText(l10n, reasonCode)
+                  ? androidShellErrorText(l10n, reasonCode, backend: backend)
                   : !_status.enabled
                   ? l10n.androidShellErrorDisabled
                   : _status.ready
@@ -282,7 +289,7 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
           PhoneNote(
             key: const ValueKey('android-shell-operation-error'),
             tone: NoteTone.warn,
-            text: androidShellErrorText(l10n, code),
+            text: androidShellErrorText(l10n, code, backend: backend),
           ),
         ListPageCard(
           margin: _margin,

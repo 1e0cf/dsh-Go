@@ -1,4 +1,10 @@
 {
+  "diagnosticsMemoryTitle": "应用主进程内存",
+  "diagnosticsMemoryHint": "不含独立引擎和子进程。PSS 按比例分摊共享页，RSS 全额计入，两者不能相加。",
+  "diagnosticsMemoryJava": "Java 堆",
+  "diagnosticsMemoryNative": "原生堆",
+  "diagnosticsMemoryGraphics": "图形",
+  "diagnosticsMemoryCode": "代码和资源",
   "automaticDiagnosticsRecover": "恢复本地记录",
   "automaticDiagnosticsRecoverHint": "仅恢复本机已有的分析记录，跳过旧故障，不会重新发起请求。",
   "automaticDiagnosticsTitle": "自动故障分析",

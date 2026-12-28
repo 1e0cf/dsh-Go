@@ -1,6 +1,7 @@
 // DSH boot, readiness probe, proxy bypass, shim resolution, version caching, and failure reporting
 // (runtime/agent-host/lib/dsh.js). Every test runs against a temporary home and data directory.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -181,6 +182,33 @@ test('Windows managed web and both ACP scans skip the Desktop private shim even 
   }
 });
 
+test('#3995 Windows web falls back to a paired Harness launcher without shadowing standalone npm', t => {
+  const { home } = makeWorkspace(cleanup(t));
+  const local = join(home, 'AppData', 'Local');
+  const app = join(local, 'Programs', 'DeepSeek Harness');
+  const other = join(home, '自定义 安装');
+  const shim = root => join(root, 'resources', 'runtime', 'cli', 'bin', 'dsh.cmd');
+  const put = (root, name) => {
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, name), 'fixture only');
+  };
+  const launcher = root => ({ file: shim(root), args: [], shell: true });
+  // Exercise discovery alone. No Windows process or installed executable is launched.
+  const lookup = env => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const { findDsh } = await import(${JSON.stringify(new URL('../agent-host/lib/dsh.js', import.meta.url).href)});
+    console.log(JSON.stringify(findDsh(${JSON.stringify({ home, env: { Path:'', LOCALAPPDATA:local, ...env } })}) ?? null));
+  `], { cwd: home, encoding: 'utf8' }));
+  for (const root of [app, other]) put(join(root, 'resources', 'runtime', 'cli', 'bin'), 'dsh.cmd');
+  assert.equal(lookup(), null);
+  for (const root of [app, other]) put(root, 'DeepSeek Harness.exe');
+  assert.deepEqual(lookup(), launcher(app));
+  assert.deepEqual(lookup({ DSH_GO_HARNESS_HOME: other }), launcher(other));
+  const npm = join(home, 'AppData', 'Roaming', 'npm');
+  put(npm, 'dsh.cmd');
+  assert.equal(lookup({ DSH_GO_HARNESS_HOME: other }).file, join(npm, 'dsh.cmd'));
+});
+
 test('dsh boot: rejects an unrelated 200-answering server on a stale port and starts a fresh DSH', TIMEOUT, async t => {
   const undo = cleanup(t);
   const { root, home, dataRoot } = makeWorkspace(undo);
@@ -249,8 +277,15 @@ const server = require('node:http').createServer((req, res) => {
   probes += 1;
   if (probes < 3) { res.statusCode = 503; res.end('warming up'); return; }
   const url = new URL(req.url, 'http://127.0.0.1');
-  if (url.searchParams.get('token') === 'ready-soon') {
-    res.writeHead(303, { location: './', 'set-cookie': 'dsh-auth-delayed=v1.ok; Path=/; HttpOnly' });
+  if (probes === 3 && url.searchParams.get('token') === 'ready-soon') {
+    // A cold Windows token exchange can take three seconds (#4166).
+    setTimeout(() => {
+      res.writeHead(303, { location: './', 'set-cookie': 'dsh-auth-delayed=v1.ok; Path=/; HttpOnly' });
+      res.end();
+    }, 3000);
+    return;
+  }
+  if (req.method === 'HEAD' && req.url === '/' && req.headers.cookie === 'dsh-auth-delayed=v1.ok') {
     res.end();
     return;
   }
@@ -266,6 +301,7 @@ server.listen(0, '127.0.0.1', () => console.log('dsh web: http://127.0.0.1:' + s
   const started = await dsh.start();
   assert.equal(started.running, true);
   assert.equal(started.token, 'ready-soon');
+  assert.deepEqual(await dsh.endpoint(), { port: started.port, token: started.token });
 });
 
 test('dsh boot: caches --version per binary mtime/size and refreshes when binary changes', TIMEOUT, async t => {

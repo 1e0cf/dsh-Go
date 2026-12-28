@@ -26,7 +26,7 @@ class ChatCallConversation implements CallConversation {
 
   /// The assistant steps already there before the last send.
   Set<String> _before = const {};
-  bool _tracking = false;
+  Object? _tracking;
   bool _sawRunning = false;
   String _last = '';
   Timer? _idle;
@@ -56,6 +56,9 @@ class ChatCallConversation implements CallConversation {
 
   @override
   Future<bool> send(String text) async {
+    // A new utterance owns the reply, even if opening its chat or syncing takes time.
+    _idle?.cancel();
+    _tracking = null;
     final id = await _session();
     // The call ended while its conversation was made: nothing to follow.
     if (id == null || _disposed) return false;
@@ -70,7 +73,7 @@ class ChatCallConversation implements CallConversation {
       for (final item in state.items)
         if (item is AssistantChatItem) item.key,
     };
-    _tracking = true;
+    final turn = _tracking = Object();
     _sawRunning = state.running;
     _last = '';
     final bool ok;
@@ -79,21 +82,20 @@ class ChatCallConversation implements CallConversation {
     } else {
       ok = await chat.send(text);
     }
+    if (_tracking != turn) return ok;
     if (!ok) {
-      _tracking = false;
+      _tracking = null;
       return false;
     }
-    if (_disposed) return true;
     // A turn that never starts (sent while another one wraps up): give up waiting after a while.
-    _idle?.cancel();
     _idle = Timer(const Duration(seconds: 90), () {
-      if (_tracking && !_sawRunning) _done();
+      if (_tracking == turn && !_sawRunning) _done();
     });
     return true;
   }
 
   void _changed(ChatState state) {
-    if (!_tracking) return;
+    if (_tracking == null) return;
     if (state.running) _sawRunning = true;
     final steps = [
       for (final item in state.items)
@@ -108,8 +110,8 @@ class ChatCallConversation implements CallConversation {
   }
 
   void _done() {
-    if (!_tracking) return;
-    _tracking = false;
+    if (_tracking == null) return;
+    _tracking = null;
     _idle?.cancel();
     if (!_replies.isClosed) _replies.add(CallReply(_last, done: true));
   }
@@ -117,7 +119,7 @@ class ChatCallConversation implements CallConversation {
   @override
   Future<void> interrupt() async {
     final id = _id;
-    _tracking = false;
+    _tracking = null;
     _idle?.cancel();
     if (id == null) return;
     if (_container.read(chatProvider(id)).running) await _container.read(chatProvider(id).notifier).cancel();
@@ -126,6 +128,7 @@ class ChatCallConversation implements CallConversation {
   @override
   void dispose() {
     _disposed = true;
+    _tracking = null;
     _idle?.cancel();
     _sub?.close();
     _sub = null;

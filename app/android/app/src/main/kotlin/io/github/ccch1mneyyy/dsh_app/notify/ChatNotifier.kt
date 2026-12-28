@@ -218,6 +218,7 @@ class ChatNotifier(private val app: Context) {
             io.github.ccch1mneyyy.dsh_app.pet.ResultSilence.apply(
                 builder = builder,
                 group = tag,
+                locked = locked,
                 attention = post.attention,
                 sessionId = post.sessionId,
                 kind = post.kind,

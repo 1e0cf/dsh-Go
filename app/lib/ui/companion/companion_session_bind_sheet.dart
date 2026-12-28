@@ -66,6 +66,8 @@ Future<List<CompanionBindCandidate>> loadCompanionBindCandidates({
   for (final row in rows) {
     if (row.blank || row.isSubagent || row.parentSessionId != null) continue;
     if (bindings.isBoundToOtherCharacter(host, sourceKey, row.sessionId)) continue;
+    // Seeded forks can have no parent ID. Older bridges omit the eligibility bit.
+    if (row.projections.values['dshGoCompanionPhoneOwnership'] == false) continue;
     final preset = row.projections.agentPreset;
     if (preset != null && preset != companionPresetId) continue;
     final title = row.title?.trim();
@@ -91,7 +93,7 @@ Future<List<CompanionBindCandidate>> loadCompanionBindCandidates({
         try {
           final proj = await client.projections(row.sessionId);
           if (!isCurrent() || proj == null || proj.blank == true) continue;
-          if (proj.agentPreset != companionPresetId) continue;
+          if (proj.agentPreset != companionPresetId || proj.values['dshGoCompanionPhoneOwnership'] == false) continue;
           final resolvedTitle = (proj.title?.trim().isNotEmpty ?? false) ? proj.title : row.title;
           ready.add(
             CompanionBindCandidate(

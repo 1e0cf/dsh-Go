@@ -13,6 +13,7 @@
 // ```
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dsh_client/dsh_client.dart' hide SettingsSection;
 import 'package:flutter/material.dart';
@@ -83,10 +84,37 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
   /// Host fall back to the saved channel's.
   Map<String, String> get _headers => ChannelDraft.pairsOf(_draft.headers);
 
+  // A host reply belongs to the address and credentials it was asked with.
+  Object get _connection => (jsonEncode(_draft.endpointMap), _credentials, _draft.authHeader, jsonEncode(_headers));
+  String? get _probeModel => _draft.slotMap['default'] ?? _draft.models.firstOrNull;
+
+  // Editing back to the same address can start a second request before the first returns.
+  ({Object source, Object request})? _listedFor;
+  ({Object source, Object request})? _testedFor;
+
+  @override
+  void didUpdateWidget(ChannelModelsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final connection = _connection;
+    if (_listedFor != null && _listedFor!.source != connection) {
+      _listedFor = null;
+      _listing = false;
+      _listed = null;
+      _listFailure = null;
+    }
+    if (_testedFor != null && _testedFor!.source != (connection, _probeModel)) {
+      _testedFor = null;
+      _probing = false;
+      _probe = null;
+      _probeFailure = null;
+    }
+  }
+
   bool get _canAsk => _draft.badEndpoint == null && (_credentials.key != null || _credentials.channelId != null);
 
   Future<void> _list() async {
     final l10n = context.l10n;
+    final source = _listedFor = (source: _connection, request: Object());
     if (!_canAsk) {
       setState(() => _listFailure = l10n.channelNeedsAddressAndKey);
       return;
@@ -100,14 +128,14 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
       final listed = await ref
           .read(modelChannelActionsProvider)
           .models(_draft.endpointMap, key: key, channelId: channelId, authHeader: _draft.authHeader, headers: _headers);
-      if (!mounted) return;
+      if (!mounted || _listedFor != source) return;
       setState(() {
         _listing = false;
         _listed = listed;
       });
-      await _choose();
+      if (widget.enabled) await _choose();
     } on DshException catch (error) {
-      if (mounted) {
+      if (mounted && _listedFor == source) {
         setState(() {
           _listing = false;
           _listFailure = error.message;
@@ -117,6 +145,7 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
   }
 
   Future<void> _choose() async {
+    final source = _listedFor;
     final before = _draft.models;
     final chosen = await showModelPicker(
       context,
@@ -128,7 +157,7 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
       picked: {...before},
       confirmLabel: context.l10n.modelChannelModelsUse,
     );
-    if (chosen == null || !mounted) return;
+    if (chosen == null || !mounted || !widget.enabled || source != _listedFor) return;
     final ids = [for (final model in chosen) model.id];
     // What was chosen before keeps its place, so the default stays first.
     _draft.edit(() => _draft.models = [...before.where(ids.contains), ...ids.where((id) => !before.contains(id))]);
@@ -136,10 +165,10 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
   }
 
   void _addTyped() {
-    final names = [
+    final names = {
       for (final part in _typed.text.split(RegExp(r'[,，\s]+')))
-        if (part.trim().isNotEmpty && !_draft.models.contains(part.trim())) part.trim(),
-    ];
+        if (part.isNotEmpty && !_draft.models.contains(part)) part,
+    };
     _typed.clear();
     if (names.isEmpty) return;
     Feel.tick();
@@ -149,6 +178,7 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
 
   Future<void> _test() async {
     final l10n = context.l10n;
+    final source = _testedFor = (source: (_connection, _probeModel), request: Object());
     final endpoint = _draft.endpoints.where((e) => e.url.text.trim().isNotEmpty || e.protocol == 'gemini').firstOrNull;
     if (endpoint == null || !_canAsk) {
       setState(() {
@@ -171,18 +201,18 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
             protocol: endpoint.protocol,
             baseUrl: endpoint.url.text.trim(),
             key: key,
-            model: _draft.models.firstOrNull ?? _draft.slotMap['default'],
+            model: _probeModel,
             authHeader: _draft.authHeader,
             headers: _headers,
           );
-      if (!mounted) return;
+      if (!mounted || _testedFor != source) return;
       result.ok ? Feel.finished() : Feel.thud();
       setState(() {
         _probing = false;
         _probe = result;
       });
     } on DshException catch (error) {
-      if (mounted) {
+      if (mounted && _testedFor == source) {
         setState(() {
           _probing = false;
           _probeFailure = error.message;
@@ -265,10 +295,13 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
                           CapsuleChoiceChip(
                             key: ValueKey('channel-model-$id'),
                             label: id,
-                            selected: id == models.first,
+                            selected: id == _probeModel,
                             onSelected: () {
-                              if (!enabled || id == models.first) return;
-                              _draft.edit(() => _draft.models = [id, ...models.where((each) => each != id)]);
+                              if (!enabled || id == _probeModel) return;
+                              _draft.edit(() {
+                                _draft.models = [id, ...models.where((each) => each != id)];
+                                if (_draft.slotMap.containsKey('default')) _draft.slots['default']!.text = id;
+                              });
                             },
                           ),
                       ],

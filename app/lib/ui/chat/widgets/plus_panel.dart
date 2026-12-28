@@ -16,7 +16,9 @@
 
 import 'dart:async';
 
+import 'package:dsh_client/dsh_client.dart' show AgentProjections, compareSemver;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../desktop/platform.dart';
@@ -24,23 +26,27 @@ import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../plugins/native/native_model.dart';
 import '../../../plugins/native/native_state.dart';
+import '../../../plugins/seams/seat_state.dart' show webBootProvider;
 import '../../../runtime/runtime_state.dart';
+import '../../../state/agents_state.dart';
 import '../../../state/android_features.dart';
+import '../../../state/attachments.dart';
 import '../../../state/chat_state.dart';
 import '../../../state/connection_state.dart';
+import '../../../state/draft_store.dart' show ChatDraftOwner, chatDraftOwnerProvider;
 import '../../../state/features_state.dart';
-import '../../../state/hosts_state.dart';
 import '../../../state/phone_state.dart';
 import '../../../state/session_modes.dart';
 import '../../../state/settings_state.dart';
 import '../../../state/system_actions_state.dart';
+import '../../common/app_dialog.dart';
 import '../../common/app_sheet.dart';
 import '../../common/list_page_row.dart';
 import '../../common/risk_notice.dart';
 import '../../common/sheet_navigator.dart';
 import '../../common/sheet_title_bar.dart';
 import '../../features/feature_format.dart';
-import '../../features/permission_page.dart' show confirmPermission, writePermissionDefault;
+import '../../features/permission_page.dart' show confirmPermissionWrite, writePermissionDefault;
 import '../../phone/phone_control_screen.dart' show PhoneConfirmModeText;
 import '../../phone/system_actions_page.dart';
 import '../../session/conversation_overview.dart' show PanelContextRow;
@@ -50,6 +56,39 @@ import '../new_chat_options.dart' show effectiveNewChatPermission;
 
 /// Where a picked attachment comes from.
 enum AttachSource { gallery, camera, files }
+
+/// Android's photo picker can return a URI the provider then refuses to
+/// open (#3300). Offer the independent Files picker for a fresh selection.
+Future<PickedAttachments> pickChatAttachments(
+  BuildContext context,
+  AttachmentPicker picker,
+  AttachSource source, {
+  required int limit,
+  required int heldBytes,
+  required bool Function() current,
+}) async {
+  if (source == AttachSource.camera) return PickedAttachments([?await picker.takePhoto()]);
+  if (source == AttachSource.gallery) {
+    try {
+      return PickedAttachments(await picker.pickImages(limit: limit));
+    } on PlatformException catch (e) {
+      if (e.code != 'missing_valid_image_uri' && e.code != 'no_valid_image_uri') rethrow;
+      if (!context.mounted || !current()) return const PickedAttachments([]);
+      final useFiles = await showAppDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(dialog.l10n.chatReadImageFailed),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(dialog.l10n.commonCancel)),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(dialog.l10n.chatFile)),
+          ],
+        ),
+      );
+      if (useFiles != true || !current()) return const PickedAttachments([]);
+    }
+  }
+  return picker.pickFiles(limit: limit, heldBytes: heldBytes);
+}
 
 /// What the ＋ panel was closed with.
 sealed class PlusChoice {
@@ -77,6 +116,11 @@ final class ContextChoice extends PlusChoice {
   const ContextChoice();
 }
 
+/// Create a conversation if needed and open its team page without switching modes.
+final class TeamChoice extends PlusChoice {
+  const TeamChoice();
+}
+
 /// A plugin's tool: the caller runs it, in front of the composer.
 final class NativeToolChoice extends PlusChoice {
   const NativeToolChoice(this.action);
@@ -100,7 +144,7 @@ typedef ContextUse = ({double? fraction, int? used, int? window});
 
 /// The ＋ panel. [files] false (DSH Remote stages no files) leaves 文件 out;
 /// [generate] adds 生成; [call] adds 语音通话; [sessionId] adds 本对话 (a new
-/// chat has no conversation to set yet), and [contextUse] how full its context
+/// chat can create a session for team setup), and [contextUse] how full its context
 /// is. [dsh] false (an external agent's chat) leaves out DSH-only phone control
 /// and system actions while still surfacing plugin `composer.tools` matching
 /// [backend] when a host bridge is available.
@@ -169,11 +213,37 @@ class _PlusRoot extends ConsumerWidget {
   final bool dsh;
   final String backend;
 
+  bool _offersTeam(WidgetRef ref, String? id) {
+    // 0.3 projects the team even when off. A fresh host may have no leads yet.
+    if (id == null) {
+      final connection = ref.watch(activeConnectionProvider).value;
+      if (connection == null) return false;
+      final version = connection.isLocal
+          ? ref.watch(localRuntimeProvider.select((r) => r.status.dshVersion))
+          : connection.client.carrier.hostVersion;
+      if (version != null && compareSemver(version, '0.3.0-0') >= 0) return true;
+      final sessions = ref.watch(hostSessionsProvider);
+      if (sessions.values.any((s) => s.projections.agentTeam != null)) return true;
+      // HTTP (including SSH and this computer) reports the version in its
+      // boot graph. Only consult it when there is no session to inspect.
+      if (sessions.isEmpty && version == null && !connection.isLocal) {
+        final release = ref.watch(webBootProvider.select((s) => s.asData?.value?.release?.version));
+        if (release != null && compareSemver(release, '0.3.0-0') >= 0) return true;
+      }
+    } else {
+      final leadId = ref.watch(subagentParentProvider(id))?.address.parentSessionId ?? id;
+      if (ref.watch(hostSessionsProvider.select((all) => all[leadId]?.projections.agentTeam != null))) return true;
+    }
+    // DSH 0.2 offers teams through a plugin.
+    return ref.watch(agentTeamBundleProvider.select((bundle) => bundle.value != null));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final sessionId = this.sessionId;
     final phoneOn = dsh && ref.watch(phoneProvider.select((s) => s.status.enabled));
+    final team = dsh && _offersTeam(ref, sessionId);
     final tiles = [
       (AttachChoice(AttachSource.gallery), AppIcons.gallery, l10n.chatGallery, 0),
       if (!isDesktop) (AttachChoice(AttachSource.camera), AppIcons.camera, l10n.chatTakePhoto, 2),
@@ -198,9 +268,9 @@ class _PlusRoot extends ConsumerWidget {
           ),
         ),
         _PluginTools(dsh: dsh, backend: backend),
-        if (sessionId != null || contextUse.fraction != null) ...[
+        if (sessionId != null || contextUse.fraction != null || team) ...[
           const SizedBox(height: 16),
-          _ThisChatCard(sessionId: sessionId, contextUse: contextUse),
+          _ThisChatCard(sessionId: dsh ? sessionId : null, contextUse: contextUse, team: team),
         ],
         if (phoneOn) ...[const SizedBox(height: 24), const _PhoneCard()],
         if (dsh &&
@@ -305,13 +375,13 @@ class PlusTile extends StatelessWidget {
   }
 }
 
-/// 本对话: how full the context is, and for a DSH session the preset (opens its
-/// page) and plan mode.
+/// 本对话: context usage, and for DSH the preset, plan mode and team.
 class _ThisChatCard extends ConsumerWidget {
-  const _ThisChatCard({required this.sessionId, required this.contextUse});
+  const _ThisChatCard({required this.sessionId, required this.contextUse, required this.team});
 
   final String? sessionId;
   final ContextUse contextUse;
+  final bool team;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -343,6 +413,12 @@ class _ThisChatCard extends ConsumerWidget {
           ),
           PlanModeRow(sessionId: sessionId),
         ],
+        if (team)
+          ListPageRow(
+            key: const ValueKey('plus-team'),
+            title: sessionId == null ? l10n.botsCreateChatForTeam : l10n.botsAgentTeam,
+            onTap: () => Navigator.pop(context, const TeamChoice()),
+          ),
       ],
     );
   }
@@ -456,19 +532,21 @@ class SessionPermissionPage extends ConsumerStatefulWidget {
 
 class _SessionPermissionPageState extends ConsumerState<SessionPermissionPage> {
   /// Picked here and not yet in the log.
-  String? _picked;
+  ({ChatDraftOwner owner, String sessionId, String value})? _picked;
   bool _busy = false;
 
   void _toast(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _pick(String value, String? current) async {
-    if (_busy || value == current) return;
-    if (!await confirmPermission(context, value) || !mounted) return;
+    if (_busy) return;
+    final pick = await confirmPermissionWrite(ref, value, () => widget.sessionId, selected: current);
+    if (pick == null || !mounted) return;
     setState(() {
       _busy = true;
-      _picked = value;
+      _picked = (owner: ref.read(chatDraftOwnerProvider), sessionId: widget.sessionId, value: value);
     });
     final ok = await ref.read(chatProvider(widget.sessionId).notifier).runCommand('/permission $value');
+    if (ok) pick.onApplied?.call();
     if (!mounted) return;
     ref.invalidate(permissionStateProvider(widget.sessionId));
     setState(() {
@@ -479,12 +557,11 @@ class _SessionPermissionPageState extends ConsumerState<SessionPermissionPage> {
   }
 
   Future<void> _makeDefault(String value, int revision) async {
-    final owner = ref.read(activeHostProvider);
-    final client = ref.read(activeConnectionProvider).value?.client;
-    if (client == null || _busy) return;
-    if (!await confirmPermission(context, value) || !mounted || ref.read(activeHostProvider) != owner) return;
+    if (_busy) return;
+    final pick = await confirmPermissionWrite(ref, value, () => widget.sessionId, asDefault: true);
+    if (pick == null || !mounted) return;
     setState(() => _busy = true);
-    final problem = await writePermissionDefault(ref, client, value, revision);
+    final problem = await writePermissionDefault(ref, pick.client, value, revision);
     if (!mounted) return;
     ref.invalidate(permissionStateProvider(widget.sessionId));
     setState(() => _busy = false);
@@ -499,8 +576,14 @@ class _SessionPermissionPageState extends ConsumerState<SessionPermissionPage> {
     final async = ref.watch(permissionStateProvider(widget.sessionId));
     final logged = ref.watch(sessionModesProvider(widget.sessionId)).preset;
     final state = async.value;
-    if (_picked != null && _picked == (logged ?? state?.current)) _picked = null;
-    final current = _picked ?? logged ?? state?.current;
+    if (_picked case final pick?) {
+      if (pick.sessionId != widget.sessionId ||
+          pick.owner != ref.watch(chatDraftOwnerProvider) ||
+          pick.value == (logged ?? state?.current)) {
+        _picked = null;
+      }
+    }
+    final current = _picked?.value ?? logged ?? state?.current;
 
     final Widget body;
     if (state == null) {

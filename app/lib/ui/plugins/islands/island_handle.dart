@@ -166,6 +166,7 @@ class IslandHandle extends ChangeNotifier {
   /// message, so what a document the page already left still says (a
   /// session hop's first half) is dropped.
   int _load = 0;
+  bool _navigating = false;
   Timer? _requestGate;
   Timer? _themeTimer;
   IslandTheme? _sentTheme;
@@ -202,7 +203,7 @@ class IslandHandle extends ChangeNotifier {
         controller.setNavigationDelegate(
           NavigationDelegate(
             onNavigationRequest: _onNavigation,
-            onPageStarted: (_) => _files.invalidate(),
+            onPageStarted: (_) => _pageStarted(),
             onPageFinished: (_) => unawaited(_inject()),
             onWebResourceError: (error) {
               if (kDebugMode) {
@@ -241,8 +242,28 @@ class IslandHandle extends ChangeNotifier {
       }
     }
     if (_phase != IslandPhase.loading) return;
-    _readyTimer = Timer(recipe?.ready ?? IslandTiming.ready, () => _fail(IslandFailure.timeout));
+    _waitForReady();
     await controller.loadRequest(_loadUrl).catchError((Object _) => _fail(IslandFailure.load));
+  }
+
+  void _waitForReady() {
+    _readyTimer = Timer(recipe?.ready ?? IslandTiming.ready, () => _fail(IslandFailure.timeout));
+  }
+
+  /// A fresh document starts as the whole web app. Keep it hidden until
+  /// island.js has isolated its slot again. A hash link alone doesn't load a
+  /// document, and redirects during startup share the original deadline.
+  void _pageStarted() {
+    _files.invalidate();
+    _navigating = true;
+    _hitRects = const [];
+    _contentHeight = null;
+    if (_phase != IslandPhase.ready) return;
+    _ready = null;
+    _readyAfter = null;
+    clock.reset();
+    _waitForReady();
+    _setPhase(IslandPhase.loading);
   }
 
   /// The platform controller's `webViewIdentifier` (webview_flutter_android's
@@ -274,11 +295,13 @@ class IslandHandle extends ChangeNotifier {
   /// hop's reload comes back here and picks up where it left off.
   Future<void> _inject() async {
     if (_phase == IslandPhase.closed || _phase == IslandPhase.failed) return;
+    _navigating = false;
     try {
-      _load++;
+      final load = ++_load;
       final config = await initConfig();
       await controller.runJavaScript(await _assets.openBridge);
       await controller.runJavaScript(await _assets.runtime);
+      if (_navigating || load != _load) return;
       await controller.runJavaScript('window.__dshGoIsland && window.__dshGoIsland.init(${jsonEncode(config)});');
     } catch (_) {
       // A page without a DOM (an error page): the load error handles it.
@@ -306,7 +329,7 @@ class IslandHandle extends ChangeNotifier {
   };
 
   void _onMessage(String raw) {
-    if (_phase == IslandPhase.closed || !_fromCurrentLoad(raw)) return;
+    if (_phase == IslandPhase.closed || _navigating || !_fromCurrentLoad(raw)) return;
     final message = parseIslandMessage(raw);
     switch (message) {
       case null:

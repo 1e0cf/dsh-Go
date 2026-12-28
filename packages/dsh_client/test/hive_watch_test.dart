@@ -151,6 +151,29 @@ void main() {
     expect(view.talk, isEmpty);
   });
 
+  test('a new hive node cannot inherit private rooms, colliding records or reset authority from its predecessor', () async {
+    host
+      ..here(false)
+      ..room('r1')
+      ..room('old')
+      ..record('r1', 2, {'by': 'you', 'say': 'old text'});
+    await watch.start();
+    await until((v) => v.rooms['r1']?.all.length == 2 && v.rooms.containsKey('old'));
+    await watch.keepDefaults({'codex': (model: 'previous', mode: null, effort: null)});
+    final previous = host.socket!;
+    host.node = HiveNode('replacement-node');
+    host.node.append('hive', {'here': {'id': 'replacement'}}, {'k': 'here', 'x': 'here'});
+    host
+      ..room('r1')
+      ..record('r1', 2, {'by': 'you', 'say': 'new text'});
+    await previous.close();
+    final view = await until((v) => v.id == 'replacement' && v.rooms['r1']?.all.length == 2);
+    expect(view.rooms.keys, ['r1']);
+    expect(view.rooms['r1']!.all.last.say, 'new text');
+    await watch.keepDefaults({'codex': (model: null, mode: null, effort: null)});
+    expect(host.asked.last['defaults'], {'codex': null});
+  });
+
   test('live talk keeps the latest 500 across batches', () async {
     host.here(false);
     void say(int i) => host.node.append('talk', {'time': i, 'from': 'a', 'to': 'b'});
@@ -163,6 +186,28 @@ void main() {
     final view = await until((view) => view.talk.lastOrNull?.time == 505);
     expect(view.talk, hasLength(500));
     expect(view.talk.first.time, 6);
+  });
+
+  test('seat options use the owning live session without attaching or mutating it', () async {
+    host.replies['capabilities'] = {
+      'models': {
+        'current': 'fast',
+        'options': [
+          {'id': 'fast', 'label': 'Fast'},
+          {'id': 'large', 'label': 'Large'},
+        ],
+      },
+      'effort': {
+        'levels': [
+          {'id': 'high', 'label': 'High'},
+        ],
+      },
+    };
+    final caps = await watch.sessionCapabilities('acp:agy/s2');
+    expect(caps.models.map((m) => m.id), ['fast', 'large']);
+    expect(caps.efforts.single.id, 'high');
+    expect(host.asked.single['op'], 'capabilities');
+    expect(host.asked.single['key'], 'acp:agy/s2');
   });
 
   test('speaks in rooms', () async {
@@ -268,6 +313,17 @@ void main() {
         host.asked.last,
         allOf(containsPair('op', 'room-made'), containsPair('task', 't1'), containsPair('path', 'out/a.md')),
       );
+      expect(host.asked.last.containsKey('allowMetadata'), isFalse);
+      final old = await watch.roomMadePreview('r1', 't1', 'out/a.md');
+      expect(old.bytes, [1, 2, 3]);
+      expect(old.changed, isFalse);
+      expect(old.mtimeMs, isNull);
+      expect(host.asked.last['allowMetadata'], true);
+
+      host.replies['room-made'] = {'size': 4 << 20, 'mtimeMs': 1700000000000, 'changed': true};
+      final large = await watch.roomMadePreview('r1', 't1', 'out/a.md');
+      expect(large, (bytes: null, size: 4 << 20, mtimeMs: 1700000000000, changed: true));
+      await expectLater(watch.roomMade('r1', 't1', 'out/a.md'), throwsA(isA<DshProtocolException>()));
     },
   );
 
@@ -336,6 +392,19 @@ void main() {
       ],
       [('ask-answer', 'p1', 'allow-once', null), ('ask-answer', 'q1#0', null, 'my own words')],
     );
+  });
+
+  test('unconfigured agents preserve Host picks and clearing a prior pick is explicit', () async {
+    const empty = (model: null, mode: null, effort: null);
+    await watch.keepDefaults({'codex': empty, 'claude': empty});
+    expect(host.asked.single['defaults'], {'codex': null, 'claude': null});
+    const picked = (model: 'new', mode: null, effort: null);
+    await watch.keepDefaults({'codex': picked, 'claude': empty});
+    expect(host.asked.last['defaults'], {'codex': {'model': 'new'}, 'claude': null});
+    await watch.keepDefaults({'codex': empty, 'claude': empty});
+    expect(host.asked.last['defaults'], {'codex': {'reset': true}, 'claude': null});
+    await watch.keepDefaults({'codex': empty});
+    expect(host.asked.last['defaults'], {'codex': null});
   });
 
   test('a Host without rooms is told apart', () async {
@@ -1156,6 +1225,61 @@ void main() {
       });
     });
 
+    test('disposing HiveWatch immediately clears a silent link deadline before the next microtask', () {
+      fakeAsync((async) {
+        final host = _RemoteHiveHost()..nextWatchActions.add(const _RemoteWatchAction.silent());
+        final client = DshClient.withCarrier(host.carrier);
+        final watch = HiveWatch(client.openAgentChannel());
+        watch.start().ignore();
+        async.elapse(Duration.zero);
+        expect(host.linkOpens, 1);
+        expect(async.pendingTimers.any((timer) => timer.duration == const Duration(seconds: 30)), isTrue);
+        unawaited(watch.dispose());
+        expect(async.pendingTimers.any((timer) => timer.duration == const Duration(seconds: 30)), isFalse);
+        async.flushMicrotasks();
+        expect(host.linkCancels, 1);
+        unawaited(client.close());
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
+    test('a silent Remote agent link releases the shared handshake and allows a fresh history request', () {
+      fakeAsync((async) {
+        final host = _RemoteHiveHost();
+        host.nextWatchActions.add(const _RemoteWatchAction.silent());
+        host.node.feed('s/codex/1').append({'type': 'notice', 'text': 'history'});
+        host.replies['attach'] = {
+          'key': 'codex/1',
+          'sessionId': '1',
+          'backendId': 'codex',
+          'feed': '${host.node.id}/s/codex/1',
+        };
+        final client = DshClient.withCarrier(host.carrier);
+        final channel = client.openAgentChannel();
+        final errors = <Object>[];
+        unawaited(channel.attach('codex/1').then<void>((_) => fail('stalled link'), onError: errors.add));
+        unawaited(channel.resume('codex', '2').then<void>((_) => fail('stalled link'), onError: errors.add));
+        async.elapse(const Duration(seconds: 31));
+        expect(errors, hasLength(2));
+        expect(errors, everyElement(isA<DshTransportException>().having((e) => e.message, 'message', contains('timed out'))));
+        expect(host.linkOpens, 1);
+        expect(host.linkCancels, 1);
+        expect(host.asked, isEmpty);
+
+        AgentAttachment? attached;
+        unawaited(channel.attach('codex/1').then((v) => attached = v));
+        async.elapse(Duration.zero);
+        expect(host.linkOpens, 2);
+        expect(host.asked.single['op'], 'attach');
+        expect(attached?.events.single['text'], 'history');
+        unawaited(channel.dispose());
+        unawaited(client.close());
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
     test('HiveWatch.start() schedules retry when Remote tunnel drops mid-open and recovers across multiple failures', () {
       fakeAsync((async) {
         final remoteHost = _RemoteHiveHost()..here(false)..room('r1');
@@ -1439,6 +1563,7 @@ class _SilentHiveSocket extends _Socket {
 sealed class _RemoteWatchAction {
   const _RemoteWatchAction();
   const factory _RemoteWatchAction.error(String code, String message) = _RemoteWatchError;
+  const factory _RemoteWatchAction.silent() = _RemoteWatchSilent;
   const factory _RemoteWatchAction.dropLink() = _RemoteWatchDropLink;
   const factory _RemoteWatchAction.endImmediately() = _RemoteWatchEndImmediately;
   const factory _RemoteWatchAction.helloThenEnd() = _RemoteWatchHelloThenEnd;
@@ -1449,6 +1574,10 @@ final class _RemoteWatchError extends _RemoteWatchAction {
   const _RemoteWatchError(this.code, this.message);
   final String code;
   final String message;
+}
+
+final class _RemoteWatchSilent extends _RemoteWatchAction {
+  const _RemoteWatchSilent();
 }
 
 final class _RemoteWatchDropLink extends _RemoteWatchAction {
@@ -1470,6 +1599,7 @@ final class _RemoteWatchEmptyThenEnd extends _RemoteWatchAction {
 class _RemoteHiveHost extends _Host {
   final nextWatchActions = <_RemoteWatchAction>[];
   var linkOpens = 0;
+  var linkCancels = 0;
   late final carrier = _FakeRemoteCarrier(this);
 }
 
@@ -1501,6 +1631,7 @@ class _FakeRemoteCarrier extends DshCarrier {
       }
       return const RpcOk({'ok': true, 'result': <String, Object?>{}});
     }
+    host.asked.add(req);
     return RpcOk({'ok': true, 'result': host.replies[req['op']] ?? <String, Object?>{}});
   }
 
@@ -1552,6 +1683,8 @@ class _FakeRemoteMuxLink implements DshMuxLink {
             'streamId': streamId,
             'error': {'code': code, 'message': message, 'details': const <String, Object?>{}},
           });
+        case _RemoteWatchSilent():
+          return;
         case _RemoteWatchDropLink():
           _closed = true;
           _onLost?.call(const DshCarrierLostException('remote tunnel dropped mid-open'), null);
@@ -1597,6 +1730,7 @@ class _FakeRemoteMuxLink implements DshMuxLink {
 
   @override
   void cancel(String streamId) {
+    host.linkCancels++;
     _links.remove(streamId)?.down();
   }
 

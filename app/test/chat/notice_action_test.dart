@@ -419,6 +419,12 @@ void main() {
       expect(kept?.model, 'deepseek-v4-pro');
       expect(kept?.reasoningEffort, 'low');
 
+      final unpinned = accountRouteFor(
+        testAccountCatalog,
+        const ModelSelection(provider: 'deepseek-official', model: 'deepseek-v4-pro'),
+      );
+      expect(unpinned!.reasoningEffort, isNull);
+
       final fallback = accountRouteFor(testAccountCatalog, officialMax);
       expect(fallback?.provider, deepSeekAccountRoute);
       expect(fallback?.model, 'deepseek-v4-pro');

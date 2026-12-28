@@ -112,10 +112,10 @@ class BackgroundPreview(
         retireIdleWorker()
     }
 
-    private fun schedule() {
+    private fun schedule(intervalMs: Long = BackgroundPreviewState.INTERVAL_MS) {
         if (current == null || busy || scheduled || pendingOff.isNotEmpty()) return
         scheduled = true
-        val wait = lastPollAt?.let { (it + 200 - SystemClock.uptimeMillis()).coerceAtLeast(0) } ?: 0
+        val wait = lastPollAt?.let { (it + intervalMs - SystemClock.uptimeMillis()).coerceAtLeast(0) } ?: 0
         main.postDelayed(tick, wait)
     }
 
@@ -186,7 +186,8 @@ class BackgroundPreview(
                 busy = false
                 if (current === selected && delivery.generation == ticket && target(selected.taskId) === selected && allowed(selected.taskId)) {
                     if (result != null) accept(selected, result)
-                    schedule()
+                    val interval = result?.getLong(Proto.PREVIEW_POLL_MS) ?: 0L
+                    schedule(interval.coerceAtLeast(BackgroundPreviewState.INTERVAL_MS))
                 } else reconcile()
                 retireIdleWorker()
             }

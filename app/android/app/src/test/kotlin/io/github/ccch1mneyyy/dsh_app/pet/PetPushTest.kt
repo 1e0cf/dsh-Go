@@ -55,6 +55,14 @@ class PetPushTest {
         assertFalse(PetPush.fromMap(mapOf("reduceMotion" to false), now).reduceMotion)
     }
 
+    @Test fun overlayOpacityDefaultsToOpaqueAndKeepsIdleFadeIndependent() {
+        assertEquals(1f, PetPush.fromMap(emptyMap<String, Any>(), now).overlayAlpha)
+        val dim = PetPush.fromMap(mapOf("overlayOpacity" to 35, "fade" to false), now)
+        assertEquals(0.35f, dim.overlayAlpha)
+        assertFalse(dim.fade)
+        assertEquals(0.05f, PetPush.fromMap(mapOf("overlayOpacity" to 0), now).overlayAlpha)
+    }
+
     @Test fun noneMeansNoPet() {
         assertNull(PetPush.fromMap(mapOf("packId" to "none"), now).packId)
         assertNull(PetPush.fromMap(mapOf("packId" to "../evil"), now).packId)

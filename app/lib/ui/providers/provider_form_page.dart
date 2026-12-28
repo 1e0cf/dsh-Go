@@ -5,12 +5,13 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../state/hosts_state.dart';
 import '../../state/providers_state.dart';
 import '../common/app_dialog.dart';
 import '../common/app_sheet.dart';
@@ -25,6 +26,8 @@ import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'provider_model_page.dart';
 import 'provider_widgets.dart';
+
+part 'provider_model_refresh.dart';
 
 /// What a model added here starts as: most current models take images and
 /// think. 模型设置 keeps both editable per model.
@@ -89,6 +92,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
 
   /// The provider being edited; set after a create whose key failed, so the
   /// next 「保存」 only retries what is missing.
+  late final _host = ref.read(activeHostProvider);
   late CustomProvider? _editing = widget.existing;
 
   bool _obscure = true;
@@ -150,6 +154,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
     edit();
     _errors = {..._errors}..remove(_F.headers);
     _formError = null;
+    _modelsError = null;
   });
 
   late final Listenable _edits = Listenable.merge([_name, _baseUrl, _key]);
@@ -179,10 +184,11 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
   }
 
   void _edited(_F field) {
-    if (_errors.containsKey(field) || _formError != null) {
+    if (_errors.containsKey(field) || _formError != null || _modelsError != null) {
       setState(() {
         _errors = {..._errors}..remove(field);
         _formError = null;
+        _modelsError = null;
       });
     }
   }
@@ -275,10 +281,20 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
         setState(() => _modelsError = context.l10n.engineProviderNoDiscoveredModels);
         return;
       }
-      final picked = await showModelPicker(context, candidates: result.models, added: {for (final m in _models) m.id});
+      final byId = {for (final m in result.models) m.id: m};
+      final picked = await showModelPicker(
+        context,
+        candidates: byId.values.toList(),
+        defaults: _editing?.defaults ?? const ModelDefaults(),
+        added: {for (final m in _models) m.id: m},
+      );
       if (picked == null || picked.isEmpty || !isCurrent()) return;
+      final selected = {for (final m in picked) m.id: m};
       setState(() {
-        _models = [..._models, for (final m in picked) _withModelDefaults(m.toSpec())];
+        _models = [
+          for (final m in _models) selected.remove(m.id) ?? m,
+          for (final m in selected.values) _withModelDefaults(m),
+        ];
         _errors = {..._errors}..remove(_F.models);
       });
     } catch (error) {
@@ -349,6 +365,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
             api: draft.api,
             baseUrl: draft.baseUrl,
             models: draft.models,
+            defaults: _editing?.defaults ?? const ModelDefaults(),
             headers: draft.headers ?? _editing?.headers ?? const {},
             apiKeyEnv: _editing?.keyRef ?? deriveProviderKeyRef(id),
           );
@@ -367,15 +384,17 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = DshColors.of(context);
+    final sameHost = ref.watch(activeHostProvider) == _host;
     final backend = ref.watch(providerBackendProvider);
     // Keeps the read-back alive: its revision guards the edit, its ids the create.
-    final snapshot = ref.watch(customProvidersProvider).value;
+    final snapshot = sameHost ? ref.watch(customProvidersProvider).value : null;
     final keyStored = switch (_editing) {
       final p? => snapshot?.keyStored(p) ?? p.apiKeyEnv != null,
       null => false,
     };
     final anthropic = _api == ProviderApi.anthropicMessages;
-    final busy = _saving || _discovering;
+    final busy = _saving || _discovering || !sameHost;
+    final formError = sameHost ? _formError : l10n.engineSettingsHostChanged;
     final modelsMessage = _errors[_F.models] ?? _modelsError;
 
     final page = AppPage.list(
@@ -395,6 +414,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
                       label: l10n.commonName,
                       child: TextField(
                         controller: _name,
+                        enabled: !_saving,
                         textInputAction: TextInputAction.next,
                         inputFormatters: [LengthLimitingTextInputFormatter(32)],
                         decoration: InputDecoration(hintText: l10n.engineProviderNameHint),
@@ -405,7 +425,12 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
                       child: SegmentedPill<ProviderApi>(
                         segments: _protocols,
                         selected: _api,
-                        onChanged: busy ? null : (v) => setState(() => _api = v),
+                        onChanged: busy
+                            ? null
+                            : (v) => setState(() {
+                                _api = v;
+                                _modelsError = null;
+                              }),
                       ),
                     ),
                   ],
@@ -424,6 +449,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
                       helper: _errors[_F.baseUrl] == null ? _baseUrlNote : null,
                       child: TextField(
                         controller: _baseUrl,
+                        enabled: !_saving,
                         keyboardType: TextInputType.url,
                         autocorrect: false,
                         // Android adds a password variation when suggestions are disabled.
@@ -447,6 +473,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
                       trailing: FormSmallButton(label: l10n.commonPaste, onPressed: busy ? null : _paste),
                       child: TextField(
                         controller: _key,
+                        enabled: !_saving,
                         obscureText: _obscure,
                         obscuringCharacter: '•',
                         autocorrect: false,
@@ -572,11 +599,11 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
               duration: AppMotion.of(context, AppMotion.standard),
               curve: AppMotion.std,
               alignment: Alignment.topCenter,
-              child: _formError == null
+              child: formError == null
                   ? const SizedBox(width: double.infinity)
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                      child: Text(_formError!, style: theme.textTheme.bodySmall?.copyWith(color: colors.danger)),
+                      child: Text(formError, style: theme.textTheme.bodySmall?.copyWith(color: colors.danger)),
                     ),
             ),
             const SizedBox(height: FormBottomBar.height),
@@ -777,27 +804,42 @@ class _ManualModelDialogState extends State<_ManualModelDialog> {
 
 // ── Model picker ─────────────────────────────────────────────────────────────
 
-/// The models an endpoint listed, to tick and add. Models already in the form
-/// show ticked and can't be unticked here. A short list starts all ticked; a
-/// long one (a gateway with hundreds) starts empty, with a search field.
-Future<List<DiscoveredModel>?> showModelPicker(
+/// Short lists start with new models ticked. Changes to existing models
+/// always need an explicit choice, including when selecting all new models.
+Future<List<ProviderModelSpec>?> showModelPicker(
   BuildContext context, {
   required List<DiscoveredModel> candidates,
-  required Set<String> added,
+  required Map<String, ProviderModelSpec> added,
+  ModelDefaults defaults = const ModelDefaults(),
   Set<String>? picked,
   String Function(int count)? confirmLabel,
-}) => showAppSheet<List<DiscoveredModel>>(
+}) => showAppSheet<List<ProviderModelSpec>>(
   context,
   dismissal: SheetDismissal.button,
   isScrollControlled: true,
-  builder: (_) => ModelPickerSheet(candidates: candidates, added: added, picked: picked, confirmLabel: confirmLabel),
+  builder: (_) => ModelPickerSheet(
+    candidates: candidates,
+    added: added,
+    defaults: defaults,
+    picked: picked,
+    confirmLabel: confirmLabel,
+  ),
 );
 
 class ModelPickerSheet extends StatefulWidget {
-  const ModelPickerSheet({super.key, required this.candidates, required this.added, this.picked, this.confirmLabel});
+  const ModelPickerSheet({
+    super.key,
+    required this.candidates,
+    required this.added,
+    this.defaults = const ModelDefaults(),
+    this.picked,
+    this.confirmLabel,
+  });
+
+  final ModelDefaults defaults;
 
   final List<DiscoveredModel> candidates;
-  final Set<String> added;
+  final Map<String, ProviderModelSpec> added;
 
   /// What starts ticked; null ticks a short list whole and a long one not at all.
   final Set<String>? picked;
@@ -818,17 +860,27 @@ class _ModelPickerSheetState extends State<ModelPickerSheet> {
       : widget.candidates.length <= ModelPickerSheet.shortList
       ? {
           for (final m in widget.candidates)
-            if (!widget.added.contains(m.id)) m.id,
+            if (!widget.added.containsKey(m.id)) m.id,
         }
       : {};
+  final _updates = <String, Set<_ModelField>>{};
   String _query = '';
+
+  void _toggleField(String id, _ModelField field) => setState(() {
+    final fields = _updates[id] ??= {};
+    if (!fields.add(field)) fields.remove(field);
+    if (fields.isEmpty) _updates.remove(id);
+  });
 
   List<DiscoveredModel> get _visible {
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return widget.candidates;
     return [
       for (final m in widget.candidates)
-        if (m.id.toLowerCase().contains(q) || (m.name?.toLowerCase().contains(q) ?? false)) m,
+        if (m.id.toLowerCase().contains(q) ||
+            (m.name?.toLowerCase().contains(q) ?? false) ||
+            (widget.added[m.id]?.label.toLowerCase().contains(q) ?? false))
+          m,
     ];
   }
 
@@ -843,7 +895,7 @@ class _ModelPickerSheetState extends State<ModelPickerSheet> {
     final visible = _visible;
     final selectable = [
       for (final m in visible)
-        if (!widget.added.contains(m.id)) m.id,
+        if (!widget.added.containsKey(m.id)) m.id,
     ];
     final allPicked = selectable.isNotEmpty && selectable.every(_picked.contains);
     final maxList = MediaQuery.sizeOf(context).height * 0.5;
@@ -887,44 +939,63 @@ class _ModelPickerSheetState extends State<ModelPickerSheet> {
                 ],
               ),
             ),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxList),
-              child: visible.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 32),
-                      child: Text(
-                        l10n.engineProviderNoMatchingModels,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: colors.textTertiary),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxList),
+                child: visible.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32),
+                        child: Text(
+                          l10n.engineProviderNoMatchingModels,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(color: colors.textTertiary),
+                        ),
+                      )
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.symmetric(horizontal: inset - SettingsMetrics.inset + 4),
+                        itemCount: visible.length,
+                        itemBuilder: (context, i) {
+                          final m = visible[i];
+                          final current = widget.added[m.id];
+                          if (current != null) {
+                            final row = _refreshRow(
+                              context,
+                              current,
+                              widget.defaults,
+                              m,
+                              _updates[m.id] ?? const {},
+                              (field) => _toggleField(m.id, field),
+                            );
+                            if (row != null) return row;
+                          }
+                          final added = current != null;
+                          return _CandidateRow(
+                            model: m,
+                            checked: added || _picked.contains(m.id),
+                            added: added,
+                            onTap: added ? null : () => _toggle(m.id),
+                          );
+                        },
                       ),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.symmetric(horizontal: inset - SettingsMetrics.inset + 4),
-                      itemCount: visible.length,
-                      itemBuilder: (context, i) {
-                        final m = visible[i];
-                        final added = widget.added.contains(m.id);
-                        return _CandidateRow(
-                          model: m,
-                          checked: added || _picked.contains(m.id),
-                          added: added,
-                          onTap: added ? null : () => _toggle(m.id),
-                        );
-                      },
-                    ),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(inset, 12, inset, 12),
               child: FilledButton(
-                onPressed: _picked.isEmpty
+                onPressed: _picked.isEmpty && _updates.isEmpty
                     ? null
                     : () => Navigator.of(context).pop([
                         for (final m in widget.candidates)
-                          if (_picked.contains(m.id)) m,
+                          if (_picked.contains(m.id))
+                            m.toSpec()
+                          else if (_updates[m.id] case final fields?)
+                            _refreshModel(widget.added[m.id]!, m, fields),
                       ]),
                 child: Text(
-                  _picked.isEmpty
+                  _updates.isNotEmpty
+                      ? l10n.commonConfirm
+                      : _picked.isEmpty
                       ? l10n.commonAdd
                       : widget.confirmLabel?.call(_picked.length) ?? l10n.engineProviderAddModels(_picked.length),
                 ),

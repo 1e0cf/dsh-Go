@@ -119,6 +119,44 @@ void main() {
   setUpAll(loadTestFonts);
   setUp(() => SharedPreferences.setMockInitialValues({VoiceSettingsController.preferenceKey: 'system'}));
 
+  testWidgets('SSH settings prepare the selected host model without changing recognition mode', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 1800);
+    addTearDown(tester.view.reset);
+    var phase = 'unprepared';
+    final carrier = FakeRpcCarrier({
+      'speech/catalog': (_) => readySpeechCatalog(phase: phase),
+      'speech/prepare': (_) {
+        phase = 'standby';
+        return null;
+      },
+    });
+    final client = remote.DshClient.withCarrier(carrier);
+    addTearDown(client.close);
+    final link = HostConnection(client: client, isLocal: false, kind: HostKind.ssh, hostId: 'pc', name: 'Lab');
+    await tester.pumpWidget(testApp(
+      const VoiceSettingsPage(),
+      overrides: [
+        activeHostProvider.overrideWith(() => FixedActiveHost(const HostRef.ssh('pc'))),
+        activeConnectionProvider.overrideWithValue(AsyncData(link)),
+      ],
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(VoiceModelCard), findsNothing);
+    expect(find.textContaining('Lab'), findsOneWidget);
+    final model = find.byKey(const ValueKey('remote-speech-$_model'));
+    await tester.tap(find.descendant(of: model, matching: find.byType(TextButton)));
+    await tester.pumpAndSettle();
+    expect(carrier.argsOf('speech/prepare'), [{'providerId': _model}]);
+    final scope = ProviderScope.containerOf(tester.element(find.byType(VoiceSettingsPage)));
+    expect(scope.read(voiceSettingsProvider), VoiceMode.system);
+    await tester.tap(find.byKey(const ValueKey('voice-mode-engine')));
+    await tester.pumpAndSettle();
+    expect(scope.read(voiceSettingsProvider), VoiceMode.engine);
+    expect((await SharedPreferences.getInstance()).getString(VoiceSettingsController.preferenceKey), 'engine');
+    expect(carrier.argsOf('speech/transcribe'), isEmpty);
+  });
+
   testWidgets('Host preparation, cancellation and selection do not change the phone recognition mode', (tester) async {
     final host = _Host();
     final scope = await _page(tester, host);

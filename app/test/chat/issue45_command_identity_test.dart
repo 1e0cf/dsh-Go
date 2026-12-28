@@ -45,7 +45,11 @@ void main() {
       'seq': ++seq,
       'time': 1792700000000 + seq,
       'type': type,
-      'data': {'commandId': id, 'name': 'compact', 'kind': ?kind},
+      'data': type == 'user/message'
+          ? {
+              'source': {'kind': kind ?? 'user', 'rpcId': id},
+            }
+          : {'commandId': id, 'name': 'compact', 'kind': ?kind},
     }),
   );
 
@@ -112,6 +116,45 @@ void main() {
     expect(commands(), hasLength(1));
     expect(commands().single.done, isTrue);
     expect(commands().single.seq, 1);
+  });
+
+  testWidgets('a /compact transport failure leaves the bottom when the next command starts', (tester) async {
+    setUpChat();
+    await tester.pump();
+    final failed = chat().runCommand('/compact');
+    client.calls.single.completeError(const DshTransportException('offline'));
+    expect(await failed, isFalse);
+    expect(commands().single.success, isFalse);
+    final retry = chat().runCommand('/compact');
+    expect(commands(), isEmpty);
+    client.calls.last.complete(const CommandResult('second', false, 'Failed on the host'));
+    await retry;
+    emit('command/run', 'second');
+    emit('user/message', 'later');
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(commands().single.text, 'Failed on the host');
+    expect(commands().single.seq, 1);
+  });
+
+  testWidgets('new messages retire local errors and a late refusal cannot follow the next exchange', (tester) async {
+    setUpChat();
+    await tester.pump();
+    final failed = chat().runCommand('/compact');
+    client.calls.single.complete(const CommandResult(null, false, 'Unavailable'));
+    await failed;
+    expect(commands().single.text, 'Unavailable');
+    emit('user/message', 'scheduled', kind: 'notification');
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(commands().single.text, 'Unavailable');
+    emit('user/message', 'first');
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(commands(), isEmpty);
+    final late = chat().runCommand('/compact');
+    emit('user/message', 'second');
+    await tester.pump(const Duration(milliseconds: 60));
+    client.calls.last.completeError(const DshTransportException('late failure'));
+    expect(await late, isFalse);
+    expect(commands(), isEmpty);
   });
 
   testWidgets('admission failures without host ids still have an inline result', (tester) async {

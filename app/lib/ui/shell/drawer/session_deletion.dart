@@ -125,6 +125,13 @@ Future<void> deleteSessionsFlow(
   );
   if (reason != null) return;
   final titles = {for (final row in rows) row.sessionId: sessionTitle(row)};
+  final versions = ref.read(drawerReplyVersionsProvider);
+  final selected = ids.toSet();
+  final selectedGroups = {for (final id in selected) versions?.drawerGroupId(id) ?? id};
+  final keepsVersions =
+      !archived &&
+      versions != null &&
+      titles.keys.any((id) => selectedGroups.contains(versions.drawerGroupId(id)) && !selected.contains(id));
   final confirmed = await showAppDialog<bool>(
     context: context,
     builder: (dialog) => Consumer(
@@ -134,15 +141,18 @@ Future<void> deleteSessionsFlow(
         final available = ref.watch(sessionDeletionAvailableProvider);
         final busy = ref.watch(sessionDeletionBusyProvider);
         final scope = ref.watch(drawerScopeProvider);
-        final reason = sessionDeletionDisabledReason(
-          context,
-          available: available,
-          busy: busy,
-          sessions: archived
-              ? ref.read(sessionsProvider.notifier).archivedSessions
-              : scope?.sessions ?? const <SessionSummary>[],
-          ids: ids,
-        );
+        final sameSelection = selection == null || identical(ref.watch(drawerSelectionProvider), selection);
+        final reason = !sameSelection
+            ? context.l10n.viewUiExpired
+            : sessionDeletionDisabledReason(
+                context,
+                available: available,
+                busy: busy,
+                sessions: archived
+                    ? ref.read(sessionsProvider.notifier).archivedSessions
+                    : scope?.sessions ?? const <SessionSummary>[],
+                ids: ids,
+              );
         final current = owner.isCurrent(ref);
         return AlertDialog(
           key: const ValueKey('session-delete-confirmation'),
@@ -154,7 +164,11 @@ Future<void> deleteSessionsFlow(
           content: SingleChildScrollView(
             child: Text(
               current
-                  ? [context.l10n.shellDeleteWarning, ?reason].join('\n\n')
+                  ? [
+                      if (keepsVersions) context.l10n.shellDeleteSelectedVersions,
+                      context.l10n.shellDeleteWarning,
+                      ?reason,
+                    ].join('\n\n')
                   : context.l10n.shellDeleteOwnerChanged,
             ),
           ),
@@ -201,7 +215,7 @@ Future<void> deleteSessionsFlow(
   List<String> deleted;
   Map<String, String> failures;
   try {
-    final result = await ref.read(sessionDeletionProvider.notifier).delete(ids, owner: owner);
+    final result = await ref.read(sessionDeletionProvider.notifier).delete(ids, owner: owner, archivedOnly: archived);
     if (!context.mounted || result.retired || !owner.isCurrent(ref)) return;
     deleted = result.deleted;
     failures = result.failures;

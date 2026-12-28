@@ -151,6 +151,26 @@ void main() {
     }
   }
 
+  testWidgets('project links use the localized license section and leave the star prompt alone', (tester) async {
+    const repo = 'https://github.com/ccch1mneyyy/dsh-go';
+    for (final (locale, target) in [
+      (AppLocale.zhCN, 'README.zh.md#授权与致谢'),
+      (AppLocale.en, 'README.md#license-and-credits'),
+      (AppLocale.ja, 'README.ja.md#ライセンスと謝辞'),
+      (AppLocale.ko, 'README.ko.md#라이선스-및-감사'),
+      (AppLocale.es, 'README.es.md#licencia-y-créditos'),
+      (AppLocale.ru, 'README.ru.md#лицензия-и-благодарности'),
+    ]) {
+      await pump(tester, locale: locale);
+      await tap(tester, 'about-project-license');
+      expect(opened.removeLast(), Uri.parse('$repo/blob/main/$target'));
+      await tap(tester, 'about-contributors');
+      expect(opened.removeLast(), Uri.parse('$repo/graphs/contributors'));
+    }
+    expect(opened, isEmpty);
+    expect(store.writes, isEmpty);
+  });
+
   testWidgets('each profile opens its exact personal URL without finishing the star prompt', (tester) async {
     await pump(tester);
     for (final (key, _) in _profiles) {

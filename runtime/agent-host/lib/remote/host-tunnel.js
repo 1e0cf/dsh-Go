@@ -178,7 +178,7 @@ export class HostTunnel extends EventEmitter {
   #stopped = true;
   #authRetry = false;
   #connections = new Map(); // connectionId -> conn
-  #dshCookie = null; // { port, token, cookie }
+  #dshLogin = null; // { port, token, ready: Promise<cookie> }
   #clientSeq = 0;
   status = 'off';
   lastError = null;
@@ -1118,13 +1118,24 @@ export class HostTunnel extends EventEmitter {
     return this.#proxyLocalDshCall(ep, endpoint, args);
   }
 
-  async #getDshCookie(ep) {
-    if (this.#dshCookie && this.#dshCookie.port === ep.port && this.#dshCookie.token === ep.token) {
-      return this.#dshCookie.cookie;
-    }
-    const cookie = await loginLocalDsh(ep.port, ep.token);
-    this.#dshCookie = { port: ep.port, token: ep.token, cookie };
-    return cookie;
+  // One exchange per launch, including readers that arrive before the first
+  // response. Each unauthenticated GET otherwise creates a new device binding.
+  #loginFor({ port, token }) {
+    const cached = this.#dshLogin;
+    if (cached && cached.port === port && cached.token === token) return cached;
+    const login = {
+      port, token,
+      ready: loginLocalDsh(port, token).catch(error => {
+        this.#forgetLogin(login);
+        throw error;
+      }),
+    };
+    this.#dshLogin = login;
+    return login;
+  }
+
+  #forgetLogin(login) {
+    if (this.#dshLogin === login) this.#dshLogin = null;
   }
 
   async #proxyLocalDshCall(ep, endpoint, args) {
@@ -1132,15 +1143,17 @@ export class HostTunnel extends EventEmitter {
     const envelope = { type: 'client-request', rpcId, method: endpoint, payload: { args } };
     let res;
     try {
-      let cookie = await this.#getDshCookie(ep);
-      res = await postLocalDsh(ep.port, cookie, endpoint, envelope);
+      const login = this.#loginFor(ep);
+      res = await postLocalDsh(ep.port, await login.ready, endpoint, envelope);
       if (res.status === 401) {
-        this.#dshCookie = null;
-        cookie = await this.#getDshCookie(ep);
-        res = await postLocalDsh(ep.port, cookie, endpoint, envelope);
+        this.#forgetLogin(login);
+        // A parallel 401 may have already started the next exchange.
+        const next = this.#dshLogin ?? this.#loginFor(ep);
+        if (next.port === ep.port && next.token === ep.token) {
+          res = await postLocalDsh(ep.port, await next.ready, endpoint, envelope);
+        }
       }
     } catch (err) {
-      this.#dshCookie = null;
       return {
         ok: false,
         error: { code: 'DSH_PROXY_ERROR', message: err?.message || 'Local DSH request failed', details: {} },
@@ -1167,7 +1180,10 @@ export class HostTunnel extends EventEmitter {
     conn.abort.signal.addEventListener('abort', onConnAbort, { once: true });
     const entry = {
       abort: ac,
-      close: () => conn.abort.signal.removeEventListener('abort', onConnAbort),
+      close: () => {
+        conn.abort.signal.removeEventListener('abort', onConnAbort);
+        if (conn.streams.get(streamId) === entry) conn.streams.delete(streamId);
+      },
     };
 
     const emitFrame = value => this.#sendRemote(conn, createRemoteMessage('event', {
@@ -1175,8 +1191,8 @@ export class HostTunnel extends EventEmitter {
       data: { streamId, hasValue: true, value },
     }));
     const emitClosed = (reason, failure) => {
-      if (conn.streams.get(streamId) === entry) conn.streams.delete(streamId);
-      entry.close?.();
+      if (conn.streams.get(streamId) !== entry) return Promise.resolve();
+      entry.close();
       if (conn.closed) return Promise.resolve();
       return this.#sendRemote(conn, createRemoteMessage('event', {
         event: 'harness.remote.stream.closed',
@@ -1224,25 +1240,21 @@ export class HostTunnel extends EventEmitter {
       return;
     }
 
-    if (endpoint === '$events') {
-      const ep = await this.#dsh?.endpoint?.().catch(() => undefined);
-      if (!ep) {
-        conn.streams.set(streamId, entry);
-        await respond({ opened: true, streamId });
-        await emitFrame({
-          type: 'ready',
-          generation: 1,
-          clientId: `remote-client-${++this.#clientSeq}`,
-          host: { home: homedir() },
-        });
-        return;
-      }
-      await this.#proxyLocalDshStream(conn, ep, streamId, endpoint, args, entry, respond, reject, emitFrame, emitClosed);
+    // Reserve before either asynchronous lookup. A close arriving during
+    // discovery or login must retire this stream just like an open socket.
+    conn.streams.set(streamId, entry);
+    const ep = await this.#dsh?.endpoint?.().catch(() => undefined);
+    if (ac.signal.aborted) return respond({ opened: false, streamId });
+    if (!ep && endpoint === '$events') {
+      await respond({ opened: true, streamId });
+      await emitFrame({
+        type: 'ready',
+        generation: 1,
+        clientId: `remote-client-${++this.#clientSeq}`,
+        host: { home: homedir() },
+      });
       return;
     }
-
-    // Any other stream endpoint requires local DSH.
-    const ep = await this.#dsh?.endpoint?.().catch(() => undefined);
     if (!ep) {
       entry.close();
       await reject('DSH_NOT_AVAILABLE', 'DSH is not installed on this computer');
@@ -1252,18 +1264,20 @@ export class HostTunnel extends EventEmitter {
   }
 
   async #proxyLocalDshStream(conn, ep, streamId, endpoint, args, entry, respond, reject, emitFrame, emitClosed) {
+    const login = this.#loginFor(ep);
     let cookie;
-    try { cookie = await this.#getDshCookie(ep); }
+    try { cookie = await login.ready; }
     catch (err) {
       entry.close();
       await reject('DSH_PROXY_ERROR', err?.message || 'Failed to authenticate to local DSH');
       return;
     }
+    if (entry.abort.signal.aborted) return respond({ opened: false, streamId });
     let ws;
     try {
       ws = new WebSocket(`ws://127.0.0.1:${ep.port}/api/remote.mux`, { headers: { cookie } });
     } catch (err) {
-      if (this.#dshCookie?.cookie === cookie) this.#dshCookie = null;
+      this.#forgetLogin(login);
       entry.close();
       await reject('DSH_PROXY_ERROR', err?.message || 'Failed to open local DSH stream');
       return;
@@ -1277,7 +1291,6 @@ export class HostTunnel extends EventEmitter {
       } catch { /* ignore */ }
       safeCloseWs(ws, 1000);
     };
-    conn.streams.set(streamId, entry);
     await respond({ opened: true, streamId });
 
     ws.addEventListener('open', () => {
@@ -1295,16 +1308,12 @@ export class HostTunnel extends EventEmitter {
       else if (frame.type === 'error') { void emitClosed('failed', frame.error ?? { code: 'internal', message: 'DSH stream failed', details: {} }); safeCloseWs(ws, 1000); }
     });
     ws.addEventListener('close', () => {
-      if (!opened && !conn.closed && !entry.abort.signal.aborted && this.#dshCookie?.cookie === cookie) {
-        this.#dshCookie = null;
-      }
-      if (conn.streams.has(streamId)) void emitClosed('completed');
+      if (!opened && !conn.closed && !entry.abort.signal.aborted) this.#forgetLogin(login);
+      void emitClosed('completed');
     });
     ws.addEventListener('error', () => {
-      if (!opened && this.#dshCookie?.cookie === cookie) this.#dshCookie = null;
-      if (conn.streams.has(streamId)) {
-        void emitClosed('failed', { code: 'DSH_PROXY_ERROR', message: 'Local DSH stream error', details: {} });
-      }
+      if (!opened && !conn.closed && !entry.abort.signal.aborted) this.#forgetLogin(login);
+      void emitClosed('failed', { code: 'DSH_PROXY_ERROR', message: 'Local DSH stream error', details: {} });
     });
   }
 

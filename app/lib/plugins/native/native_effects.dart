@@ -368,6 +368,7 @@ bool _validRelativePath(Object? v) {
   if (v is! String || v.isEmpty || v.length > 512 || v.startsWith('/') || v.contains('\\') || _ctrlChars.hasMatch(v)) {
     return false;
   }
+  if (RegExp(r'^[A-Za-z]:/').hasMatch(v)) return false;
   return !v.split('/').any((seg) => seg.isEmpty || seg == '.' || seg == '..');
 }
 

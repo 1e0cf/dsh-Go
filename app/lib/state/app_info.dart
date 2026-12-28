@@ -34,6 +34,21 @@ abstract final class AppInfo {
   static const officialRepo = updateRepo;
   static const officialRepoHost = 'github.com/$officialRepo';
   static const officialRepoUrl = 'https://github.com/$officialRepo';
+  static const contributorsUrl = '$officialRepoUrl/graphs/contributors';
+
+  /// Link to this project's own licensing terms, including the separate asset policy.
+  static String projectLicenseUrl(String language) {
+    final readme = switch (language) {
+      'zh' => 'README.zh.md#授权与致谢',
+      'ja' => 'README.ja.md#ライセンスと謝辞',
+      'ko' => 'README.ko.md#라이선스-및-감사',
+      'es' => 'README.es.md#licencia-y-créditos',
+      'ru' => 'README.ru.md#лицензия-и-благодарности',
+      _ => 'README.md#license-and-credits',
+    };
+    return '$officialRepoUrl/blob/main/$readme';
+  }
+
   static const officialWebsiteHost = 'go.chimneys.ai';
   static const officialWebsiteUrl = updateMirrorOrigin;
 

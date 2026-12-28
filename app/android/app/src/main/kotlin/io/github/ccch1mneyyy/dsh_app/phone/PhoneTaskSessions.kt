@@ -60,6 +60,9 @@ class PhoneTaskSessions(
         internal var backgroundWorker: SerialWorker? = null
         internal var closing = false
         internal var stopped = false
+        // A run may remain fenced longer than PhoneTasks' short stop hold.
+        // Retain its source for diagnostics only, never for admission.
+        internal var stopSource: PhoneTasks.StopSource? = null
         internal var cancelling = false
         internal var cancelledLifecycle: Long? = null
         @Volatile internal var retired: PhoneTasks.Snapshot? = null
@@ -157,6 +160,9 @@ class PhoneTaskSessions(
     private val retiring = linkedSetOf<Task>()
     private data class Key(val sessionId: String?, val runId: String?)
     private var legacy = Task(null, null, legacyTasks, legacyCore)
+    // Plain MCP clients share the legacy task. Only connections that used it can end it.
+    private val legacyRelays = mutableSetOf<Any>()
+    private var finishLegacyOnDrain = false
     private val entries = linkedMapOf(Key(null, null) to legacy)
     private val stoppedSessions = HashSet<String?>()
     // Ambient stops can recover into a new run; an explicit user stop revokes that option.
@@ -256,7 +262,8 @@ class PhoneTaskSessions(
     /** Called while PhoneBridge still holds its launch lock, before dispatch enters its pool. */
     fun admit(attribution: PhoneCaller?, parentDeadlineMs: Long? = null) = admitFrom(attribution, parentDeadlineMs, null)
 
-    internal fun admitFrom(attribution: PhoneCaller?, parentDeadlineMs: Long? = null, companionDomain: CompanionDomain?): Admission {
+    internal fun admitFrom(attribution: PhoneCaller?, parentDeadlineMs: Long? = null, companionDomain: CompanionDomain?,
+                           relay: Any? = null): Admission {
         val startedAt = clock()
         // Only ambient recovery needs platform state. Bind the out-of-lock read to its stop epoch.
         val readinessEpoch = synchronized(lock) {
@@ -277,9 +284,10 @@ class PhoneTaskSessions(
                 if (companionDomain?.closed == true || companionDomain == null && caller.sessionId in removedHostSessions)
                     return Admission(null, epoch, PhoneTasks.RUN_ENDED_MESSAGE, startedAt = startedAt, caller = attribution, parentDeadlineMs = parentDeadlineMs)
                 if (key in endedRuns) return Admission(null, epoch, PhoneTasks.RUN_ENDED_MESSAGE, startedAt = startedAt, caller = attribution, parentDeadlineMs = parentDeadlineMs)
-                if (entries[key]?.stopped == true) return Admission(null, epoch, PhoneTasks.STOPPED_MESSAGE, startedAt = startedAt, caller = attribution, parentDeadlineMs = parentDeadlineMs)
-                if (caller.sessionId in stoppedSessions && !recoverAmbientStop(key, ambientReady && readinessEpoch == epoch))
-                    return Admission(null, epoch, PhoneTasks.STOPPED_MESSAGE, startedAt = startedAt, caller = attribution, parentDeadlineMs = parentDeadlineMs)
+                val existing = entries[key]
+                if (existing?.stopped == true ||
+                    caller.sessionId in stoppedSessions && !recoverAmbientStop(key, ambientReady && readinessEpoch == epoch))
+                    return Admission(null, epoch, stopMessage(existing, caller.sessionId), startedAt = startedAt, caller = attribution, parentDeadlineMs = parentDeadlineMs)
                 if (!reserve(key)) return Admission(null, epoch, CAPACITY_MESSAGE, startedAt = startedAt, caller = attribution, parentDeadlineMs = parentDeadlineMs)
             }
             val task = entries.getOrPut(key) {
@@ -291,6 +299,10 @@ class PhoneTaskSessions(
             if (task.takeover != null) return Admission(null, epoch, "用户正在接手，请等待交还结束。", // l10n:keep agent handoff result
                 startedAt = startedAt, caller = attribution, parentDeadlineMs = parentDeadlineMs)
             if (!blocked(task) && !task.closing) {
+                if (task === legacy) {
+                    finishLegacyOnDrain = false
+                    if (relay == null) legacyRelays.clear() else legacyRelays += relay
+                }
                 lastAdmitted[task.sessionId] = task
                 if (caller != null) for (screen in parked.values) {
                     if (screen.canRenew(caller.sessionId, companionDomain, startedAt) && screen.lastRun != caller.runId) {
@@ -313,7 +325,10 @@ class PhoneTaskSessions(
                 it.journalFailed || !it.resourcesReleased || it.skillScope?.settled == false ||
                 it.journalRecord != null || it.ending || it.endRequested && !it.endSettled || it.tasks.isActive }) return false
         // Cold/queued records from before the stop are old runs too.
-        records.forEach { it.stopped = true }
+        records.forEach {
+            if (!it.stopped) it.stopSource = PhoneTasks.StopSource.ENVIRONMENT
+            it.stopped = true
+        }
         stoppedSessions -= sessionId
         recoverableStoppedSessions -= sessionId
         return true
@@ -357,9 +372,19 @@ class PhoneTaskSessions(
         selections: PhoneSkillReplaySelections, outcomes: PhoneSkillOutcomes): ToolOutput =
         run(admission, PhoneCore.REPLAY, emptyMap(), selection, selections, outcomes)
 
-    internal fun nativeToolWork(call: McpServer.Dispatch.Call, exactPackage: Boolean = false,
+    internal fun relayClosed(relay: Any) {
+        val task = synchronized(lock) {
+            if (!legacyRelays.remove(relay) || legacyRelays.isNotEmpty()) return
+            finishLegacyOnDrain = true
+            legacy
+        }
+        // A queued call or its original worker may still be running. settled() tries again.
+        settleInactive(task)
+    }
+
+    internal fun nativeToolWork(call: McpServer.Dispatch.Call, exactPackage: Boolean = false, relay: Any? = null,
                                onEncoded: ((String, ToolOutput) -> Unit)? = null): PhoneCallWork {
-        val admission = admit(call.caller)
+        val admission = admitFrom(call.caller, companionDomain = null, relay = relay)
         if (onEncoded != null) admission.task?.takeIf { it.sessionId != null && it.runId != null }?.core?.debugProbeDiagnostics = true
         val commit = PhoneReplyCommit()
         return PhoneCallWork(
@@ -420,7 +445,7 @@ class PhoneTaskSessions(
                     lock.wait(minOf(left, 1_000))
                 }
                 if (remainingMs(admission) <= 0) return deadlineOutput()
-                if (!live(admission) || blocked(task) || task.closing) return stopped()
+                if (!live(admission) || blocked(task) || task.closing) return stopped(admission)
                 task.running = true
                 task.runningAdmission = admission
                 running = true
@@ -430,13 +455,13 @@ class PhoneTaskSessions(
             if (task.sessionId == null && !task.tasks.isActive && !task.resourcesReleased) {
                 try { releasePhysical(task, task.resourceTaskId) } catch (_: Exception) {
                     synchronized(lock) { task.cleanupFailed = true }
-                    return stopped()
+                    return stopped(admission)
                 }
             }
             if (remainingMs(admission) <= 0) return deadlineOutput()
             val userOwner = admission.takeoverOwner
             owner = if (userOwner != null) {
-                if (!task.tasks.isCurrent(userOwner)) return stopped()
+                if (!task.tasks.isCurrent(userOwner)) return stopped(admission)
                 userOwner
             } else when (val b = task.tasks.begin(admission.scopeEpoch)) {
                 is PhoneTasks.Begin.Go -> {
@@ -452,7 +477,7 @@ class PhoneTaskSessions(
                             } catch (_: Exception) {
                                 synchronized(lock) { task.cleanupFailed = true }
                                 task.tasks.stop("旧任务清理尚未确认", PhoneTasks.StopSource.ENVIRONMENT) // l10n:keep agent lifecycle result
-                                return stopped()
+                                return stopped(admission)
                             }
                         }
                         synchronized(lock) {
@@ -472,7 +497,7 @@ class PhoneTaskSessions(
                 if (previous != null && (previous.taskId != owner.taskId || previous.lifecycle != owner.lifecycle)) {
                     // A real owner replacement (including clearStop) cannot overwrite an old token.
                     try { if (!task.resourcesReleased) releasePhysical(task, task.resourceTaskId) }
-                    catch (_: Exception) { synchronized(lock) { task.cleanupFailed = true }; return stopped() }
+                    catch (_: Exception) { synchronized(lock) { task.cleanupFailed = true }; return stopped(admission) }
                     synchronized(lock) {
                         task.skillScope?.takeIf { it.owner.taskId == previous.taskId && it.owner.lifecycle == previous.lifecycle }
                             ?.let { settleSkill(task, null) }
@@ -482,13 +507,13 @@ class PhoneTaskSessions(
                 }
                 val record = synchronized(lock) { task.journalRecord } ?: callJournal.record(owner)
                 synchronized(lock) {
-                    if (!live(admission) || blocked(task) || !task.tasks.isCurrent(owner)) return stopped()
+                    if (!live(admission) || blocked(task) || !task.tasks.isCurrent(owner)) return stopped(admission)
                     task.journalRecord = record
                 }
                 if (!callJournal.mark(record, name, PhoneTaskJournal.detail(args)))
                     return ToolOutput(PhoneTaskJournal.STORAGE_MESSAGE, isError = true)
                 synchronized(lock) {
-                    if (!live(admission) || blocked(task) || !task.tasks.isCurrent(owner)) return stopped()
+                    if (!live(admission) || blocked(task) || !task.tasks.isCurrent(owner)) return stopped(admission)
                 }
             }
             if (remainingMs(admission) <= 0) return deadlineOutput()
@@ -646,7 +671,17 @@ class PhoneTaskSessions(
 
     private fun live(a: Admission) = a.epoch == epoch && a.task?.let { entries[Key(it.sessionId, it.runId)] === it && a.takeoverGeneration == it.takeoverGeneration } == true
     private fun blocked(task: Task) = task.sessionClosed || task.journalFailed || task.cancelling || task.retired != null || task.cleanupFailed || task.endRequested || task.sessionId != null && (task.stopped || task.sessionId in stoppedSessions)
-    private fun stopped(admission: Admission? = null) = refusalOutput(PhoneTasks.STOPPED_MESSAGE + "。", admission)
+    // The exact run owns its reason even if another run has since been manually stopped.
+    private fun stopMessage(task: Task?, sessionId: String?): String = when {
+        task?.stopped == true && task.stopSource != null ->
+            if (task.stopSource == PhoneTasks.StopSource.USER) PhoneTasks.STOPPED_MESSAGE else PhoneTasks.ENV_STOPPED_MESSAGE
+        sessionId in recoverableStoppedSessions -> PhoneTasks.ENV_STOPPED_MESSAGE
+        else -> PhoneTasks.STOPPED_MESSAGE
+    }
+    private fun stopped(admission: Admission): ToolOutput {
+        val reason = synchronized(lock) { stopMessage(admission.task, admission.task?.sessionId) }
+        return refusalOutput(reason + "。", admission)
+    }
 
     private fun appBlockers(task: Task, known: Set<PhoneAppIdentity>, unknown: Boolean): List<Task> =
         appHolders.filter { holder -> holder !== task && (unknown ||
@@ -800,6 +835,7 @@ class PhoneTaskSessions(
         val retry = retryTaskId != null
         val state: PhoneTasks.Snapshot
         val shouldFinish: Boolean
+        val endRelay: Boolean
         val drainWorker: SerialWorker
         synchronized(lock) {
             if (retryTaskId != null) {
@@ -816,8 +852,13 @@ class PhoneTaskSessions(
             if (expected != null && (!registered(task) || state.id != expected.id || state.lifecycle != expected.lifecycle)) return null
             if (retry && !task.cleanupFailed) return null
             shouldFinish = task.retired == null && (explicitFinish || task.endRequested && !task.endSettled)
-            if (!shouldFinish && task.retired == null && state.active) return null
-            if (!shouldFinish && task.resourcesReleased && task.skillScope?.settled != false && task.journalRecord == null) { retiring.remove(task); return null }
+            endRelay = task === legacy && finishLegacyOnDrain && state.active && !shouldFinish
+            if (!shouldFinish && !endRelay && task.retired == null && state.active) return null
+            if (task === legacy) {
+                finishLegacyOnDrain = false
+                legacyRelays.clear()
+            }
+            if (!shouldFinish && !endRelay && task.resourcesReleased && task.skillScope?.settled != false && task.journalRecord == null) { retiring.remove(task); return null }
             task.closing = true
             task.cleanupFailed = false
             drainWorker = task.activeWorker ?: task.backgroundWorker ?: mainWorker
@@ -827,6 +868,8 @@ class PhoneTaskSessions(
         drainWorker.afterDrained(task.tasks) {
             dispatchCleanup {
                 try {
+                    // Closing a relay ends the overlay but must never clear a user's stop hold.
+                    if (endRelay && task.retired == null) task.tasks.endTask(state.id)
                     // finishScope fires listeners. closing prevents their reentrant cleanup/admission.
                     val ended = if (shouldFinish && task.retired == null) task.pendingFinish ?: task.tasks.finishScope(state.id) else null
                     synchronized(lock) { task.pendingFinish = ended }
@@ -1103,6 +1146,7 @@ class PhoneTaskSessions(
             "retiring" to (task.retired != null), "settling" to task.closing, "cleanupFailed" to (task.cleanupFailed || parked[state.id]?.cleanupFailed == true),
             "finishing" to (task.closing || task.cleanupFailed || task.retired != null || task.endRequested && !task.endSettled), "draining" to (task.running && task.pending == 0),
             "stopped" to (task.retired != null || task.stopped || state.stopped || task.sessionId in stoppedSessions), "generation" to state.lifecycle,
+            "stopSource" to (if (task.stopped) task.stopSource else state.stopSource)?.name,
             "completion" to task.completion, "endedRunId" to task.finished?.let { task.runId }, "endedGeneration" to task.finished?.lifecycle) }
         state.toMap() + extra + if (task.retired != null) mapOf("active" to false) else emptyMap()
     }
@@ -1164,6 +1208,7 @@ class PhoneTaskSessions(
             if (task.sessionId != null && !task.endRequested) {
                 if (state.stopSource == PhoneTasks.StopSource.USER) recoverableStoppedSessions -= task.sessionId
                 else if (task.sessionId !in stoppedSessions) recoverableStoppedSessions += task.sessionId
+                task.stopSource = state.stopSource
                 task.stopped = true
                 stoppedSessions += task.sessionId
             }
@@ -1349,6 +1394,8 @@ class PhoneTaskSessions(
         workers.forEach { it.retire() }
         synchronized(lock) {
             legacy = Task(null, null, legacy.tasks, legacy.core)
+            legacyRelays.clear()
+            finishLegacyOnDrain = false
             entries[Key(null, null)] = legacy
             resetting = false
             lock.notifyAll()

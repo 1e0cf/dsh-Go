@@ -71,6 +71,9 @@ class FakeAudio extends SpeechAudio {
   }
 
   @override
+  Future<void> bargeIn(bool on) async => calls.add('callBargeIn:$on');
+
+  @override
   Future<void> callPause(CallPause pause) async => calls.add('callPause:${pause.name}');
 
   @override

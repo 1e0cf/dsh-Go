@@ -253,7 +253,9 @@ export async function readWindowsRegistryEnvironment({
     const expanded = entry.type === 'REG_EXPAND_SZ' || entry.value.includes('%')
       ? expandWindowsEnvVars(entry.value, lookup, 32)
       : entry.value;
-    if (expanded) extraVars[entry.name] = expanded;
+    // Unlike Windows process.env, the plain object passed to a backend
+    // uses case-sensitive property names (e.g. DSH_HOME).
+    if (expanded) extraVars[upper] = expanded;
   }
 
   const fnmEnv = normalizeEnv(baseEnv, extraVars, 'win32');
@@ -288,7 +290,7 @@ function probePosixShell(shell, args, { env, cwd, mark, spawnImpl = spawn, timeo
     } catch {
       return resolve(undefined);
     }
-    let text = '';
+    const chunks = [];
     let bytes = 0;
     let settled = false;
     const finish = result => {
@@ -312,15 +314,17 @@ function probePosixShell(shell, args, { env, cwd, mark, spawnImpl = spawn, timeo
       const piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
       if (bytes >= SHELL_MAX_STDOUT) return;
       const room = SHELL_MAX_STDOUT - bytes;
-      text += piece.subarray(0, room).toString('utf8');
+      chunks.push(piece.subarray(0, room));
       bytes += Math.min(piece.length, room);
     });
     child.once('error', () => finish(undefined));
     child.once('close', () => {
-      const parts = text.split(mark);
-      // Use the last sentinel pair so profile banners/MOTD before it are ignored.
-      if (parts.length < 3) return finish(undefined);
-      const rawJson = parts[parts.length - 2];
+      // JSON.stringify(process.env) also includes the marker as an env value.
+      // Decode once (paths can span chunks) and keep the outer delimiters.
+      const text = Buffer.concat(chunks, bytes).toString('utf8');
+      const start = text.indexOf(mark), end = text.lastIndexOf(mark);
+      if (start < 0 || start === end) return finish(undefined);
+      const rawJson = text.slice(start + mark.length, end);
       try {
         const parsed = JSON.parse(rawJson);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return finish(undefined);

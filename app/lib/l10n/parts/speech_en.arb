@@ -1,5 +1,7 @@
 {
   "speechReadAloud": "Read aloud",
+  "speechReadAloudPause": "Pause reading after the current segment",
+  "speechReadAloudResume": "Resume reading",
   "speechReadAloudStop": "Stop reading",
   "speechReadSection": "Read aloud",
   "speechReadFooter": "Used by the read-aloud key under replies, the companion room and voice calls.",
@@ -51,6 +53,9 @@
   "speechCallCutEarly": "(I cut you off before you said anything; I didn't hear that answer.)",
   "speechCallCue": "Thinking sound",
   "speechCallCueHint": "A soft chime when an answer is slow to start",
+  "speechCallIdle": "End idle calls after (minutes)",
+  "speechCallIdleHint": "Only counts time waiting for you to speak. Speech resets the timer.",
+  "speechCallEndIdle": "Call ended due to inactivity",
   "speechCallBackground": "Keep call in background",
   "speechCallBackgroundHint": "Keep talking when switching apps or locking the screen; ends if turned off or restricted by the system",
   "speechLiveSection": "Live captions",

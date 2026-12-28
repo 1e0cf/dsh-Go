@@ -19,7 +19,13 @@ class _Speech extends ReadAloudController {
   final toggled = <String>[];
 
   @override
-  Future<void> toggle(String messageId, String markdown, {void Function(Object error)? onError}) async {
+  Future<void> toggle(
+    String messageId,
+    String markdown, {
+    bool pausable = false,
+    void Function(Object error)? onError,
+  }) async {
+    expect(pausable, isFalse);
     toggled.add(messageId);
     playing(state.id == messageId ? null : messageId);
   }

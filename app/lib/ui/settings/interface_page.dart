@@ -22,6 +22,8 @@ import '../../state/table_tint_state.dart';
 import '../../state/ui_mode_state.dart';
 import '../engine_settings/namespace_copy.dart';
 import '../modes/mode_switch.dart';
+import '../plugins/native/composer_capsules.dart' show composerCapsuleModeProvider;
+import '../plugins/native/composer_shortcut.dart';
 import '../engine_settings/schema_form.dart';
 import '../shell/page_frame.dart';
 import '../shell/quick_panel.dart';
@@ -139,6 +141,7 @@ class InterfacePage extends ConsumerWidget {
         SettingsSection(
           title: l10n.hubSettingsChat,
           children: [
+            const ComposerShortcutTile(),
             SettingsSwitchTile(
               spot: Spots.hardwareEnterSends,
               title: desktop ? l10n.desktopEnterSends : null,
@@ -176,6 +179,12 @@ class InterfacePage extends ConsumerWidget {
                           ? (v) => unawaited(Feel.set(feel.copyWith(streamHaptics: v)))
                           : null,
                     ),
+                  ),
+                  SettingsSwitchTile(
+                    spot: Spots.feelLaunchHaptics,
+                    subtitle: l10n.feelLaunchHapticsHint,
+                    value: feel.haptics && feel.launchHaptics,
+                    onChanged: feel.haptics ? (v) => unawaited(Feel.set(feel.copyWith(launchHaptics: v))) : null,
                   ),
                 ],
                 // HarmonyOS and Linux desktop have no player for them yet.
@@ -227,6 +236,36 @@ class InterfacePage extends ConsumerWidget {
               ),
             ],
           ),
+        if (!desktop)
+          SettingsSection(
+            title: l10n.shellChatList,
+            children: [
+              SettingsSwitchTile(
+                key: const ValueKey('drawer-features-button'),
+                spot: Spots.drawerFeaturesButton,
+                subtitle: l10n.hubDrawerFeaturesButtonHint,
+                value: quickPanel.showFeaturesButton,
+                onChanged: (v) => unawaited(ref.read(quickPanelProvider.notifier).setShowFeaturesButton(v)),
+              ),
+              SettingsSwitchTile(
+                spot: Spots.drawerSmallGroupIcons,
+                subtitle: l10n.hubDrawerSmallGroupIconsHint,
+                value: quickPanel.smallGroupIcons,
+                onChanged: (v) => unawaited(ref.read(quickPanelProvider.notifier).setSmallGroupIcons(v)),
+              ),
+            ],
+          ),
+        SettingsSection(
+          title: l10n.plugslotsSurfaceComposerActions,
+          children: [
+            SettingsSwitchTile(
+              spot: Spots.recentPluginCapsules,
+              subtitle: l10n.hubRecentPluginCapsulesHint,
+              value: ref.watch(composerCapsuleModeProvider).contains('recent'),
+              onChanged: (v) => unawaited(ref.read(composerCapsuleModeProvider.notifier).save(v ? ['recent'] : [])),
+            ),
+          ],
+        ),
         SettingsSection(
           title: l10n.hubTableTint,
           spot: Spots.tableTint,

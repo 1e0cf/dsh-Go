@@ -11,16 +11,21 @@ import '../../../desktop/ui/desktop_bits.dart' show desktopHoverFill;
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_backend_state.dart';
+import '../../../state/drawer_view_state.dart' show normalizeWorkspacePath, projectRows, sameWorkspacePath;
 import '../../../state/hosts_state.dart';
 import '../../../state/session_search.dart' show folderLabel;
 import '../../../state/workspaces_state.dart';
+import '../../common/app_dialog.dart';
 import '../../common/empty_view.dart';
 import '../../common/pressable.dart';
 import '../../common/status_dot.dart';
 import '../../features/feature_format.dart' show formatWhen;
+import '../../session/agent_session_rename.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../sessions_drawer.dart' show sessionSelectionColor;
+import 'drawer_actions.dart' show copySessionId;
+import 'folder_header.dart';
 import 'session_tile.dart';
 
 /// An external agent's saved sessions on the active Host, as last read.
@@ -60,6 +65,13 @@ class AgentSessionsController extends Notifier<AgentSessionsState> {
   final String? cwd;
 
   static const _prefix = 'agent_sessions_v1';
+  static String _catalog(HostRef host, String backend) => '$_prefix.${host.kind.name}.${host.id}.$backend';
+
+  /// A new branch can appear in the all-folders history and in a workspace.
+  static void markCatalogStale(HostRef host, String backend) {
+    final prefix = '${_catalog(host, backend)}${host.kind == HostKind.ssh ? '@' : '\n'}';
+    _askedAt.removeWhere((id, _) => id.startsWith(prefix));
+  }
 
   /// Rows kept of one list, and folders' lists kept of one agent.
   static const _keptRows = 100;
@@ -84,18 +96,19 @@ class AgentSessionsController extends Notifier<AgentSessionsState> {
 
   @override
   AgentSessionsState build() {
-    final connection = ref.watch(agentBackendsConnectionProvider);
-    final backend = ref.watch(activeAgentBackendProvider);
-    final host = ref.watch(activeHostProvider);
+    final (:host, :backend, :client, :sshTarget) = ref.watch(agentHistoryScopeProvider);
     ref.onDispose(() => _soon?.cancel());
     _asking = null;
-    _client = connection?.client;
+    _client = client;
     _backend = backend ?? '';
-    if (connection == null || backend == null) {
+    if (client == null || backend == null) {
       _id = null;
       return const AgentSessionsState(loaded: true);
     }
-    _prefName = '$_prefix.${host.kind.name}.${host.id}.$backend';
+    // An old SSH cache keyed by saved ID alone cannot be attributed to
+    // the current target. Refill from the Host on the first visit.
+    _prefName = _catalog(host, backend);
+    if (host.kind == HostKind.ssh) _prefName += '@${sshTarget ?? 'unbound'}';
     final id = _id = '$_prefName\n${cwd ?? ''}';
     final kept = _memory[id];
     if (kept != null) return AgentSessionsState(sessions: kept, loaded: true);
@@ -133,7 +146,12 @@ class AgentSessionsController extends Notifier<AgentSessionsState> {
   void refreshIfStale() {
     if (_id == null || _client == null) return;
     final at = _askedAt[_id];
-    if (!state.loaded || at == null || DateTime.now().difference(at) > _fresh) unawaited(refresh());
+    if (!state.loaded || at == null || DateTime.now().difference(at) > _fresh) {
+      unawaited(refresh());
+    } else if (cwd == null && state.sessions.isNotEmpty && ref.read(agentHistoryFoldersProvider).counts.isEmpty) {
+      // Switching back within the freshness window reuses this target's list.
+      _offerFolders(state.sessions);
+    }
   }
 
   /// [refresh] in a second (what just happened has reached the agent's
@@ -148,7 +166,20 @@ class AgentSessionsController extends Notifier<AgentSessionsState> {
   /// A turn ended with the list out of sight: it is read when next shown.
   void markStale() => _askedAt.remove(_id);
 
+  void _offerFolders(List<AgentSessionSummary> sessions) {
+    // Group by Host path semantics but launch with the original spelling.
+    final paths = <String, String>{}, counts = <String, int>{};
+    for (final row in sessions) {
+      final key = normalizeWorkspacePath(row.cwd);
+      if (key == null) continue;
+      final path = paths.putIfAbsent(key, () => row.cwd);
+      counts[path] = (counts[path] ?? 0) + 1;
+    }
+    ref.read(agentHistoryFoldersProvider.notifier).update(counts);
+  }
+
   Future<void> _ask() async {
+    final owner = ref;
     final id = _id;
     final client = _client;
     final backend = _backend;
@@ -157,7 +188,7 @@ class AgentSessionsController extends Notifier<AgentSessionsState> {
     final lang = appL10n.localeName.startsWith('zh') ? 'zh' : 'en';
     try {
       final listed = await client.agentBackendSessions(backend, cwd: cwd, lang: lang);
-      if (!ref.mounted || id != _id) return;
+      if (!owner.mounted || id != _id || !identical(client, _client)) return;
       final sessions = [...listed]
         ..sort(
           (a, b) => (_validUpdatedAt(b.updatedAt) ?? DateTime(0)).compareTo(_validUpdatedAt(a.updatedAt) ?? DateTime(0)),
@@ -166,12 +197,48 @@ class AgentSessionsController extends Notifier<AgentSessionsState> {
       // Stamp freshness only after a completed fetch so a cancelled or disposed request never
       // suppresses the next mount's load and leaves the skeleton stuck.
       _askedAt[id] = DateTime.now();
+      if (cwd == null) _offerFolders(sessions);
       state = AgentSessionsState(sessions: sessions, loaded: true);
       unawaited(_keep(sessions));
     } catch (_) {
+      if (!owner.mounted || id != _id || !identical(client, _client)) return;
       _askedAt.remove(id);
-      if (!ref.mounted || id != _id) return;
       state = AgentSessionsState(sessions: state.sessions, loaded: state.loaded, failed: true);
+    }
+  }
+
+  /// Codex owns the archive. Remove the row from every cached view of
+  /// this host and backend only after it confirms the operation.
+  Future<void> archive(AgentSessionSummary session) async {
+    final owner = ref;
+    final client = _client;
+    if (client == null) throw const DshTransportException('not connected');
+    final name = _prefName;
+    final channel = client.openAgentChannel();
+    try {
+      await channel.archiveSession(_backend, session.id, cwd: session.cwd.isEmpty ? null : session.cwd);
+    } finally {
+      unawaited(channel.dispose());
+    }
+    // The replacement connection may already have cached its own copy
+    // under the same host ID. Mark it stale without pruning its rows.
+    for (final key in _memory.keys.where((key) => key.startsWith('$name\n'))) {
+      _askedAt.remove(key);
+      if (owner.mounted) _memory[key] = _memory[key]!.where((row) => row.id != session.id).toList();
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!owner.mounted) return;
+      final stored = prefs.getString(name);
+      if (stored != null) {
+        final lists = jsonDecode(stored) as Map;
+        for (final list in lists.values) {
+          (list['rows'] as List).removeWhere((row) => row['id'] == session.id);
+        }
+        await prefs.setString(name, jsonEncode(lists));
+      }
+    } catch (_) {
+      // A lost local cache does not undo a successful archive.
     }
   }
 
@@ -211,8 +278,6 @@ final agentSessionsProvider = NotifierProvider.autoDispose.family<AgentSessionsC
 /// A row of an agent's session list.
 typedef AgentSessionRow = ({AgentSessionSummary session, bool running, bool current});
 
-String _folder(String? path) => (path ?? '').replaceAll(RegExp(r'[/\\]+$'), '');
-
 DateTime? _validUpdatedAt(DateTime? at) => at != null && at.millisecondsSinceEpoch > 0 ? at : null;
 
 /// [agentSessionsProvider]'s list as it reads now: with the conversation on
@@ -247,7 +312,7 @@ final agentSessionRowsProvider = Provider.autoDispose.family<List<AgentSessionRo
   if (current != null) {
     final at = sessions.indexWhere((s) => s.id == current);
     final listed = at < 0 ? null : sessions[at];
-    if (listed != null || cwd == null || _folder(view.cwd) == _folder(cwd)) {
+    if (listed != null || cwd == null || sameWorkspacePath(view.cwd ?? '', cwd)) {
       final seen = _validUpdatedAt(listed?.updatedAt);
       final turnAt = _validUpdatedAt(view.at);
       final now = AgentSessionSummary(
@@ -278,7 +343,9 @@ final agentSessionRowsProvider = Provider.autoDispose.family<List<AgentSessionRo
 
 /// The drawer's conversation list while an external agent engine is in use.
 class AgentSessionDrawerList extends ConsumerStatefulWidget {
-  const AgentSessionDrawerList({super.key, required this.onClose});
+  const AgentSessionDrawerList({super.key, required this.onClose, this.onProjectChat});
+
+  final VoidCallback? onProjectChat;
 
   final VoidCallback onClose;
 
@@ -296,19 +363,27 @@ class _AgentSessionDrawerListState extends ConsumerState<AgentSessionDrawerList>
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final backend = ref.watch(activeAgentBackendProvider)!;
-    final cwd = ref.watch(selectedWorkspaceProvider)?.path;
-    final label = ref.watch(
-      agentBackendsProvider.select((s) => s.value?.backends.where((b) => b.id == backend).firstOrNull?.label),
-    );
+    final history = ref.watch(agentHistoryFoldersProvider.select((s) => s.selected));
+    final projects = history == null ? ref.watch(drawerProjectsProvider) : const <Workspace>[];
+    final cwd = history == null && projects.isEmpty ? ref.watch(selectedWorkspaceProvider)?.path : null;
+    final agents = ref.watch(agentBackendsProvider).value;
+    final info = agents?.backends.where((b) => b.id == backend).firstOrNull;
+    final canArchive = backend == 'codex' && info?.installed == true && info!.canArchiveSessions;
+    final live = {
+      for (final session in agents?.live ?? const <AgentLiveSession>[])
+        if (session.backendId == backend) session.sessionId,
+    };
     final list = ref.watch(agentSessionsProvider(cwd));
-    final rows = ref.watch(agentSessionRowsProvider(cwd));
+    final all = ref.watch(agentSessionRowsProvider(cwd));
+    final rows = history == null ? all : all.where((row) => sameWorkspacePath(row.session.cwd, history)).toList();
     final sessions = ref.read(agentSessionsProvider(cwd).notifier);
 
     // Opened, reconnected, or on another list while open: what changed on the Host
     // meanwhile is asked for behind the rows. Closed, nothing is asked.
     final shown = TickerMode.valuesOf(context).enabled && ModalRoute.isCurrentOf(context) != false;
-    final client = ref.watch(agentBackendsConnectionProvider.select((c) => c?.client));
-    final which = (ref.watch(activeHostProvider), client, backend, cwd);
+    final scope = ref.watch(agentHistoryScopeProvider);
+    final client = scope.client;
+    final which = (scope, cwd);
     final needsInitialLoad = client != null && !list.loaded && !list.refreshing && !list.failed;
     if (shown && (!_shown || which != _list || needsInitialLoad)) {
       scheduleMicrotask(() {
@@ -325,13 +400,48 @@ class _AgentSessionDrawerListState extends ConsumerState<AgentSessionDrawerList>
     });
 
     if (rows.isEmpty && !list.loaded && !list.failed) return const AgentSessionSkeleton();
+    Future<void> archive(AgentSessionSummary session) async {
+      // A reconnect can replace the client but keep the same host, row key
+      // and notifier while the confirmation dialog is still on screen.
+      bool current() => mounted && ref.read(agentHistoryScopeProvider) == scope;
+      if (!current() || ref.read(agentChatProvider).sessionId == session.id) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      try {
+        await sessions.archive(session);
+      } on Object {
+        if (current()) messenger?.showSnackBar(SnackBar(content: Text(l10n.shellArchiveFailed)));
+        return;
+      }
+      if (!current()) return;
+      ref.invalidate(agentSessionsProvider);
+      unawaited(ref.read(agentSessionsProvider(cwd).notifier).refresh());
+      final title = agentSessionTitle(session, empty: l10n.commonNewChat);
+      messenger?.showSnackBar(SnackBar(content: Text(l10n.shellChatArchived(title))));
+    }
+
+    final rename = agentRenameAction(context, ref);
+    Widget tile(AgentSessionRow row, {required bool folder}) => AgentSessionTile(
+      key: ValueKey(row.session.id),
+      row: row,
+      folder: folder,
+      onRename: row.current ? rename : null,
+      onArchive: client != null && canArchive && !row.current && !live.contains(row.session.id)
+          ? () => archive(row.session)
+          : null,
+      onTap: () {
+        unawaited(ref.read(agentChatProvider.notifier).resume(row.session));
+        widget.onClose();
+      },
+    );
+
+    final collapsed = ref.watch(workspacePrefsProvider.select((p) => p.collapsed));
     return RefreshIndicator(
       onRefresh: sessions.refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
         children: [
-          DrawerEyebrow(l10n.agentBackendHistoryTitle(label ?? backend)),
+          DrawerEyebrow(l10n.agentBackendHistoryTitle(info?.label ?? backend)),
           if (rows.isEmpty && list.failed)
             EmptyView(
               compact: true,
@@ -340,7 +450,7 @@ class _AgentSessionDrawerListState extends ConsumerState<AgentSessionDrawerList>
               actionLabel: l10n.commonRetry,
               onAction: () => unawaited(sessions.refresh()),
             )
-          else if (rows.isEmpty)
+          else if (rows.isEmpty && projects.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
               child: Text(
@@ -348,17 +458,27 @@ class _AgentSessionDrawerListState extends ConsumerState<AgentSessionDrawerList>
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
               ),
             ),
-          for (final row in rows)
-            AgentSessionTile(
-              key: ValueKey(row.session.id),
-              row: row,
-              // Inside one folder every row would say the same.
-              folder: cwd == null,
-              onTap: () {
-                if (!row.current) unawaited(ref.read(agentChatProvider.notifier).resume(row.session));
-                widget.onClose();
-              },
-            ),
+          if (projects.isEmpty)
+            for (final row in rows) tile(row, folder: cwd == null && history == null)
+          else
+            for (final MapEntry(key: project, value: members) in projectRows(
+              projects,
+              rows,
+              cwd: (row) => row.session.cwd,
+            ).entries) ...[
+              if (project == null)
+                DrawerEyebrow(l10n.featuresOtherChats)
+              else
+                DrawerProjectHeader(
+                  key: ValueKey('project-header-${project.workspaceId}'),
+                  workspace: project,
+                  count: members.length,
+                  collapsed: collapsed.contains(project.workspaceId),
+                  onNewChat: widget.onProjectChat,
+                ),
+              if (!collapsed.contains(project?.workspaceId))
+                for (final row in members) tile(row, folder: project == null),
+            ],
         ],
       ),
     );
@@ -390,13 +510,24 @@ String agentSessionDetail(AgentSessionSummary session, {bool folder = true, bool
   return [if (updatedAt != null) formatWhen(updatedAt), ?location].join(' · ');
 }
 
+enum _SessionAction { copy, rename, archive }
+
 /// One of an agent's sessions in the drawer: [SessionTile]'s row with a quiet
 /// line under the title (时间 · 文件夹).
 class AgentSessionTile extends StatelessWidget {
-  const AgentSessionTile({super.key, required this.row, required this.onTap, this.folder = true});
+  const AgentSessionTile({
+    super.key,
+    required this.row,
+    required this.onTap,
+    this.onRename,
+    this.onArchive,
+    this.folder = true,
+  });
 
   final AgentSessionRow row;
   final VoidCallback onTap;
+  final Future<void> Function()? onRename;
+  final Future<void> Function()? onArchive;
 
   /// Whether the second line names the folder.
   final bool folder;
@@ -411,6 +542,45 @@ class AgentSessionTile extends StatelessWidget {
     final shape = Squircle.border(AppShape.md);
     final title = agentSessionTitle(row.session, empty: l10n.commonNewChat);
     final detail = agentSessionDetail(row.session, folder: folder);
+    Future<void> showActions() async {
+      final action = await showAppDialog<_SessionAction>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          content: SelectableText(row.session.id),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(l10n.commonCancel)),
+            if (onRename != null)
+              TextButton(onPressed: () => Navigator.pop(dialog, _SessionAction.rename), child: Text(l10n.commonRename)),
+            if (onArchive != null)
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, _SessionAction.archive),
+                child: Text(l10n.shellArchive),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, _SessionAction.copy),
+              child: Text(l10n.shellCopySessionId),
+            ),
+          ],
+        ),
+      );
+      if (!context.mounted || action == null) return;
+      if (action == _SessionAction.copy) return copySessionId(context, row.session.id);
+      if (action == _SessionAction.rename) return onRename!();
+      final confirmed = await showAppDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          content: Text(l10n.shellCodexArchiveConfirm),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(l10n.commonCancel)),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(l10n.shellArchive)),
+          ],
+        ),
+      );
+      if (confirmed == true && context.mounted) await onArchive?.call();
+    }
+
     final tap = feelTap(onTap);
     final desktop = isDesktop;
     final dark = theme.brightness == Brightness.dark;
@@ -423,6 +593,10 @@ class AgentSessionTile extends StatelessWidget {
       ].join(l10n.shellSemanticsSeparator),
       button: true,
       onTap: tap,
+      onLongPress: showActions,
+      onLongPressHint: onArchive == null
+          ? l10n.shellCopySessionId
+          : [l10n.shellCopySessionId, l10n.shellArchive].join(l10n.shellSemanticsSeparator),
       excludeSemantics: true,
       child: Pressable(
         scale: 0.985,
@@ -431,6 +605,7 @@ class AgentSessionTile extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: tap,
+            onLongPress: showActions,
             customBorder: shape,
             mouseCursor: desktop ? SystemMouseCursors.click : null,
             hoverColor: desktop ? desktopHoverFill(context) : null,

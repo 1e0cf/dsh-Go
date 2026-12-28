@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:dsh_client/src/hive/node.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:test/test.dart';
 
 const key = 'claude/s1';
@@ -28,7 +29,10 @@ class _Socket extends StreamView<dynamic> implements WebSocket {
   @override
   void add(dynamic data) {
     final message = jsonDecode(data as String);
-    if (message is List<Object?>) return link!.receive(message);
+    if (message is List<Object?>) {
+      if (host.ignoreOpen && message.first == 'open') return;
+      return link!.receive(message);
+    }
     final request = message as Map<String, Object?>, op = request['op'];
     host.ops.add(op);
     void answer(Object? result) => send({'id': request['id'], 'ok': true, 'result': result});
@@ -77,6 +81,7 @@ class _Host {
   final ops = <Object?>[];
   final events = <Object?>[];
   var bytes = 0;
+  var ignoreOpen = false;
   String? already;
   Map<String, Object?>? attachFields;
   late _Socket socket;
@@ -157,12 +162,93 @@ void main() {
     expect((pushed.last as AgentClosedPush).reason, 'ended');
   });
 
+  test('#4009 a turn starting after the view outranks its idle snapshot, including a feed reset', () async {
+    final host = _Host()..attachFields = {'instanceId': 'i1', 'activeTurn': null, 'status': 'idle'};
+    const idle = {'type': 'host.state', 'instanceId': 'i1', 'activeTurn': null, 'lastTurnToken': 2};
+    host.tell(idle);
+    host.tell({'type': 'turn.start', 'turn': 3});
+    final channel = host.channel(), pushed = <AgentEventsPush>[];
+    channel.pushes.listen((push) => pushed.add(push as AgentEventsPush));
+    final live = await channel.attach(key);
+    expect(live.idle, isFalse);
+    await settle();
+    host.node.feed('s/$key').restart('new', 50);
+    host.tell(idle);
+    host.tell({'type': 'turn.start', 'turn': 4});
+    await settle();
+    expect(pushed.last.events.last['turn'], 4);
+    expect(pushed.last.endedTurn, isNull);
+  });
+
+  test('#4009 a newer feed ending outranks an active snapshot', () async {
+    final host = _Host()..attachFields = {'instanceId': 'i1', 'activeTurn': {'turnToken': 2}, 'status': 'running'};
+    host.tell({'type': 'turn.start', 'turn': 3});
+    host.tell({'type': 'host.state', 'instanceId': 'i1', 'activeTurn': null, 'lastTurnToken': 3});
+    final channel = host.channel();
+    final idle = await channel.attach(key);
+    expect(idle.idle, isTrue);
+    expect(idle.session.turn, isNull);
+  });
+
+  test('#4009 feed idle belongs only to its turn, not subsequent deltas', () async {
+    final host = _Host()..say('ready');
+    final channel = host.channel(), pushed = <AgentEventsPush>[];
+    channel.pushes.listen((push) => pushed.add(push as AgentEventsPush));
+    await channel.attach(key);
+    await settle();
+    host.tell({'type': 'host.state', 'instanceId': 'i1', 'activeTurn': null, 'lastTurnToken': 4});
+    await settle();
+    expect(pushed.last.endedTurn, (instanceId: 'i1', turnToken: 4));
+    host.say('between');
+    await settle();
+    expect(pushed.last.endedTurn, isNull);
+    host.tell({'type': 'turn.start', 'turn': 5});
+    await settle();
+    expect(pushed.last.endedTurn, isNull);
+    host.tell({'type': 'host.state', 'instanceId': 'i1', 'activeTurn': {'turn': 5, 'turnToken': 5}});
+    await settle();
+    expect(pushed.last.turn, (instanceId: 'i1', turnToken: 5));
+    host.tell({'type': 'turn.start', 'turn': 6});
+    await settle();
+    expect(pushed.last.turn, isNull);
+  });
+
   test('a session that is gone when it is read says so', () async {
-    final channel = _Host().channel();
+    final host = _Host(), channel = host.channel();
     await expectLater(
       channel.attach(key),
       throwsA(isA<DshRemoteException>().having((e) => e.code, 'code', 'agent-backends/not-live')),
     );
+    // The same session may have been resumed on another device.
+    host.say('resumed');
+    expect(texts((await channel.attach(key)).events), ['resumed']);
+  });
+
+  test('a stalled history subscription times out and can be retried on the same link', () {
+    fakeAsync((clock) {
+      final host = _Host()
+        ..ignoreOpen = true
+        ..say('history');
+      final channel = AgentChannel(() async => host.socket = _Socket(host));
+      final errors = <Object>[];
+      for (var i = 0; i < 2; i++) {
+        unawaited(channel.attach(key).then<void>((_) => fail('unexpected feed'), onError: errors.add));
+      }
+      clock.elapse(const Duration(seconds: 91));
+      expect(errors, hasLength(2));
+      expect(
+        errors,
+        everyElement(isA<DshTransportException>().having((e) => e.message, 'message', contains('timed out'))),
+      );
+      host.ignoreOpen = false;
+      AgentAttachment? attachment;
+      channel.attach(key).then((a) => attachment = a);
+      clock.elapse(Duration.zero);
+      expect(texts(attachment!.events), ['history']);
+      expect(host.ops, ['link', 'attach', 'attach', 'attach']);
+      unawaited(channel.dispose());
+      clock.flushMicrotasks();
+    });
   });
 
   test('an older Host is read as before, and asked about links once', () async {

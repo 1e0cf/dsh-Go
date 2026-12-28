@@ -41,6 +41,18 @@ const isObj = v => typeof v === 'object' && v !== null && !Array.isArray(v);
 const genId = prefix => `${prefix}_${randomBytes(8).toString('hex')}`;
 const nowSec = () => Math.floor(Date.now() / 1000);
 
+function rememberToolSignature(store, id, name, signature) {
+  if (typeof signature === 'string' && signature) store?.set(id, signature, name);
+  else store?.delete?.(id, name); // An unsigned call can reuse a previous ID.
+}
+
+function replayToolSignature(store, call) {
+  const cached = store?.get(call.id, call.name);
+  // Older clients omit this field. An explicit mismatch belongs to a different call.
+  const echoed = call.thoughtSignature ?? call.echoedSignature;
+  return echoed && echoed !== cached ? undefined : cached;
+}
+
 function safeParseJsonObj(raw) {
   if (isObj(raw)) return raw;
   if (typeof raw !== 'string' || !raw.trim()) return {};
@@ -482,8 +494,12 @@ function decodeOpenAIChatRequest(body, opts = {}) {
           const id = tc.id || genId('call');
           const name = tc.function?.name || tc.name || 'tool';
           const argsStr = stringifyArgs(tc.function?.arguments ?? tc.arguments);
+          const echoed = tc.extra_content?.google?.thought_signature;
           callIdToName.set(id, name);
-          parts.push({ type: 'tool_call', id, name, arguments: argsStr, argsObj: safeParseJsonObj(argsStr) });
+          parts.push({
+            type: 'tool_call', id, name, arguments: argsStr, argsObj: safeParseJsonObj(argsStr),
+            ...(typeof echoed === 'string' && echoed ? { echoedSignature: echoed } : {}),
+          });
         }
       }
       pushMessage(messages, 'assistant', parts);
@@ -605,10 +621,13 @@ function decodeGeminiRequest(body, opts = {}) {
       } else if (isObj(part.functionResponse)) {
         const fr = part.functionResponse;
         const name = fr.name || 'tool';
+        const queue = callQueueByName.get(name);
         let id = fr.id;
-        if (!id) {
-          const queue = callQueueByName.get(name);
-          id = queue?.shift() || genId('call');
+        if (!id) id = queue?.shift() || genId('call');
+        else if (queue) {
+          // A later result without an ID must not reuse this call.
+          const index = queue.indexOf(id);
+          if (index >= 0) queue.splice(index, 1);
         }
         const resp = fr.response;
         let isError = false;
@@ -625,7 +644,11 @@ function decodeGeminiRequest(body, opts = {}) {
         } else if (resp !== undefined) {
           text = String(resp);
         }
-        parts.push({ type: 'tool_result', id, name, content: text, isError });
+        // Antigravity can put results inside model content. Split at the
+        // result so surrounding assistant text and calls keep their roles.
+        pushMessage(messages, role, parts);
+        parts.length = 0;
+        pushMessage(messages, 'user', [{ type: 'tool_result', id, name, content: text, isError }]);
       }
     }
     pushMessage(messages, role, parts);
@@ -664,8 +687,12 @@ function decodeGeminiRequest(body, opts = {}) {
   const genCfg = body.generationConfig ?? body.generation_config ?? {};
   const thinkCfg = genCfg.thinkingConfig ?? genCfg.thinking_config;
   let reasoning;
-  if (isObj(thinkCfg) && typeof thinkCfg.thinkingBudget === 'number' && thinkCfg.thinkingBudget > 0) {
-    reasoning = { budgetTokens: thinkCfg.thinkingBudget, effort: budgetToEffort(thinkCfg.thinkingBudget) };
+  const budget = thinkCfg?.thinkingBudget ?? thinkCfg?.thinking_budget;
+  const level = thinkCfg?.thinkingLevel ?? thinkCfg?.thinking_level;
+  if (typeof budget === 'number' && budget > 0) {
+    reasoning = { budgetTokens: budget, effort: budgetToEffort(budget) };
+  } else if (typeof level === 'string' && /^(minimal|low|medium|high)$/i.test(level)) {
+    reasoning = { effort: level.toLowerCase() };
   }
 
   return {
@@ -737,11 +764,16 @@ function encodeOpenAIChatRequest(ir, opts = {}) {
         content: textParts.length > 0 ? textParts.map(p => p.text).join('') : null,
       };
       if (toolCalls.length > 0) {
-        entry.tool_calls = toolCalls.map(tc => ({
-          id: tc.id,
-          type: 'function',
-          function: { name: tc.name, arguments: tc.arguments || '{}' },
-        }));
+        entry.tool_calls = toolCalls.map(tc => {
+          // The gateway supplies a Chat store only on Google's official endpoint.
+          const signature = replayToolSignature(opts.googleChatSignatures, tc);
+          return {
+            id: tc.id,
+            type: 'function',
+            function: { name: tc.name, arguments: tc.arguments || '{}' },
+            ...(signature ? { extra_content: { google: { thought_signature: signature } } } : {}),
+          };
+        });
       }
       messages.push(entry);
     }
@@ -972,7 +1004,7 @@ function encodeGeminiRequest(ir, opts = {}) {
           parts.push({ text: `[image: ${p.url}]` });
         }
       } else if (p.type === 'tool_call') {
-        const sig = p.thoughtSignature ?? sigStore?.get(p.id);
+        const sig = p.thoughtSignature ?? replayToolSignature(sigStore, p);
         parts.push({
           functionCall: {
             ...(p.id ? { id: p.id } : {}),
@@ -1120,6 +1152,7 @@ function decodeResponse(protocol, body, opts = {}) {
       const id = tc.id || genId('call');
       const name = tc.function?.name || 'tool';
       const argsStr = stringifyArgs(tc.function?.arguments);
+      rememberToolSignature(opts.googleChatSignatures, id, name, tc.extra_content?.google?.thought_signature);
       out.toolCalls.push({ id, name, arguments: argsStr, argsObj: safeParseJsonObj(argsStr) });
     }
     out.finishReason = normalizeFinishReason(choice?.finish_reason, out.toolCalls.length > 0);
@@ -1200,11 +1233,12 @@ function decodeResponse(protocol, body, opts = {}) {
         out.text += part.text;
       } else if (isObj(part.functionCall)) {
         const id = part.functionCall.id || genId('call');
+        const name = part.functionCall.name || 'tool';
         const argsObj = isObj(part.functionCall.args) ? part.functionCall.args : {};
-        if (sig && sigStore) sigStore.set(id, sig);
+        rememberToolSignature(sigStore, id, name, sig);
         out.toolCalls.push({
           id,
-          name: part.functionCall.name || 'tool',
+          name,
           arguments: JSON.stringify(argsObj),
           argsObj,
           ...(sig ? { thoughtSignature: sig } : {}),
@@ -1441,7 +1475,14 @@ export function createUpstreamStreamDecoder(protocol, opts = {}) {
   };
 
   if (protocol === 'openai') {
-    const openTools = new Map(); // tcIndex -> { id, name }
+    const openTools = new Map(); // tcIndex -> { id, name, signature? }
+    const closeTools = events => {
+      for (const [idx, state] of openTools) {
+        rememberToolSignature(opts.googleChatSignatures, state.id, state.name, state.signature);
+        events.push({ type: 'tool_call_end', index: idx, id: state.id });
+      }
+      openTools.clear();
+    };
     let usageId;
     return {
       push(frame) {
@@ -1494,6 +1535,8 @@ export function createUpstreamStreamDecoder(protocol, opts = {}) {
                 hadToolCalls = true;
                 events.push({ type: 'tool_call_start', index: idx, id, name });
               }
+              const sig = tc.extra_content?.google?.thought_signature;
+              if (opts.googleChatSignatures && typeof sig === 'string' && sig) state.signature ??= sig;
               const argDelta = tc.function?.arguments;
               if (typeof argDelta === 'string' && argDelta.length > 0) {
                 events.push({ type: 'tool_call_delta', index: idx, id: state.id, argumentsDelta: argDelta });
@@ -1502,10 +1545,7 @@ export function createUpstreamStreamDecoder(protocol, opts = {}) {
           }
           if (choice.finish_reason) {
             // Defer terminal finish until [DONE]/EOF so trailing stream_options usage chunk is captured.
-            for (const [idx, state] of openTools) {
-              events.push({ type: 'tool_call_end', index: idx, id: state.id });
-            }
-            openTools.clear();
+            closeTools(events);
             pendingFinishReason = normalizeFinishReason(choice.finish_reason, hadToolCalls);
           }
         }
@@ -1515,10 +1555,7 @@ export function createUpstreamStreamDecoder(protocol, opts = {}) {
         if (finished || !started) return [];
         finished = true;
         const events = [];
-        for (const [idx, state] of openTools) {
-          events.push({ type: 'tool_call_end', index: idx, id: state.id });
-        }
-        openTools.clear();
+        closeTools(events);
         events.push({ type: 'finish', reason: normalizeFinishReason(pendingFinishReason ?? 'stop', hadToolCalls) });
         return events;
       },
@@ -1737,10 +1774,11 @@ export function createUpstreamStreamDecoder(protocol, opts = {}) {
               events.push({ type: 'text_delta', text: part.text });
             } else if (isObj(part.functionCall)) {
               const id = part.functionCall.id || genId('call');
-              if (sig && sigStore) sigStore.set(id, sig);
+              const name = part.functionCall.name || 'tool';
+              rememberToolSignature(sigStore, id, name, sig);
               const idx = toolSeq++;
               hadToolCalls = true;
-              events.push({ type: 'tool_call_start', index: idx, id, name: part.functionCall.name || 'tool', ...(sig ? { thoughtSignature: sig } : {}) });
+              events.push({ type: 'tool_call_start', index: idx, id, name, ...(sig ? { thoughtSignature: sig } : {}) });
               events.push({ type: 'tool_call_delta', index: idx, id, argumentsDelta: JSON.stringify(part.functionCall.args ?? {}) });
               events.push({ type: 'tool_call_end', index: idx, id });
             }

@@ -5,7 +5,9 @@
 // Goose) are masks drawn in the text colour, so they turn with the theme.
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../state/agent_avatar_state.dart';
 import '../../theme/theme.dart';
 import '../empty_actions.dart' show quietCardRim, quietChipFill;
 
@@ -26,6 +28,28 @@ import '../empty_actions.dart' show quietCardRim, quietChipFill;
   };
   if (name == null) return null;
   return (asset: 'assets/agents/$name.png', mono: const {'opencode', 'pi', 'goose'}.contains(name));
+}
+
+/// A locally chosen image takes precedence even for a custom agent with a bundled mark.
+Widget agentAvatarOr(String? id, double size, Widget fallback) {
+  if (id == null || !id.startsWith('acp:custom-')) return fallback;
+  return Consumer(
+    builder: (context, ref, _) {
+      final bytes = ref.watch(agentAvatarProvider(id)).value;
+      if (bytes == null) return fallback;
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.26),
+        child: Image.memory(
+          bytes,
+          width: size,
+          height: size,
+          filterQuality: FilterQuality.medium,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => fallback,
+        ),
+      );
+    },
+  );
 }
 
 /// An agent's mark on a [size] tile: the host sheet's rows use 30, the new
@@ -108,7 +132,7 @@ class AgentMark extends StatelessWidget {
         ),
         child: SizedBox.square(
           dimension: size,
-          child: Center(child: child),
+          child: Center(child: agentAvatarOr(id, size * 0.9, child)),
         ),
       ),
     );
@@ -131,8 +155,9 @@ class AgentGlyph extends StatelessWidget {
     final theme = Theme.of(context);
     final ink = color ?? theme.colorScheme.onSurface;
     final mark = agentMarkOf(id, label: label);
+    final Widget fallback;
     if (mark == null) {
-      return Text(
+      fallback = Text(
         AgentMark.lettersFor(label),
         textScaler: TextScaler.noScaling,
         style: theme.textTheme.labelMedium?.copyWith(
@@ -142,15 +167,17 @@ class AgentGlyph extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       );
+    } else {
+      fallback = Image.asset(
+        mark.asset,
+        width: size,
+        height: size,
+        filterQuality: FilterQuality.medium,
+        color: mark.mono ? ink : null,
+        colorBlendMode: mark.mono ? BlendMode.srcIn : null,
+        excludeFromSemantics: true,
+      );
     }
-    return Image.asset(
-      mark.asset,
-      width: size,
-      height: size,
-      filterQuality: FilterQuality.medium,
-      color: mark.mono ? ink : null,
-      colorBlendMode: mark.mono ? BlendMode.srcIn : null,
-      excludeFromSemantics: true,
-    );
+    return agentAvatarOr(id, size, fallback);
   }
 }

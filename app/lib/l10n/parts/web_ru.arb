@@ -2,6 +2,8 @@
   "webTitle": "DSH Web",
   "webSshAppOnly": "Адреса через SSH-туннель открываются только в приложении",
   "webRelayUnavailable": "Через ретрансляцию DSH Remote веб-версия недоступна — откройте её на том компьютере",
+  "webMissingStructuredClone": "Плагины не загрузились из-за отсутствия structuredClone. Обновите Android System WebView и снова откройте страницу.",
+  "webWindowsUnavailable": "Не удалось открыть DSH Web на этом компьютере. Проверьте, установлена ли среда выполнения Microsoft Edge WebView2.",
   "webSshHost": "SSH-хост",
   "webLocalAppOnly": "Локальная ссылка содержит токен запуска и открывается только в приложении",
   "webEngineStatus": "Статус движка",

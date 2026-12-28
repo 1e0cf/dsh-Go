@@ -82,6 +82,9 @@ class _Room {
   void ready() =>
       page.channels['DshCompanion']!.onMessageReceived(const JavaScriptMessage(message: '{"type":"ready"}'));
 
+  void contextLost() =>
+      page.channels['DshCompanion']!.onMessageReceived(const JavaScriptMessage(message: '{"type":"contextLost"}'));
+
   Future<void> cover(WidgetTester tester) async {
     unawaited(
       navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('memory')))),
@@ -112,6 +115,53 @@ void main() {
   tearDown(() {
     IslandPlatform.instance = previousPlatform;
     root.deleteSync(recursive: true);
+  });
+
+  testWidgets('#4157 context loss waits for a visible room before offering retry', (tester) async {
+    final room = _Room(root, identified: true);
+    await room.open(tester);
+    room.ready();
+    room.islands.calls.clear();
+    room.contextLost();
+    await tester.pump(const Duration(seconds: 39));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(minutes: 1));
+    expect(room.failures, isEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 39));
+    expect(room.islands.calls, ['pause', 'resume']);
+    expect(room.commands, ['resume', 'pause'], reason: 'resume the WebView but not its lost WebGL renderer');
+    expect(room.failures, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(room.failures, ['timeout']);
+    await room.close(tester);
+  });
+
+  testWidgets('#4157 recovery, leaving and pack changes cancel pending retry prompts', (tester) async {
+    final room = _Room(root);
+    await room.open(tester);
+    room.ready();
+    room.contextLost();
+    await tester.pump(const Duration(seconds: 20));
+    room.ready();
+    await tester.pump(const Duration(minutes: 1));
+    expect(room.readyCount, 2);
+    expect(room.commands, ['resume', 'pause', 'resume']);
+    expect(room.failures, isEmpty);
+    room.contextLost();
+    await room.close(tester);
+    await tester.pump(const Duration(minutes: 1));
+    expect(room.failures, isEmpty);
+
+    final next = _Room(root);
+    await next.open(tester);
+    next.ready();
+    next.contextLost();
+    await tester.runAsync(CompanionPackStore(root).remove);
+    next.contextLost(); // A late callback from the retired model.
+    await tester.pump(const Duration(minutes: 1));
+    expect(next.failures, ['pack changed']);
+    await next.close(tester);
   });
 
   testWidgets('a pause before ready is applied when the real stage becomes ready', (tester) async {

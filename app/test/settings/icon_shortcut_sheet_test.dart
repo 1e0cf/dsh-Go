@@ -8,12 +8,15 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:dsh_app/links/launcher_entries.dart';
 import 'package:dsh_app/runtime/runtime_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/app_icon_state.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/icon_shortcut_state.dart';
 import 'package:dsh_app/ui/settings/appearance/icon_shortcut_sheet.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodCall, MethodChannel, StandardMethodCodec;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,16 +27,20 @@ class _Channel extends IconShortcutChannel {
 
   PinRequest answer;
   final pins = <(String, Uint8List)>[];
+  RecentShortcut? target;
   final _events = StreamController<void>.broadcast();
   int settings = 0;
 
   @override
   Stream<void> get pinned => _events.stream;
+  @override
+  Stream<void> chatPinned(RecentShortcut chat) => _events.stream;
 
   void reportPinned() => _events.add(null);
 
   @override
-  Future<PinRequest> pin(String label, Uint8List png) async {
+  Future<PinRequest> pin(String label, Uint8List png, {RecentShortcut? chat}) async {
+    target = chat;
     pins.add((label, png));
     return answer;
   }
@@ -127,11 +134,78 @@ void main() {
     });
   });
 
+  test('chat pictures retain their destination, update by host and session, and isolate late confirmations', () async {
+    const channel = MethodChannel('dsh/picture_shortcut');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return {'supported': true, 'requested': calls.length != 2, 'updated': calls.length == 2};
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      channel.setMethodCallHandler(null);
+    });
+    final bridge = IconShortcutChannel();
+    const a = RecentShortcut(
+      sessionId: 'session',
+      title: 'Title',
+      host: HostRef.relay('a', name: 'Old'),
+    );
+    const renamed = RecentShortcut(
+      sessionId: 'session',
+      title: 'Other',
+      host: HostRef.relay('a', name: 'New'),
+    );
+    const b = RecentShortcut(sessionId: 'session', title: 'Title', host: HostRef.ssh('a'));
+    const c = RecentShortcut(sessionId: 'other', title: 'Title', host: HostRef.ssh('a'));
+    final events = <String>[];
+    for (final subscription in [
+      bridge.pinned.listen((_) => events.add('app')),
+      bridge.chatPinned(a).listen((_) => events.add('a')),
+      bridge.chatPinned(b).listen((_) => events.add('b')),
+    ]) {
+      addTearDown(subscription.cancel);
+    }
+    final png = Uint8List.fromList([137, 80, 78, 71]);
+    expect(await bridge.pin('Icon', png, chat: a), PinRequest.asked);
+    expect(await bridge.pin('Title', png, chat: renamed), PinRequest.updated);
+    await bridge.pin('Icon', png, chat: b);
+    await bridge.pin('Icon', png, chat: c);
+    final args = (calls.first.arguments as Map);
+    expect(calls.first.method, 'pinChat');
+    expect(args['host'], a.host.encode());
+    expect(args['sessionId'], 'session');
+    expect(args['png'], png);
+    final keys = calls.map((c) => (c.arguments as Map)['chatKey']).toList();
+    expect(keys.first, keys[1]);
+    expect(keys.toSet(), hasLength(3));
+    final done = Completer<void>();
+    messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(MethodCall('pinned', keys[1])),
+      (_) => done.complete(),
+    );
+    await done.future;
+    await pumpEventQueue();
+    expect(events, ['a']);
+    expect(await bridge.pin('App', png), PinRequest.asked);
+    expect(calls.last.method, 'pin');
+    expect(calls.last.arguments, {'label': 'App', 'png': png});
+  });
+
   group('sheet', () {
     late _Channel channel;
     late Uint8List picture;
 
-    Future<void> open(WidgetTester tester, {Brightness brightness = Brightness.light, bool pick = true}) async {
+    Future<void> open(
+      WidgetTester tester, {
+      Brightness brightness = Brightness.light,
+      bool pick = true,
+      RecentShortcut? chat,
+      bool Function()? isCurrent,
+      PicturePicker? picker,
+    }) async {
       picture = (await tester.runAsync(() async => _png(await _quarters(600))))!;
       usePhoneSurface(tester);
       await tester.pumpWidget(
@@ -139,14 +213,17 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => Center(
-                child: TextButton(onPressed: () => showIconShortcutSheet(context), child: const Text('open')),
+                child: TextButton(
+                  onPressed: () => showIconShortcutSheet(context, chat: chat, isCurrent: isCurrent),
+                  child: const Text('open'),
+                ),
               ),
             ),
           ),
           brightness: brightness,
           overrides: [
             iconShortcutChannelProvider.overrideWithValue(channel),
-            shortcutPicturePickerProvider.overrideWithValue(() async => picture),
+            shortcutPicturePickerProvider.overrideWithValue(picker ?? () async => picture),
             launcherIconChannelProvider.overrideWithValue(const _Launcher()),
           ],
         ),
@@ -163,6 +240,40 @@ void main() {
     }
 
     setUp(() => channel = _Channel(PinRequest.asked));
+
+    const target = RecentShortcut(sessionId: 's1', title: '我的对话', host: HostRef.ssh('saved'));
+    testWidgets('a chat picture keeps its original target after editing the launcher name', (tester) async {
+      channel.answer = PinRequest.updated;
+      await open(tester, chat: target);
+      expect(find.text('我的对话'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('shortcut-name')), '日程');
+      await tester.tap(find.byKey(const ValueKey('shortcut-add')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pumpAndSettle();
+      expect(channel.pins.single.$1, '日程');
+      expect(channel.target, target);
+      expect(find.byType(IconShortcutSheet), findsNothing);
+      expect(find.text('已更新桌面快捷方式'), findsOneWidget);
+    });
+
+    testWidgets('a host or session change while cropping cancels the pin', (tester) async {
+      var current = true;
+      await open(tester, chat: target, isCurrent: () => current);
+      await tester.tap(find.byKey(const ValueKey('shortcut-add')));
+      current = false;
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pumpAndSettle();
+      expect(channel.pins, isEmpty);
+      expect(find.textContaining('这个对话当前不可用'), findsOneWidget);
+    });
+
+    testWidgets('cancelling the picture picker does not request a chat shortcut', (tester) async {
+      await open(tester, chat: target, picker: () async => null);
+      channel.reportPinned(); // Late confirmation from a previous sheet for the same chat.
+      await tester.pumpAndSettle();
+      expect(channel.pins, isEmpty);
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('shortcut-add'))).onPressed, isNull);
+    });
 
     testWidgets('nothing to add before a picture', (tester) async {
       await open(tester, pick: false);

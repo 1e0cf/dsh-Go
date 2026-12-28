@@ -55,6 +55,7 @@
   "desktopJoinFailed": "参加できませんでした。リンクの期限が切れている可能性があります",
   "desktopHiveRooms": "ルーム",
   "desktopHiveActivity": "アクティビティ",
+  "desktopDshNpmMissing": "このパソコンに npm が見つかりません。npm を含む Node.js をインストールし、このパソコンの DSH Go を再起動してからもう一度お試しください。",
   "desktopDshRunning": "稼働中",
   "desktopDshFound": "検出済み",
   "desktopNeedsPart": "コンポーネントが1つ不足しています",

@@ -5,6 +5,8 @@
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:dsh_app/desktop/platform.dart';
+import 'package:dsh_app/state/artifact_files.dart';
 import 'package:dsh_app/state/artifacts.dart';
 import 'package:dsh_app/ui/chat/artifact_preview.dart';
 import 'package:dsh_app/ui/chat/render/code_block.dart';
@@ -18,6 +20,25 @@ import 'package:flutter_test/flutter_test.dart';
 import '../chat/support/harness.dart';
 import 'support/files_harness.dart';
 import 'support/xlsx_builder.dart';
+
+class _DesktopFiles extends ArtifactFiles {
+  _DesktopFiles() : super(connection: null, channel: const FilesChannel());
+
+  final opens = <(String, String, bool)>[];
+
+  @override
+  bool get canFetch => true;
+
+  @override
+  Future<void> open(
+    String sessionId,
+    Artifact artifact, {
+    bool chooser = false,
+    void Function(double?)? onProgress,
+  }) async {
+    opens.add((sessionId, artifact.path, chooser));
+  }
+}
 
 Future<MemoryWorkspace> _open(WidgetTester tester, String rel, {MemoryWorkspace? workspace}) async {
   usePhoneView(tester);
@@ -43,9 +64,30 @@ String _lines(int n) => [for (var i = 1; i <= n; i++) 'line $i'].join('\n');
 void main() {
   setUpAll(loadTestFonts);
 
+  testWidgets('desktop opens the previewed file in its default app only on an explicit click', (tester) async {
+    final wasDesktop = debugDesktop;
+    addTearDown(() => debugDesktop = wasDesktop);
+    debugDesktop = true;
+    final ws = sampleWorkspace();
+    final files = _DesktopFiles();
+    await tester.pumpWidget(
+      filesApp(
+        const FilePreviewPage(sessionId: 's1', path: 'notes 2.txt'),
+        ws,
+        overrides: [artifactFilesProvider.overrideWithValue(files)],
+      ),
+    );
+    await pumpFrames(tester, 8);
+    expect(files.opens, isEmpty);
+    await tester.tap(find.byTooltip('用默认应用打开'));
+    await pumpFrames(tester, 4);
+    expect(files.opens, [('s1', '${ws.root}/notes 2.txt', false)]);
+  });
+
   testWidgets('code: syntax colours, line numbers, pages as you scroll', (tester) async {
     final ws = sampleWorkspace()..write('big.log', _lines(1200));
     await _open(tester, 'big.log', workspace: ws);
+    expect(find.byTooltip('用默认应用打开'), findsNothing);
     expect(find.byType(CodeBlock), findsOneWidget);
     expect(_count(ws, 'read big.log'), 1);
     expect(_text('line 500'), findsWidgets);

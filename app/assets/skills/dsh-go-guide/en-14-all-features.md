@@ -1,6 +1,6 @@
 # All features
 
-Every DSH Web surface has an entry on the phone: tap the round button at the bottom of the chat list to open **All features**, or type `/features` in a chat.
+Tap the round button at the bottom of the chat list to open **All features**, or type `/features` in a chat. If you hide the button, open **All features** under **Capabilities** in Settings.
 
 <!-- nav: chatChats,hubSettingsAllFeatures -->
 `Chats › All features` · [Open](dshgo://open/all-features)

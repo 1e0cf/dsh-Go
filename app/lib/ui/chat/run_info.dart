@@ -7,6 +7,7 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../l10n/question_text.dart';
 import '../../state/chat_state.dart';
 import '../../state/run_activity.dart';
 import '../../state/usage_state.dart';
@@ -309,7 +310,7 @@ RunActivity? runActivityOf(ChatState s) {
   }
 
   if (s.questions.isNotEmpty) {
-    final question = s.questions.first.questions.firstOrNull?.question ?? '';
+    final question = s.questions.first.questions.firstOrNull?.promptText(appL10n) ?? '';
     return make(
       ActivityKind.question,
       appL10n.commonWaitingAnswer,

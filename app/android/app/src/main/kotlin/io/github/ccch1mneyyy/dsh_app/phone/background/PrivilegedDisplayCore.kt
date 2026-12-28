@@ -1703,6 +1703,7 @@ class PrivilegedDisplayCore internal constructor(
             putString(Proto.PREVIEW_STATE, if (busy) "busy" else value.state)
             putLong(Proto.PREVIEW_GENERATION, value.generation)
             putLong(Proto.PREVIEW_SEQUENCE, value.sequence)
+            putLong(Proto.PREVIEW_POLL_MS, value.pollIntervalMs)
             if (!busy) {
                 value.reason?.let { putString(Proto.PREVIEW_REASON, it) }
                 val frame = value.frame
@@ -1773,10 +1774,10 @@ class PrivilegedDisplayCore internal constructor(
             val pixels = IntArray(w * h)
             small.getPixels(pixels, 0, w, 0, 0, w, h)
             if (!preview.changed(ticket, pixels, w, h)) return
-            val output = ByteArrayOutputStream()
-            if (!small.compress(Bitmap.CompressFormat.JPEG, 65, output)) throw Fault("screenshotFailed")
-            val bytes = output.toByteArray()
-            if (bytes.size > BackgroundPreviewState.MAX_BYTES) {
+            val bytes = previewJpeg { quality, output ->
+                if (!small.compress(Bitmap.CompressFormat.JPEG, quality, output)) throw Fault("screenshotFailed")
+            }
+            if (bytes == null) {
                 preview.unavailable(ticket, "frameTooLarge"); return
             }
             preview.publish(ticket, BackgroundPreviewState.Frame(w, h, pixels, bytes), SystemClock.uptimeMillis())

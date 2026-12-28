@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../desktop/platform.dart';
 import '../../l10n/l10n.dart';
 import '../../media/gallery.dart' show imageProviderBytes, mediaChannelProvider;
 import '../../media/video.dart';
@@ -74,8 +75,9 @@ const _remotePdfBytes = 64 * 1024 * 1024;
 
 /// [path] 所在的目录;没有目录部分时为 null(交给会话的工作目录)。
 String? _folderOf(String path) {
-  final cut = path.lastIndexOf('/');
+  final cut = path.lastIndexOf(RegExp(r'[/\\]'));
   if (cut < 0) return null;
+  if (cut == 2 && path[1] == ':') return path.substring(0, 3);
   return cut == 0 ? '/' : path.substring(0, cut);
 }
 
@@ -192,7 +194,8 @@ Future<void> runArtifactAction(
   }
   final messenger = ScaffoldMessenger.maybeOf(context);
   try {
-    final target = await _absolute(ref, sessionId, artifact);
+    // Reveal resolves the original path through the session's stat call itself.
+    final target = action == ArtifactAction.reveal ? artifact : await _absolute(ref, sessionId, artifact);
     if (action == ArtifactAction.copyPath) {
       if (context.mounted) await copyPath(context, target.path);
       return;
@@ -203,6 +206,8 @@ Future<void> runArtifactAction(
         await files.open(sessionId, target);
       case ArtifactAction.openWith:
         await files.open(sessionId, target, chooser: true);
+      case ArtifactAction.reveal:
+        await files.reveal(sessionId, target);
       case ArtifactAction.share:
         if (context.mounted) await shareArtifact(context, sessionId: sessionId, artifact: target);
       case ArtifactAction.save:
@@ -467,6 +472,12 @@ class _ArtifactPreviewPageState extends ConsumerState<ArtifactPreviewPage> {
   }
 
   List<Widget> get _actions => [
+    if (isDesktop && ref.watch(artifactFilesProvider.select((files) => files.canFetch)))
+      GlassIconButton(
+        icon: ArtifactAction.open.icon,
+        tooltip: context.l10n.chatOpenInDefaultApp,
+        onPressed: _openElsewhere,
+      ),
     GlassIconButton(
       icon: ArtifactAction.share.icon,
       tooltip: context.l10n.commonShare,

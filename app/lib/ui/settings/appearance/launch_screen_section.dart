@@ -53,6 +53,7 @@ class _LaunchScreenSectionState extends ConsumerState<LaunchScreenSection> {
     if (_busy) return;
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final videos = ref.read(launchImportProvider).videos;
     setState(() => _busy = true);
     LaunchImportProblem? problem;
     try {
@@ -66,10 +67,10 @@ class _LaunchScreenSectionState extends ConsumerState<LaunchScreenSection> {
       // Once, as it comes in: how much it takes in the app.
       null => bytes == null ? l10n.launchChanged : l10n.launchChangedSize(launchFileSize(bytes)),
       LaunchImportProblem.cancelled => null,
-      LaunchImportProblem.unavailable => l10n.launchUnavailable,
+      LaunchImportProblem.unavailable => videos ? l10n.launchUnavailable : l10n.launchPickerUnavailable,
       LaunchImportProblem.tooLarge => l10n.launchTooLarge,
       LaunchImportProblem.overLimit => l10n.launchOverLimit,
-      LaunchImportProblem.unsupported => l10n.launchUnsupported,
+      LaunchImportProblem.unsupported => videos ? l10n.launchUnsupported : l10n.wallpaperUnsupported,
       LaunchImportProblem.unreadable => l10n.launchUnreadable,
     };
     if (text != null) messenger?.showBriefNotice(text);
@@ -131,7 +132,10 @@ class _LaunchScreenSectionState extends ConsumerState<LaunchScreenSection> {
                   value: custom.sound,
                   onChanged: (v) => unawaited(notifier.setSound(v)),
                 ),
-              SettingsTile(title: l10n.launchReplace, onTap: _busy ? null : () => unawaited(_choose())),
+              SettingsTile(
+                title: ref.watch(launchImportProvider).videos ? l10n.launchReplace : l10n.wallpaperReplace,
+                onTap: _busy ? null : () => unawaited(_choose()),
+              ),
             ],
           ),
         ),

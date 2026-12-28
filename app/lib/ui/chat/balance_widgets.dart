@@ -410,7 +410,8 @@ class LowBalanceBanner extends ConsumerWidget {
                     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                       SnackBar(
                         content: Text(l10n.viewBalanceBannerHidden),
-                        persist: true,
+                        persist: false,
+                        duration: const Duration(milliseconds: 1500),
                         action: SnackBarAction(
                           label: l10n.viewBalanceTurnOff,
                           onPressed: () => unawaited(balance.setThreshold(0)),

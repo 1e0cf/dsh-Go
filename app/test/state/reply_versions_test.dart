@@ -7,6 +7,7 @@ import 'package:dsh_app/state/reply_versions_state.dart';
 import 'package:dsh_app/state/session_search.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
+import 'package:dsh_app/ui/workspace/workspace_actions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -243,6 +244,7 @@ void main() {
     host.seedSession('b', 'Edited', time.add(const Duration(seconds: 1)));
     final original = host.seedWorkspace('/root/original', sessionIds: ['a']);
     final edited = host.seedWorkspace('/root/edited', sessionIds: ['b']);
+    final both = host.seedWorkspace('/root/both', sessionIds: ['a', 'b']);
     final container = open(await connect(host));
     final versions = container.read(replyVersionsProvider.notifier);
     await fork(versions, 'a', 10, 'b', childSeq: 14);
@@ -252,6 +254,12 @@ void main() {
     expect(container.read(drawerScopeProvider)!.sessions.map((s) => s.sessionId), ['b', 'a']);
     expect(drawerSelectableIds(blocks(container)), ['b']);
     expect(drawerSelectableIds(blocks(container, filter: DrawerFilter.running)), ['a']);
+
+    final counts = container.read(workspaceCountsProvider);
+    expect(counts[null], 1);
+    expect(counts[original['workspaceId']], 1);
+    expect(counts[edited['workspaceId']], 1);
+    expect(counts[both['workspaceId']], 1);
 
     final prefs = container.read(workspacePrefsProvider.notifier);
     await prefs.select(original['workspaceId'] as String);

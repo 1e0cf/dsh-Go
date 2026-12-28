@@ -40,6 +40,7 @@ fun main(args: Array<String>) {
     }
     val logs = Collections.synchronizedList(mutableListOf<String>())
     val methods = mutableListOf<Boolean>()
+    val spawns = mutableListOf<Boolean>()
     val exits = Collections.synchronizedList(mutableListOf<Int>())
     val done = CountDownLatch(1)
     val child = ProcessBuilder("/bin/sleep", "45").directory(if (owned) root else other).apply {
@@ -59,6 +60,7 @@ fun main(args: Array<String>) {
         "/usr/bin/env", "-i", "{GUEST_ENV}", "startup-probe-command"
     )), root, object : DshProcess.Listener {
         override fun onLog(line: String, stream: String, storageLine: String) { logs += line }
+        override fun onSpawned(source: DshProcess) { spawns += source.launchDiagnostics.spawned }
         override fun onReady(source: DshProcess, baseUrl: String, token: String) {}
         override fun onStartupFailure(source: DshProcess) {}
         override fun onExit(source: DshProcess, code: Int, expected: Boolean) { exits += code; done.countDown() }
@@ -77,6 +79,7 @@ fun main(args: Array<String>) {
         fun expect(value: Boolean, message: String) { if (!value) errors += message }
         expect(runtime.executionMode == null, "an exited or rejected launch reported a current process")
         expect(runtime.launchDiagnostics.spawned == (failure == null), "spawn fact did not match the actual fixture child")
+        expect(spawns == if (shouldLaunch) listOf(true) else emptyList<Boolean>(), "unexpected spawn marks: $spawns")
         expect(runtime.launchDiagnostics.selectedMode == if (case == "direct-unknown") "direct" else "proot", "selected method mismatch")
         if (case == "safe-unknown") expect(runtime.launchDiagnostics.fallbackReason == "safeRecovery", "safe recovery reason was lost")
         if (case == "l2s-fallback-unknown") expect(runtime.launchDiagnostics.fallbackReason == "incompatibleFiles", "incompatible files reason was lost")

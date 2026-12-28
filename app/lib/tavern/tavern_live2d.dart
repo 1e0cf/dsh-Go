@@ -9,7 +9,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -29,25 +28,6 @@ final tavernCompanionPackProvider = Provider<Future<Directory> Function()>(
 
 /// The pack that comes inside the app, if this build has one.
 final tavernBundledPackProvider = Provider<Future<Uint8List?> Function()>((ref) => loadBundledCompanionPack);
-
-/// A zip the person picks, copied where the unzipper can seek (picks may be
-/// content URIs); null when backed out. The caller deletes it.
-final tavernLive2dPickerProvider = Provider<Future<File?> Function()>(
-  (ref) => () async {
-    final picked = await FilePicker.pickFile();
-    if (picked == null) return null;
-    final temp = File(
-      '${(await getTemporaryDirectory()).path}/tavern-live2d-${DateTime.now().microsecondsSinceEpoch}.zip',
-    );
-    final sink = temp.openWrite();
-    try {
-      await sink.addStream(picked.readAsByteStream());
-    } finally {
-      await sink.close();
-    }
-    return temp;
-  },
-);
 
 /// The runtime a pack must carry (the companion's pin; tests bring their own).
 final tavernLive2dRuntimeProvider = Provider<String>((ref) => companionRuntimeDigest);

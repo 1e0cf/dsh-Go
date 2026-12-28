@@ -143,7 +143,7 @@ abstract final class NativeLimits {
   static const panelsPerPlugin = 4;
 
   /// The status line's text.
-  static const stripTextMax = 24;
+  static const stripTextMax = 60;
 
   /// A toast.
   static const toastMax = 40;

@@ -8,11 +8,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../state/commands_state.dart';
 import '../../state/usage_state.dart';
 import '../../state/subscriptions_state.dart';
 import '../../state/providers_state.dart';
 import '../common/app_sheet.dart';
 import '../common/sheet_title_bar.dart';
+import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'balance_widgets.dart';
 
@@ -66,11 +68,17 @@ Color contextTone(BuildContext context, double fraction) {
 }
 
 /// 用量弹层:上下文窗口、本对话的 token、DeepSeek 余额。
-Future<void> showUsageSheet(BuildContext context, {required String sessionId, ModelSelection? model, String? speed}) {
+Future<void> showUsageSheet(
+  BuildContext context, {
+  required String sessionId,
+  ModelSelection? model,
+  String? speed,
+  VoidCallback? onCompact,
+}) {
   return showAppSheet<void>(
     context,
     isScrollControlled: true,
-    builder: (context) => UsageSheet(sessionId: sessionId, model: model, speed: speed),
+    builder: (context) => UsageSheet(sessionId: sessionId, model: model, speed: speed, onCompact: onCompact),
   );
 }
 
@@ -86,7 +94,9 @@ Future<void> showUsageSheet(BuildContext context, {required String sessionId, Mo
 ///     本对话 …          DeepSeek 余额 …
 /// ```
 class UsageSheet extends ConsumerWidget {
-  const UsageSheet({super.key, required this.sessionId, this.model, this.speed});
+  const UsageSheet({super.key, required this.sessionId, this.model, this.speed, this.onCompact});
+
+  final VoidCallback? onCompact;
 
   final String sessionId;
   final ModelSelection? model;
@@ -100,6 +110,12 @@ class UsageSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final usage = ref.watch(sessionUsageProvider(sessionId));
+    final canCompact =
+        onCompact != null &&
+        usage.contextNearlyFull &&
+        ref
+            .watch(slashCommandsProvider(sessionId))
+            .any((c) => c.name == 'compact' && c.kind == SlashCommandKind.host && c.hint == null);
     final pricing = model == null ? null : knownPricing['${model!.provider}/${model!.model}'];
     final subscription = Subscription.fromWire(model?.provider);
     return SafeArea(
@@ -113,6 +129,16 @@ class UsageSheet extends ConsumerWidget {
             SheetTitleBar(l10n.activityUsage),
             SessionUsageSections(usage: usage, pricing: pricing, speed: speed, sheet: true, margin: _margin),
             const SizedBox(height: 16),
+            if (canCompact)
+              TextButton.icon(
+                key: const ValueKey('usage-compact'),
+                icon: const Icon(AppIcons.compact),
+                label: Text('${l10n.stateCompactLabel} /compact'),
+                onPressed: () {
+                  Navigator.pop(context);
+                  onCompact!();
+                },
+              ),
             if (subscription == null)
               BalanceCard(title: l10n.activityUsageBalance, margin: _margin)
             else if (subscription != Subscription.chatgptOfficial)
@@ -404,7 +430,7 @@ class _ContextSection extends StatelessWidget {
                     style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
                   ),
                 ],
-                if (fraction > 0.85) ...[
+                if (usage.contextNearlyFull) ...[
                   const SizedBox(height: 6),
                   Text(l10n.activityUsageContextFull, style: theme.textTheme.bodySmall?.copyWith(color: dsh.warning)),
                 ],

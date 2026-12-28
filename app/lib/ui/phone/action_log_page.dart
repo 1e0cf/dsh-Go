@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../l10n/phone_tools.dart';
 import '../../state/phone_state.dart';
 import '../common/list_page_row.dart';
 import '../features/feature_kit.dart';
@@ -11,26 +12,10 @@ import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 
-/// Chinese name of a phone tool (`tap`, `mcp__phone__tap`, …).
+/// Localized name of a phone tool (`tap`, `mcp__phone__tap`, …).
 String phoneToolLabel(String tool) {
   final name = tool.startsWith('mcp__phone__') ? tool.substring('mcp__phone__'.length) : tool;
-  return switch (name) {
-    'screen' => appL10n.phoneToolScreen,
-    'collect' => appL10n.phoneToolCollect,
-    'tap' => appL10n.phoneToolTap,
-    'type' => appL10n.phoneToolType,
-    'scroll' => appL10n.phoneToolScroll,
-    'key' => appL10n.phoneToolKey,
-    'tap_xy' => appL10n.phoneToolTapCoordinates,
-    'handoff' => appL10n.phoneToolHandoff,
-    'open' => appL10n.phoneToolOpenApp,
-    'apps' => appL10n.phoneToolListApps,
-    'intent' => appL10n.phoneToolIntent,
-    'notify' => appL10n.phoneToolNotify,
-    'clipboard' => appL10n.phoneToolClipboard,
-    '' => appL10n.phoneToolAction,
-    _ => name,
-  };
+  return name.isEmpty ? appL10n.phoneToolAction : phoneActionLabel(name) ?? name;
 }
 
 String phoneDecisionLabel(PhoneLogEntry e) => switch (e.decision) {

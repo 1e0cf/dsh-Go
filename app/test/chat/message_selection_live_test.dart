@@ -3,7 +3,10 @@
 // finger comes down on it or the writing stops: each delta would otherwise
 // make the region sort the whole reply's pieces again.
 
+import 'package:dsh_app/feel/feel.dart';
+import 'package:dsh_app/ui/chat/render/markdown_body.dart';
 import 'package:dsh_app/ui/chat/widgets/message_selection.dart';
+import 'package:dsh_app/ui/chat/widgets/thinking_pill.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout, kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -81,6 +84,68 @@ void main() {
     await _hold(tester, tester.getCenter(find.byKey(const ValueKey('text'))));
     await _copyFromToolbar(tester);
     expect(copied, ['beta']);
+  });
+
+  for (final enabled in [true, false]) {
+    testWidgets('#4105 a selection copy gives one tap only with haptics enabled ($enabled)', (tester) async {
+      Feel.debugReset(native: true);
+      addTearDown(Feel.debugReset);
+      Feel.prefs.value = FeelPrefs(haptics: enabled);
+      final beats = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(const MethodChannel('dsh/feel'), (call) async {
+        if (call.method == 'haptic') beats.add('${call.arguments}');
+        return null;
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') beats.add('${call.arguments}');
+        return null;
+      });
+      await tester.pumpWidget(_message(_words, live: false));
+      await _hold(tester, tester.getCenter(find.byKey(const ValueKey('text'))));
+      await tester.pumpAndSettle();
+      beats.clear();
+      await _copyFromToolbar(tester);
+      expect(beats, enabled ? ['tap'] : isEmpty);
+
+      // The message menu supplies its own feedback. Don't stack another tap on it.
+      await tester.pumpWidget(
+        testApp(
+          const Scaffold(
+            body: MessageSelection(text: _words, onMore: Feel.press, child: Text(_words)),
+          ),
+        ),
+      );
+      await _hold(tester, tester.getCenter(find.text(_words)));
+      await tester.pumpAndSettle();
+      beats.clear();
+      await tester.tap(find.widgetWithText(TextSelectionToolbarTextButton, '更多'));
+      await tester.pumpAndSettle();
+      expect(beats, enabled ? ['press'] : isEmpty);
+    });
+  }
+
+  testWidgets('#4156 tapping Thinking dismisses the message toolbar and expands in one tap', (tester) async {
+    await tester.pumpWidget(
+      testApp(
+        const Scaffold(
+          body: Column(
+            children: [
+              ThinkingPill(reasoning: 'Review the request.'),
+              SizedBox(height: 160),
+              MessageSelection(text: _words, child: Text(_words)),
+            ],
+          ),
+        ),
+      ),
+    );
+    await _hold(tester, tester.getCenter(find.text(_words)));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextSelectionToolbar), findsOneWidget);
+    await tester.tap(find.text('思考'));
+    await pumpFrames(tester, 8);
+    expect(find.byType(MarkdownBody), findsOneWidget);
+    expect(find.byType(TextSelectionToolbar), findsNothing);
   });
 
   testWidgets('so does a double tap', (tester) async {

@@ -328,7 +328,16 @@ internal class AskBarView(
         }
     }
 
+    fun offerDraft(open: (String) -> Unit) {
+        setStatus(AppStrings.get(context, R.string.pet_ask_open_draft), error = true)
+        status.setOnClickListener {
+            input.text?.toString()?.takeIf { it.isNotBlank() }?.let(open)
+        }
+    }
+
     override fun setStatus(text: String?, error: Boolean) {
+        status.setOnClickListener(null)
+        status.isClickable = false
         status.text = text
         status.setTextColor(if (error) palette.danger else palette.muted)
         status.visibility = if (text == null) GONE else VISIBLE

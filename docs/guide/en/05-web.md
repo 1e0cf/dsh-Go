@@ -11,6 +11,8 @@ Under **Home**, choose **Native** or **Web** to switch right away. You can also 
 
 Going to Web brings the current chat along, or starts a new one in Web if none is open. Coming back brings the chat you were viewing in Web. DSH Web on a DSH Remote host is the exception: it opens on its home page without the chat, and switching back doesn't bring back the chat you viewed there.
 
+On Windows, the built-in engine on **This computer** opens DSH Web in a separate WebView2 window. You can also open a plugin’s Web interface from its details page. Closing that window leaves the app open. Changing chats inside the Web window does not switch the native chat. Switching hosts closes the Web window.
+
 ## App features in Web mode
 
 Tap the app logo at the top left of the page (above the sidebar on wide screens, at the top right when the engine isn't running) to open the DSH menu:
@@ -38,6 +40,8 @@ In the native interface, opens the current host's DSH Web without changing your 
 Further down **Interface** are DSH Web's own options, kept in the current host's engine and read only by DSH Web: under **Web display**, **Show coding view**, how work steps show and when they fold, and performance and usage; under **Web sending**, how messages send while the AI works and how links open. They appear once a host is connected.
 
 ## If it won't open
+
+- **This computer** on Windows needs the built-in engine running and Microsoft Edge WebView2 Runtime installed.
 
 - **This phone**: if the engine isn't running, tap **Start engine**; if DSH isn't installed on this phone, tap **Install runtime**.
 - **SSH hosts**: DSH Web appears once the host is connected.

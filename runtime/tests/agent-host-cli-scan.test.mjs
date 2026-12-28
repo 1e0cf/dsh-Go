@@ -116,6 +116,7 @@ test('readWindowsRegistryEnvironment merges HKCU + HKLM PATH with priority expan
   const userOut = [
     '',
     'HKEY_CURRENT_USER\\Environment',
+    '    Dsh_Home    REG_EXPAND_SZ    %USERPROFILE%\\dsh-data',
     '    Path    REG_EXPAND_SZ    %USERPROFILE%\\AppData\\Roaming\\npm;"%CUSTOM_TOOLS%\\bin"',
     '    CUSTOM_TOOLS    REG_EXPAND_SZ    %USERPROFILE%\\DevTools',
     '    PNPM_HOME    REG_SZ    C:\\Users\\demo\\AppData\\Local\\pnpm',
@@ -152,6 +153,8 @@ test('readWindowsRegistryEnvironment merges HKCU + HKLM PATH with priority expan
   });
 
   const entries = splitPathEnv(resolved.env.Path, 'win32');
+  assert.equal(resolved.env.DSH_HOME, 'C:\\Users\\demo\\dsh-data');
+  assert.equal(resolved.delta.DSH_HOME, resolved.env.DSH_HOME);
   assert.equal(entries[0], 'C:\\ProcOnly');
   assert.ok(entries.includes('C:\\Users\\demo\\AppData\\Roaming\\npm'));
   assert.ok(entries.includes('C:\\Users\\demo\\DevTools\\bin'));
@@ -201,6 +204,32 @@ test('readPosixLoginShellEnv whitelists shell, falls back from -ilc to -lc, and 
     },
   });
   assert.equal(badShellCalls[0], '/bin/sh');
+});
+
+test('login shell output includes its own sentinel in JSON and may split a UTF-8 path across chunks', async () => {
+  const loginPath = '/home/用户/bin';
+  const result = await resolveCliEnvironment({
+    baseEnv: { SHELL: '/bin/bash', PATH: '/bin' },
+    platform: 'linux', home: '/home/tester', execPath: '/app/node',
+    spawnImpl: (_shell, _args, { env }) => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      const mark = env.DSH_GO_ENV_MARK;
+      const payload = JSON.stringify({ ...env, PATH: loginPath, DSH_HOME: '/work/dsh' });
+      const bytes = Buffer.from('Welcome!\n' + mark + payload + mark + '\n');
+      const split = bytes.indexOf('用') + 1;
+      queueMicrotask(() => {
+        child.stdout.emit('data', bytes.subarray(0, split));
+        child.stdout.emit('data', bytes.subarray(split));
+        child.emit('close', 0);
+      });
+      return child;
+    },
+  });
+  assert.equal(result.loginPath, loginPath);
+  assert.equal(result.delta.PATH, loginPath + ':/bin:/app');
+  assert.equal(result.delta.DSH_HOME, '/work/dsh');
+  assert.equal(result.env.DSH_GO_ENV_MARK, undefined);
 });
 
 test('CliEnvironmentManager caches within TTL and forces re-read on refresh=true', async () => {
@@ -584,26 +613,11 @@ test('findDsh and managerCommand locate binaries inside quoted PATH directories 
 test('agent-host and bridge lib/agents modules remain in sync', () => {
   const hostDir = new URL('../agent-host/lib/agents/', import.meta.url);
   const bridgeDir = new URL('../bridge/dsh-go-bridge/lib/agents/', import.meta.url);
-  const identical = [
-    'cli-env.js',
-    'cli-paths.js',
-    'wsl-scan.js',
-    'hub.js',
-    'commands.js',
-    'login.js',
-    'session-settings.js',
-    'package-install.js',
-    'claude-sdk.js',
-  ];
-  for (const file of identical) {
-    const a = readFileSync(new URL(file, hostDir), 'utf8');
-    const b = readFileSync(new URL(file, bridgeDir), 'utf8');
-    assert.equal(a, b, `${file} must be identical between agent-host and bridge`);
-  }
-  const hostRoutesBody = readFileSync(new URL('routes.js', hostDir), 'utf8').split("import { AgentError } from './hub.js';")[1];
-  const bridgeRoutesBody = readFileSync(new URL('routes.js', bridgeDir), 'utf8').split("import { AgentError } from './hub.js';")[1];
-  assert.ok(hostRoutesBody && bridgeRoutesBody);
-  assert.equal(hostRoutesBody, bridgeRoutesBody, 'routes.js implementation must stay identical between agent-host and bridge');
+  // agent-permissions-hive.test.mjs covers the complete shared directory.
+  // routes.js differs only in the location of the WebSocket implementation.
+  const hostRoutes = readFileSync(new URL('routes.js', hostDir), 'utf8');
+  const bridgeRoutes = readFileSync(new URL('routes.js', bridgeDir), 'utf8');
+  assert.equal(bridgeRoutes, hostRoutes.replace("from '../ws.js'", "from '../native/ws.js'"));
 
   const hostBundle = readFileSync(new URL('../vendor/agent-backends/agent-backends.mjs', hostDir), 'utf8');
   const bridgeBundle = readFileSync(new URL('../vendor/agent-backends/agent-backends.mjs', bridgeDir), 'utf8');

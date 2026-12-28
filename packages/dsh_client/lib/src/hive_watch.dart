@@ -73,6 +73,10 @@ typedef HiveAttachment = ({String name, String mediaType, Uint8List bytes});
 /// What a Host takes with one message, from its `here.files`; a Host without it takes no attachments.
 typedef HiveAttachmentLimits = ({int maxFiles, int maxFileBytes, int maxMessageBytes});
 
+/// A finished task's file as it is now. Large files may have metadata only.
+/// `changed` signals a difference, never proof of a particular build or test.
+typedef HiveMadePreview = ({Uint8List? bytes, int size, int? mtimeMs, bool changed});
+
 /// Specification for one member when opening a room ([HiveWatch.openRoom])
 /// or adding seats to an existing room ([HiveWatch.addSeat]).
 class RoomMemberSpec {
@@ -284,8 +288,16 @@ class HiveWatch {
       neighbour.close();
     }
     _neighbours.clear();
+    // A replacement node replays its own snapshot. Reusing a RoomLog here
+    // would merge equal room/record ids across otherwise independent hosts.
+    _rooms.clear();
+    _here = const {};
     _deletedRooms.clear();
     _talk = [];
+    if (_host != null) {
+      _configured.clear();
+      _tell();
+    }
     _host = host;
     final previous = _supported;
     final supported = _supported = Completer<bool>();
@@ -561,14 +573,29 @@ class HiveWatch {
     _changes.add(view);
   });
 
-  /// What sessions agents open for each other start with, by agent: the person's picks
-  /// for new chats. Hosts from before this are left alone.
-  Future<void> keepDefaults(Map<String, ({String? model, String? mode, String? effort})> defaults) =>
-      _channel.request('peer-defaults', {
-        'defaults': defaults.map(
-          (agent, picked) => MapEntry(agent, {'model': ?picked.model, 'mode': ?picked.mode, 'effort': ?picked.effort}),
-        ),
-      });
+  final _configured = <String, JsonMap>{};
+
+  /// A newly connected device has no say over picks it never made. Clearing
+  /// the last pick is an explicit reset (older Hosts clean it to an empty row).
+  Future<void> keepDefaults(Map<String, ({String? model, String? mode, String? effort})> defaults) async {
+    final changes = <String, JsonMap?>{};
+    for (final MapEntry(key: agent, value: picked) in defaults.entries) {
+      final row = {'model': ?picked.model, 'mode': ?picked.mode, 'effort': ?picked.effort};
+      if (row.isNotEmpty) {
+        changes[agent] = _configured[agent] = row;
+      } else if (_configured.containsKey(agent)) {
+        changes[agent] = _configured[agent] = {'reset': true};
+      } else {
+        // Older Hosts ignore null. New ones also drop a previous device's mode.
+        changes[agent] = null;
+      }
+    }
+    if (changes.isEmpty) return;
+    await _channel.request('peer-defaults', {'defaults': changes});
+    for (final MapEntry(key: agent, value: row) in changes.entries) {
+      if (row?['reset'] == true && identical(_configured[agent], row)) _configured.remove(agent);
+    }
+  }
 
   static String? _trimmedNonEmpty(String? value) {
     final trimmed = value?.trim();
@@ -817,11 +844,30 @@ class HiveWatch {
   /// The bytes of a file the finished [task] of [room] made ([RoomTask.made]), for a preview. Throws when
   /// this Host does not hold it ([RoomMade.here] is false), it is gone, or over 2 MiB, or the Host is too old.
   Future<Uint8List> roomMade(String room, String task, String path) async {
-    final data = asString(
-      asMap(await _channel.request('room-made', {'room': room, 'task': task, 'path': path}))?['data'],
+    final preview = await _readMade(room, task, path, allowMetadata: false);
+    return preview.bytes!;
+  }
+
+  /// Refreshes the file from its Host. New Hosts report changes since task completion and
+  /// can return just the size and modification time when a file is too large to preview.
+  Future<HiveMadePreview> roomMadePreview(String room, String task, String path) =>
+      _readMade(room, task, path, allowMetadata: true);
+
+  Future<HiveMadePreview> _readMade(String room, String task, String path, {required bool allowMetadata}) async {
+    final reply = asMap(
+      await _channel.request('room-made', {
+        'room': room,
+        'task': task,
+        'path': path,
+        if (allowMetadata) 'allowMetadata': true,
+      }),
     );
-    if (data == null) throw const DshProtocolException('room-made: the reply has no data');
-    return base64Decode(data);
+    final data = asString(reply?['data']), size = asInt(reply?['size']), mtimeMs = asInt(reply?['mtimeMs']);
+    if (data == null && (!allowMetadata || size == null || mtimeMs == null)) {
+      throw const DshProtocolException('room-made: the reply has no data');
+    }
+    final bytes = data == null ? null : base64Decode(data);
+    return (bytes: bytes, size: bytes?.length ?? size!, mtimeMs: mtimeMs, changed: reply?['changed'] == true);
   }
 
   /// Puts a task on the list, for anybody or for the seat [to].
@@ -834,6 +880,9 @@ class HiveWatch {
   /// Decides what a task waits for.
   Future<void> answer(String room, String task, String text) =>
       _channel.request('room-answer', {'room': room, 'task': task, 'text': text});
+
+  /// The live seat's model and effort choices, without attaching to its chat.
+  Future<AgentSessionCapabilities> sessionCapabilities(String session) => _channel.sessionCapabilities(session);
 
   /// Answers what [session] asks ([HiveSession.asks]): the [option] chosen, or the person's own
   /// [text] for a question that takes it. Somebody may have answered already, here or in the
@@ -878,9 +927,8 @@ class HiveWatch {
       neighbour.close();
     }
     _neighbours.clear();
-    await _pushes?.cancel();
-    await _changes.close();
-    await _channel.dispose();
+    // Stop the link deadline now, even when a paused listener delays close().
+    await Future.wait([?_pushes?.cancel(), _changes.close(), _channel.dispose()]);
   }
 }
 

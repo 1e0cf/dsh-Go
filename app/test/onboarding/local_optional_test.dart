@@ -16,6 +16,7 @@ import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/onboarding_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
+import 'package:dsh_app/state/slim_mode_state.dart';
 import 'package:dsh_app/ui/chat/empty_state.dart';
 import 'package:dsh_app/ui/engine/engine_screen.dart';
 import 'package:dsh_app/ui/onboarding/connect_page.dart';
@@ -331,25 +332,40 @@ void main() {
       await _frames(tester);
     }
 
-    testWidgets('远程主机 → pick a host → 要精简一点吗 → home, nothing installed', (tester) async {
-      final (runtime, container) = await pumpGate(tester);
-      expect(find.text('想怎么用 dsh-Go？'), findsOneWidget);
-      await chooseRemote(tester);
-      expect(find.byType(RemoteScreen), findsOneWidget);
+    for (final hidden in [null, 0, 1]) {
+      testWidgets('远程主机 → pick a host → slim picker ($hidden hidden) → home, nothing installed', (tester) async {
+        final (runtime, container) = await pumpGate(tester);
+        expect(find.text('想怎么用 dsh-Go？'), findsOneWidget);
+        await chooseRemote(tester);
+        expect(find.byType(RemoteScreen), findsOneWidget);
 
-      final host = find.text('电脑').last;
-      await tester.scrollUntilVisible(host, 200, scrollable: find.byType(Scrollable).first);
-      await tester.tap(host);
-      await _frames(tester);
-      expect(find.byType(RemoteScreen), findsNothing);
-      expect(find.text('要精简一点吗？'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('slim-continue')));
-      await _frames(tester);
-      expect(find.text('home'), findsOneWidget);
-      expect(container.read(activeHostProvider), HostRef.ssh(sampleSsh.id));
-      expect(container.read(onboardingPrefsProvider).localDeclined, isTrue);
-      expect(runtime.calls, isEmpty);
-    });
+        final host = find.text('电脑').last;
+        await tester.scrollUntilVisible(host, 200, scrollable: find.byType(Scrollable).first);
+        await tester.tap(host);
+        await _frames(tester);
+        expect(find.byType(RemoteScreen), findsNothing);
+        expect(find.text('要精简一点吗？'), findsOneWidget);
+        if (hidden != null) {
+          await tester.tap(find.byKey(const ValueKey('slim-option-slim')));
+          await _frames(tester);
+        }
+        await tester.tap(find.byKey(const ValueKey('slim-continue')));
+        await _frames(tester);
+        if (hidden != null) {
+          if (hidden == 1) {
+            await tester.tap(find.byKey(const ValueKey('slim-feature-tavern')));
+            await _frames(tester);
+          }
+          await tester.tap(find.byKey(const ValueKey('access-primary')));
+        }
+        await _frames(tester);
+        expect(find.text('home'), findsOneWidget);
+        expect(container.read(activeHostProvider), HostRef.ssh(sampleSsh.id));
+        expect(container.read(onboardingPrefsProvider).localDeclined, isTrue);
+        expect(container.read(slimModeProvider).hidden, <SlimFeature>{if (hidden == 1) SlimFeature.tavern});
+        expect(runtime.calls, isEmpty);
+      });
+    }
 
     testWidgets('back from the host list without a host: the choice again', (tester) async {
       final (runtime, container) = await pumpGate(tester);

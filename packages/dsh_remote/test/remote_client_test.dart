@@ -781,15 +781,17 @@ void main() {
       int describes() => host.rpcMethods.where((m) => m == 'harness.transport.describe').length;
       final before = describes();
 
+      // listSessions shares concurrent reads. Exercise the actual RPC limit
+      // by requesting one independent wire call per slot.
       final reads = Future.wait([
         for (var i = 0; i < maxPendingRpc; i++)
-          client.listSessions().then<Object>((rows) => rows.single.sessionId, onError: (Object error) => error),
+          client.rpc.call('session/list', {'_request': <String, Object?>{}}),
       ]);
       // Let the reads reserve their slots before the loopback Host can reply.
       await Future<void>.microtask(() {});
       final healthy = await carrier.probe();
 
-      expect(await reads, everyElement('session-1'));
+      expect(await reads, everyElement(containsPair('items', [containsPair('sessionId', 'session-1')])));
       expect(healthy, isTrue);
       expect(session.isClosed, isFalse);
       expect(describes(), before);

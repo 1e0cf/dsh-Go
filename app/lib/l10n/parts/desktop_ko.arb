@@ -55,6 +55,7 @@
   "desktopJoinFailed": "참여하지 못했어요. 링크가 만료되었을 수 있어요",
   "desktopHiveRooms": "방",
   "desktopHiveActivity": "활동",
+  "desktopDshNpmMissing": "이 컴퓨터에서 npm을 찾지 못했어요. npm이 포함된 Node.js를 설치하고 이 컴퓨터의 DSH Go를 다시 시작한 후 다시 시도하세요.",
   "desktopDshRunning": "실행 중",
   "desktopDshFound": "감지됨",
   "desktopNeedsPart": "실행 구성 요소가 하나 필요해요",

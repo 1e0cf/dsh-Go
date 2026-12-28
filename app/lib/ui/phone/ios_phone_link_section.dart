@@ -28,14 +28,15 @@ String phoneLinkFailureText(L10n l10n, String code) => switch (code) {
   'ERR_PHONE_PAIRING_REQUIRED' || 'ERR_PHONE_LINK_DISABLED' => l10n.iosPhoneLinkErrorPairingRequired,
   'ERR_PHONE_PAIRING_REVOKED' || 'ERR_PHONE_PAIRING_CHANGED' => l10n.iosPhoneLinkErrorPairingRejected,
   'ERR_PHONE_TUNNEL' || 'ERR_PHONE_CORE_NOT_READY' || 'ERR_PHONE_PREPARATION_TIMEOUT' => l10n.iosPhoneLinkErrorTunnel,
-  'ERR_PHONE_CORE_SERVICE_UNAVAILABLE' || 'ERR_PHONE_DDI_ALREADY_PRESENT' => l10n.iosPhoneLinkErrorServices,
+  'ERR_PHONE_CORE_SERVICE_UNAVAILABLE' => l10n.iosPhoneLinkErrorServices,
+  'ERR_PHONE_DDI_ALREADY_PRESENT' => '${l10n.iosPhoneLinkErrorDdiPresent}\n$code',
   'ERR_PHONE_DDI_REQUIRED' || 'ERR_PHONE_DDI_CACHE_REQUIRED' => l10n.iosPhoneLinkErrorDdiNeeded,
   'ERR_PHONE_DDI_DOWNLOAD' || 'ERR_PHONE_DDI_CACHE' => l10n.iosPhoneLinkErrorDdiDownload,
   'ERR_PHONE_DDI_INTEGRITY' => l10n.iosPhoneLinkErrorDdiIntegrity,
   'ERR_PHONE_DDI_UNSUPPORTED_DEVICE' => l10n.iosPhoneLinkErrorDdiUnsupported,
-  'ERR_PHONE_DDI_MOUNT' ||
-  'ERR_PHONE_DDI_PERSONALIZATION' ||
-  'ERR_PHONE_FOREIGN_MEDIA_SESSION' => l10n.iosPhoneLinkErrorDdiMount,
+  'ERR_PHONE_DDI_MOUNT' => '${l10n.iosPhoneLinkErrorDdiMount}\n$code',
+  'ERR_PHONE_DDI_PERSONALIZATION' => '${l10n.iosPhoneLinkErrorDdiPersonalization}\n$code',
+  'ERR_PHONE_FOREIGN_MEDIA_SESSION' => '${l10n.iosPhoneLinkErrorMediaBusy}\n$code',
   'ERR_PHONE_CLIPBOARD_CHANGED' => l10n.iosPhoneLinkErrorClipboardChanged,
   'ERR_PHONE_STOP_UNCONFIRMED' => l10n.iosPhoneLinkFaultedHint,
   _ => l10n.iosPhoneLinkErrorOther(code.replaceFirst('ERR_PHONE_', '')),
@@ -110,7 +111,14 @@ class PhoneLinkSection extends ConsumerWidget {
     final paired = status.pairingPresent;
     // The last connection never confirmed it closed: nothing connects again until the app restarts.
     final faulted = status.phase == PhoneLinkPhase.faulted;
-    final checked = !faulted && (view.checked || (status.lastCheck != null && status.lastCheckCode == 'OK'));
+    final checked =
+        paired &&
+        status.enabled &&
+        !faulted &&
+        status.phase != PhoneLinkPhase.failed &&
+        view.failedStep != PhoneLinkStep.check &&
+        view.failedStep != PhoneLinkStep.mount &&
+        (status.lastCheckPassed ?? view.checked);
     String failureFor(Set<PhoneLinkStep> steps) =>
         view.failure != null && steps.contains(view.failedStep) ? phoneLinkFailureText(l10n, view.failure!) : '';
     String pick(String failure, String fallback) => failure.isNotEmpty ? failure : fallback;
@@ -195,6 +203,7 @@ class PhoneLinkSection extends ConsumerWidget {
           done: checked,
           title: l10n.iosPhoneLinkStepCheck,
           subtitle: checkLine,
+          subtitleMaxLines: 6,
           trailing: FixButton(
             label: l10n.iosPhoneLinkCheck,
             onPressed: canCheck ? () => run(PhoneLinkStep.check) : null,
@@ -205,7 +214,7 @@ class PhoneLinkSection extends ConsumerWidget {
             icon: AppIcons.download,
             title: l10n.iosPhoneLinkDdi,
             subtitle: ddiLine,
-            subtitleMaxLines: 4,
+            subtitleMaxLines: 6,
             trailing: mounted
                 ? DoneMark(label: l10n.iosPhoneLinkDdiMounted)
                 : FixButton(

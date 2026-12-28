@@ -532,6 +532,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('pinch zoom stays local across frames and resets when the preview goes off', (tester) async {
+    await tester.runAsync<void>(() async {
+      final native = _NativePreview()..install();
+      final images = _Images()..install();
+      try {
+        await _mount(tester, PhoneChannel(preview: _events));
+        await _frame(tester, native, images, 1);
+        final image = find.byType(RawImage);
+        final bounds = tester.getRect(image);
+        final a = await tester.startGesture(bounds.center - const Offset(20, 0), pointer: 1);
+        final b = await tester.startGesture(bounds.center + const Offset(20, 0), pointer: 2);
+        for (final distance in [40.0, 60.0, 80.0]) {
+          await a.moveTo(bounds.center - Offset(distance, 0));
+          await b.moveTo(bounds.center + Offset(distance, 0));
+          await tester.pump();
+        }
+        await a.up();
+        await b.up();
+        expect(tester.getRect(image).width, greaterThan(bounds.width));
+        await _frame(tester, native, images, 2);
+        expect(tester.getRect(image).width, greaterThan(bounds.width));
+        native.emit(_event('off', 3));
+        await _flush(tester);
+        expect(image, findsNothing);
+        await _frame(tester, native, images, 4);
+        expect(tester.getRect(image), bounds);
+        expect(native.calls, ['listen']);
+      } finally {
+        try {
+          await _unmount(tester);
+        } finally {
+          images.restore();
+        }
+      }
+    });
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('task, generation and sequence reject late state; a newer clear releases pixels', (tester) async {
     await tester.runAsync<void>(() async {
       final native = _NativePreview()..install();

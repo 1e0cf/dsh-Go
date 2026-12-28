@@ -34,7 +34,7 @@ class WorkspacesPage extends ConsumerWidget {
     final List<Widget> body;
     switch (state.status) {
       case WorkspacesStatus.offline:
-        body = const [FeatureOffline()];
+        body = const [DshFeatureOffline()];
       case WorkspacesStatus.failed:
         body = [
           FeatureMessage(

@@ -178,6 +178,16 @@ void _connection(StringBuffer b, DiagnosticsSnapshot s) {
         'attempt=${event['attempt']}',
         if (event['transport'] != null) 'transport=${event['transport']}',
         if (event['fallbackReason'] != null) 'fallback=${event['fallbackReason']}',
+        if (event['directTiming'] case final Map direct)
+          for (final stage in const [
+            'requestAtEpochMs',
+            'acceptedAtEpochMs',
+            'iceLookupMs',
+            'budgetMs',
+            'offerAtEpochMs',
+            'answerAtEpochMs',
+          ])
+            if (direct[stage] case final int ms) 'direct.$stage=$ms',
         if (event['errorKind'] != null) 'error=${event['errorKind']}',
         if (event['retryable'] != null) 'retryable=${event['retryable']}',
         if (event['reasonCode'] != null) 'reason=${event['reasonCode']}',
@@ -194,9 +204,13 @@ void _phone(StringBuffer b, DiagnosticsSnapshot s) {
   if (!phone.ready) {
     b.writeln('- 手机状态不可用');
   } else {
-    b
-      ..writeln('- 手机操控开关：${phone.enabled} · 桥接监听：${phone.bridgeListening}')
-      ..writeln('- 无障碍开关：${phone.a11y.enabled} · 服务已连接：${phone.a11y.serviceConnected}');
+    b.writeln('- 手机操控开关：${phone.enabled} · 桥接监听：${phone.bridgeListening}');
+    if (s.iosLink == null) {
+      b.writeln('- 无障碍开关：${phone.a11y.enabled} · 服务已连接：${phone.a11y.serviceConnected}');
+    }
+  }
+  if (s.iosLink case final link?) {
+    b.writeln(link['observed'] == true ? '- iOS 开发者连接（设置页最近状态，未测试实际操作）：${jsonEncode(link)}' : '- iOS 开发者连接：尚未观察到状态');
   }
   b.writeln();
 }

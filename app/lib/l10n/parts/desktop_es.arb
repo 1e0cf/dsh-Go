@@ -55,6 +55,7 @@
   "desktopJoinFailed": "No se pudo unir; es posible que el enlace haya caducado",
   "desktopHiveRooms": "Salas",
   "desktopHiveActivity": "Actividad",
+  "desktopDshNpmMissing": "No se encontró npm en este equipo. Instala Node.js con npm, reinicia DSH Go en este equipo y vuelve a intentarlo.",
   "desktopDshRunning": "En ejecución",
   "desktopDshFound": "Encontrado",
   "desktopNeedsPart": "Falta un componente",

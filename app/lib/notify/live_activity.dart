@@ -20,6 +20,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../l10n/l10n.dart';
+import '../state/app_info.dart';
 import '../pets/pet_mood.dart';
 import '../pets/pet_state.dart';
 import 'chat_alerts.dart' show alertTitle;
@@ -158,6 +159,7 @@ LiveActivity? liveActivityOf({
   Map<PetTarget, String> titles = const {},
   bool showDone = true,
   bool showFailed = true,
+  bool hideDetails = false,
 }) {
   final l10n = appL10n;
   final roots = {for (final r in runs) PetTarget(r.host, r.root)};
@@ -230,10 +232,10 @@ LiveActivity? liveActivityOf({
     String? requestId,
   }) => LiveActivity(
     kind: kind,
-    title: titleFor(target),
-    text: text,
-    chip: chip,
-    focusChip: focusChip,
+    title: hideDetails ? AppInfo.name : titleFor(target),
+    text: hideDetails ? publicText : text,
+    chip: hideDetails && kind == LiveKind.running ? l10n.liveChipWorking : chip,
+    focusChip: hideDetails && kind == LiveKind.running ? l10n.liveFocusChipWorking : focusChip,
     publicText: publicText,
     mood: pet.state,
     since: kind == LiveKind.running || kind == LiveKind.waiting ? started(target) : null,
@@ -264,7 +266,7 @@ LiveActivity? liveActivityOf({
       final target = request?.target ?? fallbackTarget;
       final question = request?.question ?? false;
       final realEventId = request?.realEventId;
-      final requestId = !question && (request?.approvable ?? false) ? realEventId : null;
+      final requestId = !hideDetails && !question && (request?.approvable ?? false) ? realEventId : null;
       final detail = request?.detail;
       final line = detail != null && detail.isNotEmpty
           ? detail

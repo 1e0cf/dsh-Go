@@ -157,6 +157,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      RefreshRateService.instance.restoreAndroidVote();
       ref.read(_appForegroundHooksProvider)();
     }
   }

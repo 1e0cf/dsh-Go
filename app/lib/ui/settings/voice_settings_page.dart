@@ -11,6 +11,7 @@ import '../../speech/speech_settings.dart';
 import '../../state/android_features.dart';
 import '../../state/connection_state.dart';
 import '../../state/hosts_state.dart';
+import '../../state/settings_state.dart';
 import '../../state/streaming_asr_model_state.dart';
 import '../../state/streaming_asr_state.dart' show SystemAsrReadiness, ohosStreamingAsrReadyProvider;
 import '../../state/voice_model_state.dart';
@@ -122,7 +123,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
     super.initState();
     // What is on disk may have changed since the controller last looked.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && ref.read(activeHostProvider).kind != HostKind.relay) {
+      if (mounted && !usesRemoteSpeech(ref.read(activeHostProvider).kind)) {
         unawaited(ref.read(voiceModelProvider.notifier).refresh());
       }
     });
@@ -132,13 +133,15 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final harmonyLocal = ref.watch(harmonyLocalVoiceProvider);
-    final remote = !wordsForIos && ref.watch(activeHostProvider).kind == HostKind.relay;
+    final kind = ref.watch(activeHostProvider).kind;
+    final remote = !wordsForIos && usesRemoteSpeech(kind);
+    final relay = remote && kind == HostKind.relay;
     final host = remote ? ref.watch(activeConnectionProvider).asData?.value : null;
     final stored = ref.watch(voiceSettingsProvider);
     final settings = ref.read(voiceSettingsProvider.notifier);
     final catalog = host != null ? ref.watch(remoteSpeechCatalogProvider).asData?.value : null;
     final ready = catalog?.selected?.usable == true;
-    final selected = remote && stored == VoiceMode.engine && (host == null || !settings.allowsRemote(host.client))
+    final selected = relay && stored == VoiceMode.engine && (host == null || !settings.allowsRemote(host.client))
         ? null
         : harmonyLocal
         ? voiceModeOnHarmonyLocal(stored)
@@ -146,6 +149,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
     final ohos = ref.watch(operatingSystemProvider) == 'ohos';
     final languages = ohos ? ref.watch(voiceCapabilitiesProvider).value?.languages : null;
     final chineseOnly = languages != null && languages.isNotEmpty && languages.every((l) => l.startsWith('zh'));
+    final voice = ref.watch(speechVoiceSettingsProvider);
     final call = ref.watch(callSettingsProvider);
     final calls = ref.read(callSettingsProvider.notifier);
     return AppPage.list(
@@ -160,7 +164,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
               icon: AppIcons.readAloud,
               tinted: false,
               spot: SettingsIndex.entry(SettingsPageId.voiceReading),
-              value: Text(speechVoiceLabel(l10n, ref.watch(speechVoiceSettingsProvider))),
+              subtitle: voice == null ? null : speechVoiceLabel(l10n, voice),
               onTap: () =>
                   Navigator.of(context)
                       .push(MaterialPageRoute<void>(builder: (_) => const CompanionVoicePage(shared: true))),
@@ -171,6 +175,12 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           title: l10n.voiceModeSection,
           footer: harmonyLocal ? Text(l10n.harmonyVoiceLocalLine, key: const ValueKey('voice-local-line')) : null,
           children: [
+            SettingsSwitchTile(
+              title: l10n.voiceHoldEmptyField,
+              subtitle: l10n.voiceHoldEmptyFieldHint,
+              value: ref.watch(settingsProvider.select((s) => s.holdEmptyFieldToTalk)),
+              onChanged: (on) => unawaited(ref.read(settingsProvider.notifier).setHoldEmptyFieldToTalk(on)),
+            ),
             if (wordsForIos)
               SettingsTile(title: voiceModeLabel(l10n, VoiceMode.system), subtitle: l10n.iosVoiceSystemHint),
             if (!wordsForIos)
@@ -200,7 +210,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
                       ),
                       onTap: remote && mode == VoiceMode.engine && !ready
                           ? null
-                          : () => unawaited(settings.setMode(mode, remote: host?.client)),
+                          : () => unawaited(settings.setMode(mode, remote: relay ? host?.client : null)),
                     ),
                   ),
           ],
@@ -278,6 +288,7 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
               value: call.background,
               onChanged: (on) => unawaited(calls.edit((saved) => saved.copyWith(background: on))),
             ),
+            const CallIdleTile(),
           ],
         ),
       ],

@@ -8,6 +8,7 @@ import 'package:dsh_app/ui/chat/widgets/attachments.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/harness.dart';
 
@@ -29,6 +30,7 @@ DraftAttachment textFile(String name, [String body = 'hello']) =>
     DraftAttachment.sniff(name, Uint8List.fromList(body.codeUnits));
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   setUpAll(() => chatClock = () => DateTime(2026, 10, 23, 9));
 
   group('sniffing and limits', () {

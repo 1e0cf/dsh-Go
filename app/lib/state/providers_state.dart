@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:dsh_client/dsh_client.dart';
@@ -529,6 +530,48 @@ final providerListViewProvider = Provider.autoDispose<ReadListView<CachedProvide
   );
 });
 
+// A settings push updates the write revision while a form is open. Reapply
+// only the fields edited in that form to the models at the new revision.
+List<ProviderModelSpec> _mergeModelEdits(
+  List<ProviderModelSpec> original,
+  List<ProviderModelSpec> edited,
+  List<ProviderModelSpec> latest,
+) {
+  if (identical(original, latest)) return edited;
+  Never conflict() => throw ProviderFailure(appL10n.stateProviderConflict);
+  if (original.length != latest.length) conflict();
+  final result = [...edited];
+  for (var i = 0; i < original.length; i++) {
+    final old = original[i];
+    final current = latest[i];
+    if (old.id != current.id) conflict();
+    if (identical(old, current) || jsonEncode(old) == jsonEncode(current)) continue;
+    final index = result.indexWhere((m) => m.id == old.id);
+    if (index < 0) conflict(); // Removed here, edited elsewhere.
+    if (identical(result[index], old)) {
+      result[index] = current;
+      continue;
+    }
+    final before = old.toJson();
+    final after = result[index].toJson();
+    final merged = current.toJson();
+    for (final field in {...before.keys, ...after.keys}) {
+      final was = jsonEncode(before[field]);
+      final next = jsonEncode(after[field]);
+      if (was == next) continue;
+      final now = jsonEncode(merged[field]);
+      if (now != was && now != next) conflict();
+      if (after.containsKey(field)) {
+        merged[field] = after[field];
+      } else {
+        merged.remove(field);
+      }
+    }
+    result[index] = ProviderModelSpec.fromJson(merged)!;
+  }
+  return result;
+}
+
 /// Writes go to the active engine (wherever the chat is pointed). Keys typed
 /// while the local engine is active are also kept on the phone for
 /// self-heal; keys for a remote host stay on that host only.
@@ -543,6 +586,11 @@ class ProviderActions {
       _ref.read(providerBackendProvider) ?? (throw ProviderFailure(appL10n.stateProviderOffline));
 
   ProvidersSnapshot? get _snapshot => _ref.read(customProvidersProvider).value;
+
+  CustomProvider _editTarget(CustomProvider original, ProvidersSnapshot? snapshot) {
+    if (snapshot == null || !snapshot.supported) return original;
+    return snapshot.byId(original.id) ?? (throw ProviderFailure(appL10n.stateProviderConflict));
+  }
 
   /// Asks the endpoint for its models. An OpenAI-style Base URL without a
   /// path that answers 404 is tried once more with `/v1` appended; the URL
@@ -570,11 +618,7 @@ class ProviderActions {
       final notFound = RegExp(r'answered 404').hasMatch(error.message);
       if (api == ProviderApi.anthropicMessages || !bare || !notFound) rethrow;
       final withV1 = '$baseUrl/v1';
-      try {
-        return (models: await ask(withV1), baseUrl: withV1);
-      } catch (_) {
-        throw error;
-      }
+      return (models: await ask(withV1), baseUrl: withV1);
     }
   }
 
@@ -585,6 +629,9 @@ class ProviderActions {
   Future<String> save(ProviderDraft draft, {CustomProvider? existing}) async {
     final backend = _backend;
     final before = _snapshot;
+    final models = existing == null
+        ? draft.models
+        : _mergeModelEdits(existing.models, draft.models, _editTarget(existing, before).models);
     _ref.read(readListCredentialEpochProvider.notifier).advance();
     final name = draft.effectiveName;
     final String id;
@@ -605,7 +652,7 @@ class ProviderActions {
           api: draft.api.wire,
           baseUrl: draft.baseUrl,
           apiKeyEnv: draft.apiKey.isEmpty ? null : keyRef,
-          models: draft.models,
+          models: models,
           headers: draft.headers ?? const {},
         ),
       );
@@ -619,7 +666,7 @@ class ProviderActions {
         baseUrl: draft.baseUrl,
         // A keyless route gets its reference once a key is typed.
         apiKeyEnv: existing.apiKeyEnv == null && draft.apiKey.isNotEmpty ? keyRef : null,
-        models: draft.models,
+        models: models,
         headers: draft.headers,
         expectedRevision: before?.revision,
       );
@@ -672,13 +719,15 @@ class ProviderActions {
   /// `models` list is written, so nothing else of the profile changes.
   Future<void> saveModel(CustomProvider provider, ProviderModelSpec model) async {
     final backend = _backend;
-    final current = _snapshot?.byId(provider.id) ?? provider;
-    final revision = _snapshot?.revision;
+    final snapshot = _snapshot;
+    final current = _editTarget(provider, snapshot);
+    List<ProviderModelSpec> matching(CustomProvider p) => p.models.where((m) => m.id == model.id).toList();
+    final updated = _mergeModelEdits(matching(provider), [model], matching(current)).single;
     _ref.read(readListCredentialEpochProvider.notifier).advance();
     await backend.update(
       provider.id,
-      models: [for (final m in current.models) m.id == model.id ? model : m],
-      expectedRevision: revision,
+      models: [for (final m in current.models) m.id == model.id ? updated : m],
+      expectedRevision: snapshot?.revision,
     );
     _ref
       ..invalidate(customProvidersProvider)

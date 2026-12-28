@@ -360,6 +360,7 @@ class DsBot {
     this.color,
     this.shape,
     this.imageRef,
+    this.inlineImage,
     this.model,
     this.appliedModel,
     this.effort,
@@ -375,7 +376,6 @@ class DsBot {
     final map = asMapOrEmpty(json);
     final avatar = asMapOrEmpty(map['avatar']);
     final id = asString(map['id']) ?? '';
-    final image = asString(avatar['image']);
     return DsBot(
       id: id,
       name: asString(map['name']) ?? '',
@@ -383,8 +383,8 @@ class DsBot {
       instructions: asString(map['instructions']) ?? '',
       color: asString(map['color']),
       shape: asString(avatar['shape']),
-      // A host without photo references sends the photo itself.
-      imageRef: asString(avatar['imageRef']) ?? (image == null ? null : 'inline:${image.hashCode}'),
+      imageRef: asString(avatar['imageRef']),
+      inlineImage: asString(avatar['image']),
       model: asString(map['model']),
       appliedModel: asString(map['appliedModel']),
       effort: asString(map['effort']),
@@ -412,6 +412,9 @@ class DsBot {
 
   /// Key of the profile photo, fetched with [DsBotApi.avatar].
   final String? imageRef;
+
+  /// A host without photo references sends the photo itself in its state.
+  final String? inlineImage;
 
   /// `provider/model` the Bot runs on; null until the user picks one.
   final String? model;
@@ -732,6 +735,7 @@ class DsBotTeam {
     this.modelsKey,
     this.memory = true,
     this.readOnly,
+    this.imageLimits = const {},
   });
 
   factory DsBotTeam.fromJson(JsonMap map) => DsBotTeam(
@@ -748,6 +752,7 @@ class DsBotTeam {
     modelsKey: asString(map['modelsKey']),
     memory: asBool(map['memory']) ?? true,
     readOnly: asString(map['readOnly']),
+    imageLimits: asMapOrEmpty(map['imageLimits']),
   );
 
   final int revision;
@@ -763,6 +768,12 @@ class DsBotTeam {
   final String? modelsKey;
   final bool memory;
   final String? readOnly;
+  final JsonMap imageLimits;
+
+  int? get maxImageBytes => asInt(imageLimits['maxImageBytes']);
+  int? get maxMessageImageBytes => asInt(imageLimits['maxMessageImageBytes']);
+  int? get maxImagesPerMessage => asInt(imageLimits['maxImagesPerMessage']);
+  List<String> get imageTypes => asStringList(imageLimits['mediaTypes']);
 
   DsBot? bot(String? id) {
     if (id == null) return null;
@@ -846,7 +857,7 @@ class DsBotFileText {
   final bool? whole;
 }
 
-enum DsBotItemKind { user, bot, event, answer, divider, unknown }
+enum DsBotItemKind { user, bot, event, answer, divider, view, unknown }
 
 /// One entry of a chat or a group chat, ready to draw.
 class DsBotItem {
@@ -856,6 +867,7 @@ class DsBotItem {
     this.text = '',
     this.time,
     this.botId,
+    this.sessionId,
     this.name,
     this.color,
     this.event,
@@ -866,11 +878,16 @@ class DsBotItem {
     this.duration,
     this.live = false,
     this.whole,
+    this.title,
+    this.callId,
+    this.view,
+    this.pending = false,
   });
 
   factory DsBotItem.fromJson(Object? json) {
     final map = asMapOrEmpty(json);
     final whole = asMap(map['whole']);
+    final view = asMap(map['view']);
     return DsBotItem(
       kind: switch (asString(map['kind'])) {
         'user' => DsBotItemKind.user,
@@ -878,12 +895,16 @@ class DsBotItem {
         'event' => DsBotItemKind.event,
         'answer' => DsBotItemKind.answer,
         'divider' => DsBotItemKind.divider,
+        'view' => DsBotItemKind.view,
+        // Closed questions also use 'closed', but have no view.
+        'closed' when view != null => DsBotItemKind.view,
         _ => DsBotItemKind.unknown,
       },
       id: asString(map['id']),
       text: asString(map['text']) ?? '',
       time: asEpochMs(map['time']),
       botId: asString(map['botId']),
+      sessionId: asString(map['sessionId']),
       name: asString(map['name']),
       color: asString(map['color']),
       event: asString(map['event']),
@@ -894,6 +915,10 @@ class DsBotItem {
       duration: asInt(map['duration']) == null ? null : Duration(milliseconds: asInt(map['duration'])!),
       live: asBool(map['live']) ?? false,
       whole: whole == null ? null : DsBotLongText(asInt(whole['length']) ?? 0, asMapOrEmpty(whole['file'])),
+      title: asString(map['title']),
+      callId: asString(map['callId']),
+      view: view,
+      pending: map['pending'] == true,
     );
   }
 
@@ -905,6 +930,9 @@ class DsBotItem {
   final String text;
   final DateTime? time;
   final String? botId;
+
+  /// Earlier messages can belong to a previous session of this Bot.
+  final String? sessionId;
   final String? name;
   final String? color;
 
@@ -924,9 +952,18 @@ class DsBotItem {
   final bool live;
   final DsBotLongText? whole;
 
+  /// A show_view in the transcript. Pending cards are answered from the team state.
+  final String? title;
+  final String? callId;
+  final JsonMap? view;
+  final bool pending;
+
   /// Same entry (dedupe of a page and the feed).
-  bool sameAs(DsBotItem other) =>
-      id != null && other.id != null ? id == other.id : kind == other.kind && time == other.time && text == other.text;
+  bool sameAs(DsBotItem other) {
+    if (id != null && other.id != null) return id == other.id;
+    if (kind == DsBotItemKind.view && (callId != other.callId || pending != other.pending)) return false;
+    return kind == other.kind && time == other.time && text == other.text;
+  }
 }
 
 /// A page of a Bot's own chat, newest page first, oldest first within it.
@@ -1436,9 +1473,25 @@ class DsBotApi {
   Future<DsBotRoomPage> roomChat(String roomId, {Object? cursor}) async =>
       DsBotRoomPage.fromJson(await call('room-chat', {'roomId': roomId, 'cursor': ?cursor}));
 
+  /// One photo per call on Hosts advertising `send-images`. The reference
+  /// belongs only to this Host and is consumed by `send`.
+  Future<String> stageImage({required String mediaType, required String data, required String name}) async {
+    final result = await call('stage-image', {
+      'mediaType': mediaType,
+      'data': data,
+      'name': name,
+    }, const Duration(seconds: 40));
+    final id = asString(asMapOrEmpty(result)['id']);
+    if (id == null || id.isEmpty) throw const DshProtocolException('stage-image returned no image reference');
+    return id;
+  }
+
   /// Sends [text] to a Bot (its id) or a group (its id).
-  Future<void> send(String conversationId, String text) =>
-      call('send', {'sessionId': conversationId, 'text': text}, const Duration(seconds: 40));
+  Future<void> send(String conversationId, String text, {List<String> images = const []}) => call('send', {
+    'sessionId': conversationId,
+    'text': text,
+    if (images.isNotEmpty) 'images': images,
+  }, const Duration(seconds: 40));
 
   /// Reads the Host's bounded preview, retaining its completeness metadata.
   Future<DsBotFileText> readFileText(DsBotLongText long) async =>

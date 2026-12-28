@@ -26,8 +26,15 @@ Pet choice, size and Quiet mode apply both inside and outside the app.
 
 1. Turn on **Show outside the app** (off by default) and grant "Display over other apps" (not needed again if phone control's accessibility service is on; otherwise the switch turns off and shows **Not allowed**). On Android 13+, if the switch stays blocked, tap **Switch disabled** for brand steps to **Allow restricted settings**.
 2. Under **When to show**, pick **When active** (default: replying, showing a bubble or active in the last 5 minutes) or **Always**. Hides automatically while the app is in the foreground or during phone control tasks.
+   Drag **Floating pet opacity** to preview and set the pet or companion’s opacity from 5% to 100%. The default is 100%. With **Fade when idle** on, the idle pet uses 60% of your chosen opacity. Bubbles and menus stay unchanged.
 3. Controls: tap once to play, double-tap to open the chat that needs you most, drag to snap to an edge; drag to × or hold and choose **Hide for today**, then tap **Restore** on the pet page when needed.
 4. Show the room companion instead: under **Show in the floating window**, pick **Room companion** (**Pixel pet** by default; requires a character in the Companion room, with **Framing** set to **Full body** or **Half body**). Tapping her head, face or body triggers different reactions; uses more battery than the pixel pet, pauses when hidden or screen-off, and falls back to the pixel pet if unsupported.
+
+## Progress notifications on Android and HarmonyOS
+
+On Android, turn on **Show live activity** on the pet page to see work in progress in notifications. This setting is independent of the floating window. If notifications or the channel are blocked, follow the link on this page to check notification settings.
+
+On HarmonyOS, working and waiting notifications can include your pet’s picture. The system controls how the notification appears.
 
 ## Pet picture in picture on iPhone
 
@@ -37,7 +44,9 @@ Under [Phone control settings](dshgo://open/phone), pet picture in picture is op
 
 - Action wheel: hold the floating pet to fan out round buttons, slide to an action and release to run (slide back or outside to cancel; release in place to keep open and tap). Falls back to a scrollable list on small screens or large fonts.
 - **Screenshot & ask DSH-Go**: hides the pet and wheel, captures the screen and drops the image into a new-chat draft (never sends automatically or overwrites existing drafts; stored only in private temp cache, not the gallery). Requires Android 11+ and phone control accessibility; protected screens are not bypassed.
+  - In pet settings, turn on **Add screenshots to current chat** to append screenshots to the open DSH chat without replacing text or attachments. With no chat open, the image goes into a new-chat draft.
 - Quick ask and bubble decisions: hold the pet and pick Quick ask for a floating input bar (can switch to a new chat; reopen if the host changes). Its mic uses the offline speech model only. Ordinary tool approvals and simple single-choice questions can be answered in the bubble; complex or expired requests open the app.
+- After a phone task started from Quick ask, stay in the current app and read the reply in the bubble. If the pet receives no confirmation, your draft stays in the input bar. Tap the notice to open the draft in a new chat, where you can review and send it.
 
 ## Workshop
 
@@ -46,6 +55,7 @@ The Workshop hosts community-made theme packs, pixel pets and companions. Open i
 - **Browse**: explore a two-column visual card grid; search by name, author, description, tags or category; filter by **Themes**, **Pixel pets** or **Companions**, then refine with **Sort** (**Default**, **Trending**, **Most installed**, **Most liked**, **Newest**), per-kind **Category** chips and popular tags (tap **Reset filters** if nothing matches). Cards show install and like counts; item details show cover, description, author (with a Whale Island number badge if claimed), license, size and clickable tags. Without signing in, tap **Like** or pick up to 2 tags under **Community impressions** (**Great look**, **Polished**, **Fun**, **Well adapted**, **Reliable**, **Useful**). Theme packs offer **Preview theme** (**Chat**/**New chat** in **Light**/**Dark**, or **Try across the app** without saving settings or leaving temporary files; closing or tapping **Exit preview** restores automatically, or tap **Install now**). Tap **Get** to install (asks before overwriting local items); browsing, liking, previewing and installing need no sign-in.
 - **Installed**: manage items installed from the Workshop, update or uninstall, and see withdrawn notices; works offline. Tap **Share my setup** to pack installed Workshop creations (and optional plugins) into a link, QR code or file; recipients can install the Workshop items even with no host connected.
 - **My uploads**: requires GitHub sign-in; shows **Creator stats** (**Approved works**, **Total installs**, **Total likes**), unlocks the **Workshop Creator** keepsake badge on your first approved work, triggers Companion room milestone greetings, and lets you **Withdraw** any submission.
+  - The Workshop server keeps withdrawn submissions for auditing. You can’t delete these records. Turn on **Hide withdrawn submissions on this device** in the full list. To see them again, turn it off or filter by **Withdrawn**.
 
 Submitting and account notes:
 

@@ -11,6 +11,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/share_code/conversation_share.dart';
 import 'package:dsh_app/share_code/share_codec.dart';
@@ -29,6 +30,7 @@ import 'package:dsh_app/ui/share/share_image_page.dart';
 import 'package:dsh_app/ui/share/share_panel.dart';
 import 'package:dsh_app/ui/share/share_panel_pages.dart';
 import 'package:dsh_app/ui/share/share_picker.dart';
+import 'package:dsh_app/ui/share/share_recap.dart';
 import 'package:dsh_app/ui/share_code/share_code_panel.dart' show ShareQrPage;
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -374,10 +376,12 @@ void main() {
     expect(_card(tester).content.blocks, hasLength(2));
     expect(_summary(tester), '2 条消息 · 密钥已隐藏');
     expect(find.byKey(const ValueKey('share-adjust')), findsNothing);
+    expect(find.byKey(const ValueKey('share-recap')), findsNothing);
 
     await _tap(tester, find.text('整段对话'));
     expect(_card(tester).content.blocks, hasLength(4));
     expect(_summary(tester), '4 条消息 · 密钥已隐藏');
+    expect(find.byKey(const ValueKey('share-recap')), findsOneWidget);
 
     await _tap(tester, find.text('选中消息'));
     expect(find.byType(MessagePicker), findsOneWidget);
@@ -390,6 +394,7 @@ void main() {
     expect(find.byType(MessagePicker), findsNothing);
     final pill = tester.widget<SegmentedPill<ShareScope>>(find.byType(SegmentedPill<ShareScope>));
     expect(pill.selected, ShareScope.picked);
+    expect(find.byKey(const ValueKey('share-recap')), findsNothing);
     expect(_card(tester).content.blocks, hasLength(4));
 
     await _key(tester, 'share-adjust');
@@ -724,6 +729,91 @@ void main() {
 
   // ── 文件 ──────────────────────────────────────────────────────────────────
 
+  test('recap counts actual tool records and redacts before clipping excerpts', () {
+    final items = [
+      UserChatItem(
+        seq: 1,
+        time: at(1000),
+        text: '<dsh-note>hidden note</dsh-note>Check /home/Pat/project API_KEY=private12345',
+        images: const [],
+        files: const [],
+      ),
+      for (final (name, status) in [
+        ('bash', ToolStatus.failed),
+        ('pwsh', ToolStatus.succeeded),
+        ('write', ToolStatus.succeeded),
+        ('edit', ToolStatus.denied),
+        ('edit', ToolStatus.streaming),
+        ('mcp__custom__write', ToolStatus.succeeded),
+      ])
+        ToolChatItem(callId: 'reused', name: name, arguments: '{"path":"private.go"}', status: status),
+      AssistantChatItem(
+        id: 'a2',
+        seq: 2,
+        time: at(2000),
+        text: '![alt](https://images.example/private.png)\n${'甲' * 292} password=privatesuffix\nend of long message',
+        interrupted: true,
+        reasoning: 'hidden reasoning',
+      ),
+      const AssistantChatItem(id: 'live', text: 'unfinished', reasoning: '', streaming: true),
+    ];
+    final recap = ShareRecap(items, tools: true, l10n: appL10n);
+    expect(recap.facts, containsAll(['2 条消息', '5 次工具调用', '命令工具调用 · 2', '成功返回的写入和编辑调用 · 1', '报错的工具调用 · 1']));
+    expect(recap.markdown, contains('消息时间跨度'));
+    expect(recap.markdown, contains('    Check ~/project API_KEY='));
+    expect(recap.markdown, contains('最近回复摘录 · 已中断'));
+    expect(recap.markdown, endsWith('…'));
+    for (final secret in ['Pat', 'private', 'hidden', 'unfinished', 'images.example', 'end of long message']) {
+      expect(recap.markdown, isNot(contains(secret)));
+    }
+    expect(ShareRecap(items, tools: false, l10n: appL10n).facts, hasLength(2));
+  });
+
+  testWidgets('recap saves and shares only the reviewed snapshot, respecting the tools toggle', (tester) async {
+    final initial = _undoFixture();
+    final controller = _Chat('s1', initial, const []);
+    final panel = await _open(tester, state: initial, reply: null, controller: controller, size: const Size(340, 660));
+    final model = SharePanelScope.of(tester.element(find.byType(SharePanelHome)));
+    await _key(tester, 'share-toggle-工具调用');
+    await _key(tester, 'share-recap');
+    final recap = tester.widget<ShareFilePage>(find.byType(ShareFilePage)).recap!;
+    expect(find.text(recap.hint), findsOneWidget);
+    expect(find.text(recap.facts.join('\n')), findsOneWidget);
+    expect(recap.excerpts, hasLength(2));
+    expect(recap.markdown, isNot(contains('工具调用')));
+    expect(panel.out.saved, isEmpty);
+    expect(panel.out.shared, isEmpty);
+    expect(model.built, isNull);
+    controller.emit(
+      ChatState(
+        items: [
+          ...initial.items,
+          const AssistantChatItem(id: 'late', text: 'unreviewed reply', reasoning: ''),
+        ],
+        loading: false,
+      ),
+    );
+    await tester.pump();
+    await _key(tester, 'share-file-save');
+    expect(panel.out.saved.single.$2, ConversationFormat.markdown);
+    expect(await tester.runAsync(panel.out.saved.single.$1.readAsString), recap.markdown);
+    expect(model.fileSaved, isFalse);
+    expect(model.recapSaved(recap), isTrue);
+    await _key(tester, 'share-file-send');
+    expect(panel.out.shared.single.$2, ConversationFormat.markdown);
+    expect(await tester.runAsync(panel.out.shared.single.$1.readAsString), recap.markdown);
+    expect(panel.links.uploads, isEmpty);
+    expect(model.built, isNull);
+    expect(controller.loadOlderCalls, 0);
+    await _back(tester);
+    await _key(tester, 'share-toggle-工具调用');
+    await _key(tester, 'share-recap');
+    final updated = tester.widget<ShareFilePage>(find.byType(ShareFilePage)).recap!;
+    expect(updated.markdown, contains('工具调用'));
+    expect(updated.markdown, contains('unreviewed reply'));
+    expect(model.recapSaved(updated), isFalse);
+  });
+
   testWidgets('文件: backing out of the save window reads as neither saved nor failed', (tester) async {
     final panel = await _open(tester, state: _fixture(), reply: 'a6', scope: ShareScope.whole);
     await _key(tester, 'share-to-file');
@@ -1047,6 +1137,14 @@ void main() {
       await _key(tester, 'share-to-image');
       expect(tester.takeException(), isNull);
       for (final label in ['浅色', '深色', '纸张', '玻璃', '卡片', '提问', '模型与过程', '保存图片', '分享']) {
+        _expectWhole(tester, label);
+      }
+      await _back(tester);
+      await _tap(tester, find.text('整段对话'));
+      _expectWhole(tester, '复盘');
+      await _key(tester, 'share-recap');
+      expect(tester.takeException(), isNull);
+      for (final label in ['首条提问摘录', '最近回复摘录', 'Markdown', '保存', '分享']) {
         _expectWhole(tester, label);
       }
     });

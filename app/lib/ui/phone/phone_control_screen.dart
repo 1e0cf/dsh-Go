@@ -550,6 +550,7 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
               Spots.phoneA11yRestore,
               Spots.phoneAutoCollapse,
               Spots.phoneEdgeGlow,
+              Spots.phoneGlowOnActionOnly,
               Spots.phoneSystemIsland,
               Spots.phoneReturn,
               Spots.phoneBackgroundGuide,
@@ -750,6 +751,7 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
     if (runtime.runtimeMissing) return context.l10n.localEnvPhoneNeedsRuntime;
     if (runtime.phase != RuntimePhase.running) return context.l10n.phoneControlAfterEngineStarts;
     if (!s.a11y.enabled) return context.l10n.phoneControlNeedsAccessibility;
+    if (!s.a11y.serviceConnected) return context.l10n.phoneControlNotReady;
     return context.l10n.phoneControlReady;
   }
 
@@ -836,6 +838,8 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
 
   Future<void> _setEdgeGlow(bool on) => ref.read(phoneOverlayPrefsProvider.notifier).setEdgeGlow(on);
 
+  Future<void> _setGlowOnActionOnly(bool on) => ref.read(phoneOverlayPrefsProvider.notifier).setGlowOnActionOnly(on);
+
   Future<void> _setSystemIsland(bool on) => ref.read(phoneOverlayPrefsProvider.notifier).setSystemIsland(on);
 
   /// 悬浮条: 闲置时不透明度, 闲置时自动收起, 屏幕边缘光效, 用系统灵动岛显示, 完成后返回 dsh-go.
@@ -873,6 +877,20 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
             trailing: Switch.adaptive(
               value: overlay.edgeGlow,
               onChanged: feelToggle((v) => unawaited(_setEdgeGlow(v))),
+            ),
+          ),
+        ),
+        MergeSemantics(
+          child: ListPageRow(
+            icon: AppIcons.phoneControl,
+            spot: Spots.phoneGlowOnActionOnly,
+            subtitle: context.l10n.phoneGlowOnActionOnlyHint,
+            titleMaxLines: 2,
+            subtitleMaxLines: 2,
+            onTap: overlay.edgeGlow ? () => unawaited(_setGlowOnActionOnly(!overlay.glowOnActionOnly)) : null,
+            trailing: Switch.adaptive(
+              value: overlay.glowOnActionOnly,
+              onChanged: feelToggle(overlay.edgeGlow ? (v) => unawaited(_setGlowOnActionOnly(v)) : null),
             ),
           ),
         ),

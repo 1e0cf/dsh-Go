@@ -2783,9 +2783,9 @@ class DshGoStream {
   /// drop, and on older bridges.
   String? conn;
 
-  /// Taps waiting on the socket (deferred results, or a connection for an
-  /// invoke): the socket stays while there are any.
+  /// Catalog observers and taps waiting on the socket keep it open.
   int _holds = 0;
+  int _catalogObservers = 0;
   final _welcome = <Completer<String?>>[];
   final _pendings = <String, Completer<DshGoOutcome>>{};
 
@@ -2795,8 +2795,26 @@ class DshGoStream {
   DshGoLink get link => _link;
   Stream<DshGoLink> get links => _links.stream;
 
-  /// Contributions changed on the Host (`changed`).
+  /// The host sent `changed`, or a catalog observer needs a fresh snapshot.
   Stream<DshGoChanged> get changes => _changes.stream;
+
+  /// Keep listening for catalog changes even without a live surface. Catch up
+  /// after each welcome, including changes missed while disconnected.
+  /// Call the returned function to stop observing.
+  void Function() followCatalog() {
+    if (_closed) return () {};
+    _holds++;
+    _catalogObservers++;
+    if (_catalogObservers == 1 && _welcomed) _changes.add(const DshGoChanged());
+    _ensureConnected();
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      _catalogObservers--;
+      release();
+    };
+  }
 
   int get subscriptionCount => _subs.length;
 
@@ -3226,6 +3244,7 @@ class DshGoStream {
     switch (type) {
       case 'welcome':
         _welcomed = map['v'] == dshGoProtocol;
+        if (_welcomed && _catalogObservers > 0) _changes.add(const DshGoChanged());
         bridge = asString(map['bridge']);
         conn = asString(map['conn']);
         negotiatedFeatures = asStringList(map['features']).where(features.contains).toSet();

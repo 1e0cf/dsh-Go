@@ -162,29 +162,39 @@ ValueChanged<bool>? feelToggle(ValueChanged<bool>? onChanged) => onChanged == nu
 
 @immutable
 class FeelPrefs {
-  const FeelPrefs({this.haptics = true, this.streamHaptics = true, this.sounds = true, this.launchSound = true});
+  const FeelPrefs({
+    this.haptics = true,
+    this.streamHaptics = true,
+    this.launchHaptics = true,
+    this.sounds = true,
+    this.launchSound = true,
+  });
 
   final bool haptics;
 
   /// The texture while a reply streams in: its words, paragraphs and tools (under [haptics]).
   final bool streamHaptics;
+  final bool launchHaptics;
   final bool sounds;
 
   /// The launch screen's sound (under [sounds]).
   final bool launchSound;
 
-  FeelPrefs copyWith({bool? haptics, bool? streamHaptics, bool? sounds, bool? launchSound}) => FeelPrefs(
-    haptics: haptics ?? this.haptics,
-    streamHaptics: streamHaptics ?? this.streamHaptics,
-    sounds: sounds ?? this.sounds,
-    launchSound: launchSound ?? this.launchSound,
-  );
+  FeelPrefs copyWith({bool? haptics, bool? streamHaptics, bool? launchHaptics, bool? sounds, bool? launchSound}) =>
+      FeelPrefs(
+        haptics: haptics ?? this.haptics,
+        streamHaptics: streamHaptics ?? this.streamHaptics,
+        launchHaptics: launchHaptics ?? this.launchHaptics,
+        sounds: sounds ?? this.sounds,
+        launchSound: launchSound ?? this.launchSound,
+      );
 }
 
 abstract final class Feel {
   static const _channel = MethodChannel('dsh/feel');
   static const _hapticsKey = 'feel.haptics';
   static const _streamKey = 'feel.stream_haptics';
+  static const _launchHapticsKey = 'feel.launch_haptics';
   static const _soundsKey = 'feel.sounds';
   static const _launchKey = 'feel.launch_sound';
 
@@ -280,6 +290,7 @@ abstract final class Feel {
       prefs.value = FeelPrefs(
         haptics: stored.getBool(_hapticsKey) ?? true,
         streamHaptics: stored.getBool(_streamKey) ?? true,
+        launchHaptics: stored.getBool(_launchHapticsKey) ?? true,
         sounds: stored.getBool(_soundsKey) ?? true,
         launchSound: stored.getBool(_launchKey) ?? true,
       );
@@ -330,6 +341,7 @@ abstract final class Feel {
     await Future.wait([
       stored.setBool(_hapticsKey, value.haptics),
       stored.setBool(_streamKey, value.streamHaptics),
+      stored.setBool(_launchHapticsKey, value.launchHaptics),
       stored.setBool(_soundsKey, value.sounds),
       stored.setBool(_launchKey, value.launchSound),
     ]);
@@ -522,11 +534,11 @@ abstract final class Feel {
       return inTime;
     }
 
-    // The stored choices first (read or not by then, it goes on with what there is).
-    await settled(_prefsLoaded);
+    // If the read runs late, skip the vibration instead of assuming it is enabled.
+    final choicesReady = await settled(_prefsLoaded);
     // Skipped while it waited: the picture it belongs to is gone.
     if (!identical(pending, _pendingLaunch)) return;
-    haptic(Haptic.launch);
+    if ((choicesReady || _prefsLoaded == null) && prefs.value.launchHaptics) haptic(Haptic.launch);
     final ready = prefs.value.launchSound && await settled(_launchReady);
     if (!identical(pending, _pendingLaunch)) return;
     _pendingLaunch = null;

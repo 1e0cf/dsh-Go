@@ -1,6 +1,7 @@
 package io.github.ccch1mneyyy.dsh_app.pet
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,6 +49,14 @@ class CompanionTalkTest {
         val low = place(ScreenRect(930, 300, 1253, 980), Side.RIGHT, 700)
         assertEquals(700 - gap, low.bottom)
         assertEquals(300 - area.top - margin, low.lift)
+    }
+
+    @Test fun historyIsClippedEvenWhenItArrivesDuringTheOpeningAnimation() {
+        assertTrue(allowTalkOverflow(opening = true, historyRows = 0, rowCount = 1))
+        assertFalse(allowTalkOverflow(opening = true, historyRows = 5, rowCount = 7))
+        assertFalse(allowTalkOverflow(opening = true, historyRows = 0, rowCount = 2))
+        assertFalse(allowTalkOverflow(opening = true, historyRows = 1, rowCount = 1))
+        assertFalse(allowTalkOverflow(opening = false, historyRows = 0, rowCount = 1))
     }
 
     @Test fun anEarlierScreenLineSaysWhereAndWhen() {

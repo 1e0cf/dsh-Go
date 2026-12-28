@@ -185,7 +185,12 @@ class _PhoneBackgroundPreviewDialogState extends State<PhoneBackgroundPreviewDia
         width: 320,
         height: MediaQuery.sizeOf(context).height * 0.5,
         child: _image != null
-            ? IgnorePointer(child: RawImage(image: _image, fit: BoxFit.contain, filterQuality: FilterQuality.low))
+            ? InteractiveViewer(
+                minScale: 1,
+                child: IgnorePointer(
+                  child: RawImage(image: _image, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+                ),
+              )
             : Center(child: Text(switch (_state) {
                 'off' => l10n.phonePreviewOff,
                 'inUse' => l10n.phonePreviewInUse,

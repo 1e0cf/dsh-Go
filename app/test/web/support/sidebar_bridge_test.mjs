@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../../../assets/web/dsh_web_sidebar.js', import.meta.url), 'utf8');
 
-function page({ mounted = true, collapsed = true, layout = '' } = {}) {
+function page({ mounted = true, collapsed = true, layout = '', clone = true } = {}) {
   const observers = [];
   const messages = [];
   function element(parent, attrs = {}) {
@@ -20,7 +20,9 @@ function page({ mounted = true, collapsed = true, layout = '' } = {}) {
       ...(folded ? { 'data-sidebar-collapsed': 'true' } : {}) });
   }
   let current = root ? frame(root, collapsed) : null;
+  let boot = null;
   const document = { documentElement: html, querySelector(selector) {
+    if (selector === '[data-dsh-boot]') return boot;
     if (selector === '[data-slot="root"]') return root;
     assert.equal(selector, '[data-slot="root"] > [class*="_frame"]');
     return current;
@@ -45,10 +47,15 @@ function page({ mounted = true, collapsed = true, layout = '' } = {}) {
     mutate(target, 'attributes', name);
   }
   const context = vm.createContext({ document, MutationObserver,
-    window: { DshAppSidebar: { postMessage(value) { messages.push(value); } } } });
+    window: { structuredClone: clone ? structuredClone : undefined,
+      DshAppSidebar: { postMessage(value) { messages.push(value); } } } });
   const inject = () => vm.runInContext(source, context);
   inject();
   return { messages, inject,
+    boot(textContent) {
+      boot = { textContent };
+      mutate(html, 'childList');
+    },
     toggle(folded) { attr(current, 'data-sidebar-collapsed', folded); },
     drawer(present) { attr(current, 'data-sidebar-drawer', present); },
     layout(value) {
@@ -85,6 +92,21 @@ test('root mounts after injection: opening still hides the marker', () => {
   p.toggle(false);
   p.toggle(true);
   assert.deepEqual(p.messages, ['open', 'closed']);
+});
+
+test('only a missing browser API plus the matching boot failure triggers one fixed diagnostic', () => {
+  const message = 'HARNESSFailed to load pluginsstructuredClone is not defined';
+  const pageWithApi = page({ mounted: false });
+  pageWithApi.boot(message);
+  assert.deepEqual(pageWithApi.messages, []);
+  const p = page({ mounted: false, clone: false });
+  p.boot('HARNESSLoading plugins…');
+  p.boot('HARNESSFailed to load pluginsunrelated error');
+  assert.deepEqual(p.messages, []);
+  p.boot(message + ' private details');
+  p.boot(message);
+  p.inject();
+  assert.deepEqual(p.messages, ['missingStructuredClone']);
 });
 
 test('late root can already contain an open drawer', () => {

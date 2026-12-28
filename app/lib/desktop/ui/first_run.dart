@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../state/agent_backend_state.dart';
 import '../../state/agent_install_state.dart';
-import '../../state/agent_known_state.dart' show acpDshBackendId;
+import '../../state/agent_known_state.dart' show isDshBackend;
 import '../../state/connection_state.dart' show activeConnectionProvider, remoteConnectionProvider;
 import '../../state/hosts_state.dart' show HostKind, activeHostProvider, defaultHostProvider;
 import '../../ui/chat/agent/agent_mark.dart';
@@ -372,13 +372,14 @@ class _ScanState extends ConsumerState<_Scan> {
     final scanState = ref.watch(agentBackendsScanProvider);
     final activeConnection = ref.watch(activeConnectionProvider);
     final backendsConnection = ref.watch(agentBackendsConnectionProvider);
-    final dsh = ref.watch(dshPresenceProvider).value;
+    final presence = ref.watch(dshPresenceProvider);
+    final dsh = presence.value;
     final computerPhase = ref.watch(thisComputerProvider.select((c) => c.phase));
     final starting = computerPhase == ThisComputerPhase.starting;
-    final hideAcpDsh = dsh != null && dsh.installed;
+    final hideDshBackends = dsh != null && dsh.installed;
     final backends = [
       for (final backend in snapshot.value?.backends ?? const <AgentBackendInfo>[])
-        if ((!hideAcpDsh || backend.id != acpDshBackendId) &&
+        if ((!hideDshBackends || !isDshBackend(backend.id)) &&
             (!backend.acp || backend.installed || backend.cliFound || backend.isChecking || backend.id == 'acp:agy'))
           backend,
     ];
@@ -501,6 +502,10 @@ class _ScanState extends ConsumerState<_Scan> {
             ),
           ),
         ),
+        if (presence.error case final error?) ...[
+          const SizedBox(height: 8),
+          Text(computerDshFailure(l10n, error), style: theme.textTheme.bodySmall?.copyWith(color: scheme.error)),
+        ],
         const SizedBox(height: 22),
         Row(
           children: [
@@ -767,6 +772,7 @@ class _DshRow extends ConsumerWidget {
           ? DrawnCheck(size: 16, color: colors.success)
           : OutlinedButton(
               style: _AgentRow._small(theme),
+              key: const ValueKey('first-run-install-dsh'),
               onPressed: () => unawaited(presence.install()),
               child: Text(l10n.agentSettingsInstall),
             ),

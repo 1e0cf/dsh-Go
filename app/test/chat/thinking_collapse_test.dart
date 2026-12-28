@@ -167,6 +167,41 @@ void main() {
     expect(_ticker, findsNothing);
   });
 
+  testWidgets('automatic details stay local and respect a manual fold across stream updates', (tester) async {
+    final requests = <String>[];
+    const content = '$_english\n![not requested](https://example.invalid/private.png)';
+    Future<void> show(bool streaming) async {
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: ThinkingPill(reasoning: content, streaming: streaming, expandByDefault: true),
+          ),
+          overrides: [
+            currentSessionProvider.overrideWith(() => FixedSession('s1')),
+            cotTranslationProvider.overrideWith((ref) async => _limits),
+            reasoningTranslatorProvider.overrideWithValue((text, {required limits, sessionId}) async {
+              requests.add(text);
+              return _translated;
+            }),
+          ],
+        ),
+      );
+      await pumpFrames(tester, 6);
+    }
+
+    await show(true);
+    expect(find.text(content), findsOneWidget);
+    expect(find.text('翻译'), findsOneWidget);
+    expect(_body, findsNothing);
+    expect(find.byType(Image), findsNothing);
+    expect(requests, isEmpty);
+    await _expand(tester);
+    await show(false);
+    expect(find.text(content), findsNothing);
+    expect(find.text(_english), findsOneWidget);
+    expect(requests, isEmpty);
+  });
+
   testWidgets('the translate chip toggles in place and does not fold the body', (tester) async {
     await tester.pumpWidget(
       testApp(

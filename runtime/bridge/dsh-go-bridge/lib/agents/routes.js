@@ -12,8 +12,7 @@
 // After `link` the same socket also carries frames between the two nodes (hive/node.js):
 // they are arrays, so the two never mix.
 //
-// The hub belongs to the plugin (remote.js), which also serves it over Remote;
-// these routes borrow it, and closing them only closes their sockets.
+// These routes borrow the server or plugin hub. Closing them only closes their sockets.
 import { acceptUpgrade } from '../native/ws.js';
 import { AgentError } from './hub.js';
 import { agentString as str, createAgentCommands } from './commands.js';

@@ -1,4 +1,10 @@
 {
+  "diagnosticsMemoryTitle": "Память основного процесса приложения",
+  "diagnosticsMemoryHint": "Отдельный движок и дочерние процессы не учитываются. PSS учитывает долю общих страниц, а RSS — весь их объём. Не складывайте эти значения.",
+  "diagnosticsMemoryJava": "Куча Java",
+  "diagnosticsMemoryNative": "Нативная куча",
+  "diagnosticsMemoryGraphics": "Графика",
+  "diagnosticsMemoryCode": "Код и ресурсы",
   "automaticDiagnosticsRecover": "Восстановить локальные записи",
   "automaticDiagnosticsRecoverHint": "Восстанавливает только локальные записи анализа — старые сбои пропускаются и повторно не отправляются.",
   "automaticDiagnosticsTitle": "Автоанализ сбоев",

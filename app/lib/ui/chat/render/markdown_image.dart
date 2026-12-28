@@ -91,6 +91,8 @@ ImageSource imageSourceOf(String url) {
     return WebImageSource(target);
   }
   if (lower.startsWith('data:')) return DataImageSource(target);
+  // A sandbox link opens on tap, never as a background read on render.
+  if (lower.startsWith('sandbox:')) return const UnsupportedImageSource();
   // Windows drive paths included: the same rules as links and artifact cards.
   final path = resolveWorkspaceLink(url);
   return path == null ? const UnsupportedImageSource() : WorkspaceImageSource(path);
@@ -105,7 +107,7 @@ ImageSource imageSourceOf(String url) {
 /// resolves it against the session's own.
 String workspaceImagePath(String path, {String? baseDir, String? cwd, bool local = false}) {
   final base = baseDir ?? cwd ?? (local ? localWorkspaceDir : null);
-  return resolveSessionPath(path, cwd: base);
+  return resolveWorkspacePath(path, baseDir: base);
 }
 
 /// The file name to show for [url] (`test-image.jpg`), never a whole
@@ -131,7 +133,8 @@ String imageDisplayName(String url) {
 class MarkdownImageScope extends InheritedWidget {
   const MarkdownImageScope({super.key, required this.sessionId, this.baseDir, this.turn, required super.child});
 
-  final String sessionId;
+  /// An explicit null keeps a detached reply from borrowing the active chat.
+  final String? sessionId;
 
   /// Where relative paths start; null: the session's working directory.
   final String? baseDir;
@@ -505,7 +508,7 @@ class _MarkdownImageState extends ConsumerState<MarkdownImage> {
     _engineUrl = null;
     if (source is! WorkspaceImageSource) return;
     final scope = MarkdownImageScope.maybeOf(context);
-    final sessionId = scope?.sessionId ?? ref.read(currentSessionProvider);
+    final sessionId = scope == null ? ref.read(currentSessionProvider) : scope.sessionId;
     if (sessionId == null) {
       _sessionId = null;
       _path = null;

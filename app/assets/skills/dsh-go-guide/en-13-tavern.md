@@ -18,6 +18,8 @@ Tap **Switch mode** at the top of the chat list and pick **Tavern** under **Mode
 
 **From a file** auto-detects character cards (PNG, JSON, CHARX), lorebooks, presets, regex, quick replies, gameplay packs (`.dshpack`) and SillyTavern chats (`.jsonl`); **From a link** accepts card-site pages or direct card links. Non-card files open an import report; ST theme import lives under **Display** in **Tavern settings**.
 
+To import a Markdown character sheet or start a draft from it, choose a UTF-8 `.md` or `.markdown` file. The first heading beginning with `# ` becomes the character name. If there is no such heading, the file name supplies the name. The full text becomes the description, leaving the greeting blank.
+
 ### Bringing a chat over from DeepSeek
 
 <!-- nav: tavernTitle,tavernImport,tavernImportFromDeepSeek -->
@@ -40,7 +42,7 @@ Continuing uses your configured tavern model and key (billed by API), requests a
 
 The **Library** organizes story assets and extensions:
 
-- **Lorebooks**, **Presets** and **Regex**: import, edit and run match/replacement tests; global lorebooks apply everywhere while card lorebooks travel with their card.
+- **Lorebooks**, **Presets** and **Regex**: import, edit and run match/replacement tests; global lorebooks apply everywhere while card lorebooks travel with their card. Search a lorebook by entry name, primary or secondary keyword, or a fragment of its text.
 - **Default persona** and **Quick replies**: long-press to set default or delete.
 - **Gameplay packs**: import `.dshpack` bundles (saved only on import; enable globally, per character or per chat to take effect).
 - **Script library**: import SillyTavern helper script JSON files; enabled scripts run in order inside the full-page canvas.
@@ -63,7 +65,7 @@ Tap **Stage** at the top right of a chat to open four tabs:
 
 - **This chat**: model, **Thinking**, persona, preset, lorebooks, layout and background picture; plus **Bookmarks**, **Branches**, **Search this chat**, **Export chat** and **Export as a storybook** (EPUB, TXT or long image).
 - **State**: view or edit card state at the current message (turn changes are marked and roll back with branches); older cards list raw variables.
-- **Director**: enable **Director runs on its own** for periodic **The director's notes** (hidden by default) and reply suggestions, or tap **Ask the director now**; **Background log** keeps up to 100 state and director runs.
+- Enable **Director runs on its own** to get regular reply suggestions from the **Director**. **The director's notes** stay hidden by default. Turning off automatic runs also stops their previous beat from influencing replies. You can still tap **Ask the director now**. For suggestions alone, turn off **Use the next beat in replies**. This keeps both manual and automatic beats out of this chat's prompt. **Background log** keeps up to 100 state and director runs.
 - **This turn**: inspect the exact payload sent for the current turn.
 
 ## Group chats
@@ -72,22 +74,34 @@ Tap **Stage** at the top right of a chat to open four tabs:
 
 ## Layout and tavern settings
 
+In the full-page canvas, search hits and bookmarks take you to the message below the header. While reading earlier messages, use **Back to bottom** to return to the latest reply.
+
 Override per chat under **This chat** on the **Stage**, or set defaults in **Tavern settings**:
 
 <!-- nav: tavernTitle,tavernSectionMe,tavernSettings -->
 `Tavern › Me › Tavern settings`
 
 - **Model & connection**: choose **Channel** (built-in **DeepSeek**, or **Add a channel** for any OpenAI-compatible Base URL, key and model), main model (**Flash** or **V4 Pro** on DeepSeek), **Thinking**, **Helper model** (for side characters/director), and **DeepSeek API key** when on DeepSeek (shared with Settings).
+  For Google Gemini, enter `https://generativelanguage.googleapis.com/v1beta` as the Base URL. The app adds `/openai` for both model lists and chat. Direct requests to OpenAI send the reply limit as `max_completion_tokens`.
 - **Generation**: set the default preset's **Context limit**, **Reply limit**, **Temperature** and **Per-turn cost reminder** (card-bundled presets take precedence).
 - **Tools**: toggle **Let characters roll dice** and **Let characters keep notes** (**Keeping notes**: **Ask me first** or **Automatically**; active only on DeepSeek with thinking off, and cards can override).
 - **Display**: **Layout** (**Bubbles**, **Novel**, **Visual novel**), **Text size**, **Colours**, **Use the card's own look**, **Import an ST theme**, plus HTML panel and whole-story canvas switches.
 - **Safety**: **No card scripts in those pages** and **Keep those pages offline** (both off by default).
-- **Data**: **Back up the whole tavern**, **Restore from a backup**, **Usage** and **Storage**.
+- **Data**: **Back up the whole tavern**, **Restore from a backup**, **Usage** and **Storage**. You can also manage the space used by saved prompts.
 - **You**: **Default persona** and **Quick replies**. **Open on launch** sits at the bottom of **Me**.
 
 ## Backup and data
 
 Cards, chats, lorebooks, presets, personas, settings and Live2D models live only on this phone. Before switching phones, resetting or uninstalling, use **Back up the whole tavern** (ZIP) under **Data** so you can **Restore from a backup**. **Storage** breaks down space by category, and **Usage** tracks tokens and cache hits per chat.
+
+If the shelf freezes, search for “Manage card storage” in the main settings or go to Settings → [Diagnostics](dshgo://open/diagnostics) → Tavern → **Manage card storage**. The shelf error page has a shortcut too. Back up the whole tavern here, then find the problem card by size. Confirming deletion also removes that character’s chats.
+
+If a card file is missing or unreadable, deletion stops. Choose **Restore from a backup** on this page to recover the tavern. Check the backup before confirming. It replaces the entire tavern, including other characters and chats. HarmonyOS can open whole-tavern backups larger than 200 MiB.
+
+Long chats can accumulate large prompts. **Data** offers two independent options.
+
+- **Clear old prompt details** asks for confirmation, keeps each chat’s last two successful prompts, removes older prompt bodies and compacts the database. It shows how many snapshots were cleared and how much space was freed. Messages, branches and usage totals remain. You can no longer inspect the cleared prompt bodies.
+- **Clear new prompt details automatically** is off by default. Once enabled, it keeps the last two successful prompts per chat going forward. Clear older records separately. Switch it off to stop automatic cleanup.
 
 ## Things to know
 

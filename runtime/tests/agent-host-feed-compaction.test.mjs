@@ -96,6 +96,84 @@ for (const [name, Hub, serve] of [['host', HostHub, serveHost], ['bridge', Bridg
     assert.ok(attached.events.some(e => e.type === 'turn.start'));
   });
 
+  test(`${name}: a child ending its attempt cannot erase a parent or sibling draft`, async t => {
+    const f = await fixture(t, Hub);
+    const delta = { type: 'assistant.delta', attemptId: 'a1', index: 0, delta: { kind: 'text', text: 'live' } };
+    f.emit([
+      delta, { ...delta, parentCallId: 'left' }, { ...delta, parentCallId: 'right' },
+      { type: 'assistant.attempt.end', attemptId: 'a1', parentCallId: 'left' },
+    ]);
+    const attached = f.hub.attach(f.key, () => {});
+    attached.detach();
+    assert.deepEqual(attached.events.filter(e => e.type === 'assistant.delta').map(e => e.parentCallId), [undefined, 'right']);
+  });
+
+  test(`${name}: child context usage does not evict the latest parent reading`, async t => {
+    const f = await fixture(t, Hub);
+    f.emit([
+      { type: 'context.usage', used: 1 },
+      { type: 'context.usage', used: 2 },
+      { type: 'context.usage', used: 3, parentCallId: 'child' },
+    ]);
+    const attached = f.hub.attach(f.key, () => {});
+    attached.detach();
+    assert.deepEqual(attached.events.filter(e => e.type === 'context.usage').map(e => e.used), [2, 3]);
+  });
+
+  test(`${name}: a child disposing leaves the parent attached to its active turn`, async t => {
+    const f = await fixture(t, Hub);
+    f.session.status = 'running';
+    f.emit([{ type: 'turn.start', turn: 1 }]);
+    f.emit([{ type: 'session.status', status: 'disposed', parentCallId: 'child' }]);
+    const attached = f.hub.attach(f.key, () => {});
+    attached.detach();
+    assert.equal(attached.activeTurn.turn, 1);
+    assert.equal(attached.events.at(-1).parentCallId, 'child');
+  });
+
+  test(`${name}: child settings and synthetic model reports do not replace the parent’s settings`, async t => {
+    const f = await fixture(t, Hub);
+    f.session.capabilities.modes = { current: () => 'default', list: () => [] };
+    f.emit([
+      { type: 'session.ready', model: 'parent', title: 'Original' },
+      { type: 'session.ready', model: 'other', title: 'Worker', parentCallId: 'child' },
+      { type: 'mode.changed', modeId: 'plan', parentCallId: 'child' },
+      { type: 'model.changed', model: '<synthetic>' },
+    ]);
+    const view = await f.hub.view(f.key);
+    assert.deepEqual([view.model, view.title, view.capabilities.modes.current], ['parent', 'Original', 'default']);
+  });
+
+  test(`${name}: a refused model switch keeps the model the backend accepted`, async t => {
+    const f = await fixture(t, Hub);
+    f.session.capabilities.models = {
+      list: async () => [], current: () => ({ model: 'old' }), set: async () => ({ kind: 'refused' }),
+    };
+    f.emit([{ type: 'model.changed', model: 'old' }]);
+    assert.equal((await f.hub.setModel(f.key, 'declined')).kind, 'refused');
+    assert.equal((await f.hub.view(f.key)).model, 'old');
+  });
+
+  test(`${name}: #4009 idle pushes and host.state identify the turn that actually ended`, async t => {
+    const f = await fixture(t, Hub);
+    const frames = [];
+    const view = f.hub.attach(f.key, frame => frames.push(frame));
+    const feed = f.hub.node.feed(`s/${f.key}`);
+    const state = () => [...feed.entries.values()].map(([, body]) => body).find(e => e.type === 'host.state');
+    f.emit([{ type: 'turn.start', turn: 1 }]);
+    const first = frames.at(-1).activeTurn.turnToken;
+    await f.hub.cancel(f.key, 'user', { instanceId: view.instanceId, turnToken: first });
+    assert.equal(state().lastTurnToken, undefined);
+    f.emit([{ type: 'turn.end', turn: 1 }]);
+    assert.equal(frames.at(-1).lastTurnToken, first);
+    assert.equal(state().lastTurnToken, first);
+    f.emit([{ type: 'turn.start', turn: 2 }, { type: 'turn.end', turn: 1 }]);
+    assert.equal(state().lastTurnToken, undefined);
+    assert.equal(frames.at(-1).lastTurnToken, undefined);
+    assert.equal(state().activeTurn.turn, 2);
+    view.detach();
+  });
+
   test(`${name}: host.state stays resident in feed across MAX_LOG trims so feed readers keep activeTurn for cancel`, async t => {
     const f = await fixture(t, Hub);
     f.session.status = 'running';

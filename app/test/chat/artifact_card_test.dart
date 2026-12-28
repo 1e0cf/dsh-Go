@@ -11,8 +11,11 @@ import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/artifact_files.dart';
 import 'package:dsh_app/state/artifacts.dart';
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/ui/chat/artifact_preview.dart' show runArtifactAction;
 import 'package:dsh_app/ui/chat/media/media_card.dart' show saveMediaItems;
+import 'package:dsh_app/ui/chat/render/markdown_body.dart';
+import 'package:dsh_app/ui/chat/render/markdown_image.dart';
 import 'package:dsh_app/ui/chat/widgets/artifact_card.dart';
 import 'package:dsh_app/ui/share/share_card.dart';
 import 'package:dsh_app/ui/share/share_content.dart';
@@ -24,6 +27,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../files/support/files_harness.dart';
 import 'support/harness.dart';
 
 const _files = MethodChannel('dsh/files');
@@ -118,11 +122,26 @@ Future<void> _menuAction(WidgetTester tester, String label, {int row = 0}) async
   await tester.pumpAndSettle();
 }
 
+List<MethodCall> _mockExplorer(WidgetTester tester, {bool failAfterFirst = false}) {
+  final calls = <MethodCall>[];
+  const desktop = MethodChannel('dsh/desktop');
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(desktop, (call) async {
+    calls.add(call);
+    if (failAfterFirst && calls.length > 1) throw PlatformException(code: 'launch_failed');
+    return true;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(desktop, null));
+  return calls;
+}
+
 /// workspaceFiles/stat + readBytes over a non-HTTP carrier.
 class _RemoteCarrier extends DshCarrier {
   _RemoteCarrier(this.content);
 
   Uint8List content;
+  String absolutePath = '/home/me/out/a.png';
+  Map<String, Object?>? statArgs;
   String version = 'v1';
   final calls = <String>[];
 
@@ -138,7 +157,8 @@ class _RemoteCarrier extends DshCarrier {
   @override
   Future<RpcResult> call(String endpoint, Map<String, Object?> args, {Duration? timeout}) async {
     calls.add(endpoint);
-    final stat = {'absolutePath': '/home/me/out/a.png', 'version': version, 'bytes': content.length};
+    if (endpoint == 'workspaceFiles/stat') statArgs = args;
+    final stat = {'absolutePath': absolutePath, 'version': version, 'bytes': content.length};
     if (endpoint == 'officeKit/render') {
       await converting?.future;
       return RpcOk({
@@ -166,6 +186,76 @@ class _RemoteCarrier extends DshCarrier {
 
 void main() {
   setUpAll(loadTestFonts);
+
+  testWidgets('Windows reveals the original local artifact without downloading or launching it', (tester) async {
+    usePhoneView(tester);
+    const artifact = Artifact(path: 'out/文 档,1.cmd', origin: ArtifactOrigin.written, turn: 1);
+    final carrier = _RemoteCarrier(Uint8List(0))..absolutePath = 'C:/work/out/文 档,1.cmd';
+    final client = DshClient.withCarrier(carrier);
+    Widget card(HostRef host) => _card(
+      [artifact],
+      os: 'windows',
+      connection: HostConnection(client: client, isLocal: false, hostId: host.id, kind: host.kind),
+    );
+    final calls = _mockExplorer(tester, failAfterFirst: true);
+
+    await tester.pumpWidget(card(HostRef.thisComputer));
+    await tester.pumpAndSettle();
+    await _menuAction(tester, '在文件管理器中查看');
+    expect(carrier.calls, ['workspaceFiles/stat']);
+    expect(calls.single.method, 'revealInExplorer');
+    expect(calls.single.arguments, {'path': r'C:\work\out\文 档,1.cmd'});
+
+    await _menuAction(tester, '在文件管理器中查看');
+    expect(find.text('没能完成，再试一次'), findsOneWidget);
+    carrier.absolutePath = r'\\remote\share\other.cmd';
+    await _menuAction(tester, '在文件管理器中查看');
+    expect(calls, hasLength(2), reason: 'never hand a network path to Explorer');
+
+    await tester.pumpWidget(card(const HostRef.computer('remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    expect(find.text('在文件管理器中查看'), findsNothing);
+    expect(find.text('用其他应用打开'), findsOneWidget);
+  });
+
+  testWidgets('a Windows Markdown link previews first and reveals only on request', (tester) async {
+    usePhoneView(tester);
+    const path = 'C:/work/文 档,1.txt';
+    final carrier = _RemoteCarrier(Uint8List(0))..absolutePath = path;
+    final calls = _mockExplorer(tester);
+    final workspace = MemoryWorkspace(root: 'C:/work', files: {'文 档,1.txt': 'content'});
+    await tester.pumpWidget(
+      filesApp(
+        const Scaffold(
+          body: MarkdownImageScope(
+            sessionId: 's1',
+            child: MarkdownBody(text: '[文件](file:///C:/work/文%20档,1.txt)', selectable: false),
+          ),
+        ),
+        workspace,
+        connection: HostConnection(
+          client: DshClient.withCarrier(carrier),
+          isLocal: false,
+          hostId: HostRef.thisComputer.id,
+          kind: HostKind.computer,
+        ),
+        overrides: [operatingSystemProvider.overrideWithValue('windows')],
+      ),
+    );
+    await tester.tap(find.text('文件', findRichText: true));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('content', findRichText: true), findsOneWidget);
+    expect(calls, isEmpty);
+    final stats = workspace.calls.where((c) => c.startsWith('stat ')).length;
+    await _menuAction(tester, '在文件管理器中查看');
+    expect(workspace.calls.where((c) => c.startsWith('stat ')), hasLength(stats));
+    expect(carrier.calls, ['workspaceFiles/stat']);
+    expect(carrier.statArgs, {'workspaceFileScopeId': 's1', 'path': path});
+    expect(calls.single.method, 'revealInExplorer');
+    expect(calls.single.arguments, {'path': r'C:\work\文 档,1.txt'});
+  });
 
   testWidgets('open, share, save and copy go through the platform channels', (tester) async {
     usePhoneView(tester);
