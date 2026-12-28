@@ -1848,6 +1848,9 @@ class L10nEs extends L10n {
   String get activityTipOhosWidget => 'Fija la tarjeta del compañero en el inicio';
 
   @override
+  String get activityChannelQuotaUnsupported => 'Este proveedor no admite la consulta del saldo.';
+
+  @override
   String get agentApiKeyUseAccount => 'Iniciar sesión con cuenta';
 
   @override
@@ -8378,6 +8381,22 @@ class L10nEs extends L10n {
   String chatHtmlFixMessage(String title, String errors) {
     return 'La página «$title» tuvo errores:\n$errors\nCorrígelos y devuelve el HTML completo de nuevo.';
   }
+
+  @override
+  String get chatPasteImage => 'Pegar imagen';
+
+  @override
+  String get chatMarkRegion => 'Resaltar área';
+
+  @override
+  String get chatMarkRegionHint => 'Arrastra un borde o una esquina del recuadro rojo. Se enviará la imagen completa.';
+
+  @override
+  String get chatPreviousPrompt => 'Ir a la pregunta anterior';
+
+  @override
+  String get chatIncompleteToolCall =>
+      'El modelo solo devolvió marcadores incompletos de llamada a una herramienta. Puedes volver a generar la respuesta.';
 
   @override
   String get commonCancel => 'Cancelar';
@@ -15757,7 +15776,8 @@ class L10nEs extends L10n {
   String get fileUploadToHost => 'Enviar archivos a la computadora';
 
   @override
-  String get fileUploadToHostHint => 'Al espacio de trabajo de este chat en la computadora, sin comprimir';
+  String get fileUploadToHostHint =>
+      'Guarda los archivos sin comprimir en la raíz del espacio de trabajo de este chat en la computadora';
 
   @override
   String fileUploadProgress(int done, int total, String name) {
@@ -18325,6 +18345,9 @@ class L10nEs extends L10n {
 
   @override
   String get whaleIslandCardVerseSakuraLoft => 'El té medio frío,\nlas flores siguen cayendo.';
+
+  @override
+  String get themeApplyFontToUiAndTavern => 'Usar también esta fuente en la interfaz y la Taberna';
 
   @override
   String get iosSaveToFiles => 'Guardar en Archivos';
@@ -23311,6 +23334,17 @@ class L10nEs extends L10n {
   @override
   String get phoneIosNeedsSetup =>
       'El ejecutor no está listo; revisa el motor local y la configuración de desarrollador.';
+
+  @override
+  String get phoneRuntimeUpgradeObservationFailed =>
+      'No se pudo comprobar que el motor anterior se haya detenido. La actualización está en pausa. Reinicia el teléfono y vuelve a intentarlo. Si el problema persiste, exporta el diagnóstico. No restablezcas el entorno ni desinstales la aplicación.';
+
+  @override
+  String get phoneEngineUpdateHint =>
+      'DSH local se actualiza con la app. Consulta los cambios del motor integrado en las notas de la versión.';
+
+  @override
+  String get phoneEngineBundledVersion => 'Versión incluida';
 
   @override
   String get phoneTaskResultReady => 'Tarea completada · Ver resultado';
@@ -28678,6 +28712,18 @@ class L10nEs extends L10n {
   String get remoteOpenConsoleShort => 'Consola web';
 
   @override
+  String get remotePasteSsh => 'Pegar dirección SSH';
+
+  @override
+  String get remoteSshPasteFormat => 'Pega user@host:2222 o ssh -p 2222 user@host sin contraseña.';
+
+  @override
+  String get remoteTransportSkipTurn => 'Sin TURN';
+
+  @override
+  String get remoteTransportSkipTurnHint => 'En la próxima conexión se probará LAN o P2P y, si falla, se usará Relay.';
+
+  @override
   String get remotePairEntry => 'Emparejar equipo con QR';
 
   @override
@@ -32539,6 +32585,15 @@ class L10nEs extends L10n {
   String get speechInsecure => 'La URL del servicio no es HTTPS; no se enviará tu clave para protegerla.';
 
   @override
+  String get speechCallType => 'Escribir un mensaje';
+
+  @override
+  String get speechShowInput => 'Mostrar el botón de entrada de voz';
+
+  @override
+  String get speechShowCall => 'Mostrar los botones de llamada de voz';
+
+  @override
   String starPromptTitle(int hours) {
     String _temp0 = intl.Intl.pluralLogic(
       hours,
@@ -34010,6 +34065,29 @@ class L10nEs extends L10n {
 
   @override
   String get statePasteFailed => 'No se pudo leer el portapapeles. Inténtalo de nuevo o escríbelo.';
+
+  @override
+  String get stateFileOutsideWorkspace =>
+      'No se puede leer el archivo porque está fuera del espacio de trabajo de la conversación.';
+
+  @override
+  String get stateFileAccessDenied => 'El host denegó el acceso a este archivo.';
+
+  @override
+  String get stateAttachmentWriteFailed =>
+      'El motor no pudo guardar el archivo adjunto. Comprueba el espacio libre y los permisos de escritura del host.';
+
+  @override
+  String get stateAttachmentCodecUnavailable => 'El códec de imágenes del motor no está disponible.';
+
+  @override
+  String get stateForumRefused => 'Se rechazó la conexión al foro. Inténtalo más tarde o cambia de red.';
+
+  @override
+  String get stateForumTimedOut => 'El foro tardó demasiado en responder. Inténtalo más tarde o cambia de red.';
+
+  @override
+  String get stateForumTlsFailed => 'No se pudo establecer una conexión segura con el foro.';
 
   @override
   String get systemActionsTitle => 'Acciones del sistema';
@@ -38034,6 +38112,12 @@ class L10nEs extends L10n {
   }
 
   @override
+  String get tavernEditReasoning => 'Editar razonamiento';
+
+  @override
+  String get tavernBackgroundBlur => 'Desenfocar la imagen de fondo';
+
+  @override
   String get tavernPacks => 'Paquetes de juego';
 
   @override
@@ -41878,6 +41962,10 @@ class L10nEs extends L10n {
 
   @override
   String get webTargetTabMissing => 'No se encontró esta pestaña. Puede que su plugin esté desactivado.';
+
+  @override
+  String get webSshUnauthorized =>
+      'SSH está conectado, pero no se pudo iniciar sesión en la web. Revisa el token de DSH Web de esta instancia. Es posible que el token SSH de escritorio solo funcione en la app nativa.';
 
   @override
   String get workshopTitle => 'Taller';

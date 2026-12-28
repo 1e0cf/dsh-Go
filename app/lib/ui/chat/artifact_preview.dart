@@ -247,6 +247,7 @@ Future<Artifact> _absolute(WidgetRef ref, String sessionId, Artifact artifact) a
 
 /// A preview failure in words, and whether it is about the file itself.
 ({String title, String? message, _Fix fix}) _problemOf(Object error) {
+  if (workspaceFileDenial(error) case final message?) return (title: message, message: null, fix: _Fix.none);
   final code = switch (error) {
     ImageSnapshotMissing() => 'missing',
     ImageSnapshotTooLarge() => 'snapshot-too-large',

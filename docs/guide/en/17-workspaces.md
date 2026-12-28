@@ -26,6 +26,8 @@ On a remote host, Desktop, Documents and Downloads appear first when those folde
 
 ## Browsing and previewing files
 
+Use the new folder icon in a writable directory to create a folder there. On Remote hosts that support uploads, original files go to the root of the chat’s workspace. Press and hold a file to download or share it.
+
 <!-- nav: catalogAllFeatures,catalogFiles -->
 `All features › Files`
 

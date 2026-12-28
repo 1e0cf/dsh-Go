@@ -198,8 +198,12 @@ void main() {
     expect(find.text('页面没有打开'), findsNothing);
   });
 
-  testWidgets('a rejected launch credential does not loop or log its query', (tester) async {
-    await _pumpPage(tester);
+  testWidgets('a rejected SSH web login shows the host-specific recovery hint and never logs the query', (
+    tester,
+  ) async {
+    usePhoneView(tester);
+    await tester.pumpWidget(testApp(WebViewPage(url: _url, title: '网页版', dshWeb: true, unauthorizedHint: '核对实例令牌')));
+    await _settle(tester);
     final first = _web.controller;
     first.start();
     first.delegate!.onHttpError!(
@@ -212,7 +216,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(_web.controllers, hasLength(1));
     expect(find.text('页面没有打开'), findsOneWidget);
+    expect(find.text('核对实例令牌'), findsOneWidget);
     expect(appErrorLog.snapshot().last.message, 'DSH Web HTTP 401');
+    await tester.tap(find.text('重试'));
+    await _settle(tester);
+    first.start();
+    first.delegate!.onHttpError!(
+      HttpResponseError(
+        request: WebResourceRequest(uri: _url),
+        response: const WebResourceResponse(uri: null, statusCode: 503),
+      ),
+    );
+    first.finish();
+    await tester.pumpAndSettle();
+    expect(find.text('核对实例令牌'), findsNothing);
+    expect(find.text('检查网络或引擎状态后再试'), findsOneWidget);
   });
 
   for (final hasUrl in [true, false]) {

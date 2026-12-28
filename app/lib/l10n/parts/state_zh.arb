@@ -826,5 +826,12 @@
   "statePasteEmpty": "剪贴板里没有可粘贴的文字",
   "statePasteDenied": "未获粘贴权限，请再点一次「粘贴」",
   "statePasteBusy": "粘贴弹窗还没关好，请先完成或取消再试",
-  "statePasteFailed": "读不到剪贴板，请重试或手动输入"
+  "statePasteFailed": "读不到剪贴板，请重试或手动输入",
+  "stateFileOutsideWorkspace": "文件在会话工作区外，无法读取",
+  "stateFileAccessDenied": "主机不允许读取这个文件",
+  "stateAttachmentWriteFailed": "引擎未能保存附件，请检查主机的可用空间和写入权限",
+  "stateAttachmentCodecUnavailable": "引擎的图片编解码器不可用",
+  "stateForumRefused": "论坛连接被拒绝，稍后再试或切换网络",
+  "stateForumTimedOut": "论坛响应超时，稍后再试或切换网络",
+  "stateForumTlsFailed": "无法与论坛建立安全连接"
 }

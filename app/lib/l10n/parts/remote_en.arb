@@ -718,5 +718,9 @@
     }
   },
   "remoteErrRemoveHostUnsupported": "This server does not support removing hosts directly yet. Manage it in the web console.",
-  "remoteOpenConsoleShort": "Web console"
+  "remoteOpenConsoleShort": "Web console",
+  "remotePasteSsh": "Paste SSH address",
+  "remoteSshPasteFormat": "Paste user@host:2222 or ssh -p 2222 user@host without a password.",
+  "remoteTransportSkipTurn": "Skip TURN",
+  "remoteTransportSkipTurnHint": "Try LAN or P2P first on the next connection, then fall back to Relay."
 }

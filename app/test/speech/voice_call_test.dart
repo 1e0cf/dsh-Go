@@ -696,12 +696,66 @@ void main() {
     expect(rig.call.phase, CallPhase.listening);
   });
 
+  test('a typed correction replaces pending recognition, keeping the mic and the next turn usable', () async {
+    final pending = Completer<void>();
+    final rig = _Rig(cloud: FakeCloud('stale')..wait = pending.future);
+    addTearDown(rig.call.dispose);
+    expect(await rig.call.sendText('not yet'), isFalse);
+    await rig.call.start();
+    await rig.say();
+    expect(await rig.call.sendText('  corrected  '), isTrue);
+    pending.complete();
+    await pumpEventQueue();
+    expect(rig.conversation.sent.single, endsWith('corrected'));
+    expect(rig.call.turns.single.you, 'corrected');
+    rig.conversation.reply('got it', done: true);
+    expect(rig.call.turns.single.her, 'got it');
+    rig.cloud.text = 'next';
+    await rig.say();
+    expect(rig.conversation.sent.last, 'next');
+    rig.call.hangUp();
+    expect(await rig.call.sendText('too late'), isFalse);
+    expect(rig.conversation.sent, hasLength(2));
+  });
+
+  test('a rejected typed line can be retried without duplicating it in the transcript', () async {
+    final rig = _Rig(verbatim: true);
+    addTearDown(rig.call.dispose);
+    await rig.call.start();
+    expect(await rig.call.sendText(' '), isFalse);
+    rig.conversation.accept = false;
+    expect(await rig.call.sendText('retry'), isFalse);
+    expect(rig.call.turns, isEmpty);
+    expect(rig.call.error, isA<CallSendFailed>());
+    rig.conversation.accept = true;
+    expect(await rig.call.sendText('retry'), isTrue);
+    expect(rig.call.turns.single.you, 'retry');
+    expect(rig.conversation.sent, ['retry', 'retry']);
+    expect(rig.call.error, isNull);
+  });
+
+  test('first typed call hint is still included after submission fails', () async {
+    final rig = _Rig();
+    addTearDown(rig.call.dispose);
+    await rig.call.start();
+    rig.conversation.accept = false;
+    expect(await rig.call.sendText('retry'), isFalse);
+    rig.conversation.accept = true;
+    expect(await rig.call.sendText('retry'), isTrue);
+    expect(rig.conversation.sent, ['（语音通话）\nretry', '（语音通话）\nretry']);
+  });
+
   test('nothing recognized: back to listening, nothing sent', () async {
     final rig = _Rig(cloud: FakeCloud(''));
     await rig.call.start();
     await rig.say();
     expect(rig.conversation.sent, isEmpty);
     expect(rig.call.phase, CallPhase.listening);
+    expect(rig.call.error, isNotNull);
+    rig.cloud.text = 'new words';
+    await rig.say();
+    expect(rig.conversation.sent.single, endsWith('new words'));
+    expect(rig.call.error, isNull);
   });
 
   test('recognition fails: the call goes on and says why', () async {

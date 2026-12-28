@@ -36,6 +36,8 @@ When signed in to DeepSeek or using an API key, DeepSeek's recognizer is used by
 
 ## Read aloud and voice calls
 
+Open the call transcript to type a message, even while muted. Minimize the call to read the chat. Use the call bar to mute, restore or hang up. Switching hosts ends the call. Voice settings let you hide the voice input and call buttons separately.
+
 Under each reply there is a **Read aloud** key: tap to hear the reply, tap again to stop. It's also in the reply's long-press menu and on Tavern character messages. Code blocks, tables and raw URLs are skipped. DeepSeek's voice is used by default (billed to your signed-in DeepSeek account, or the API key in Settings when signed out); you can also switch to the phone's own voice, which costs nothing and works offline:
 
 <!-- nav: commonSettings,voiceSettingsTitle,speechVoiceTitle -->
@@ -112,6 +114,8 @@ Hold your sent message text and tap **Edit and resend** in the toolbar, or **Mor
 The round button at the bottom of the chat list opens **All features** for DSH Web features on the phone; see [All features](14-all-features.md).
 
 ## Organize the chat list and Days you came by
+
+Swipe right on a chat to archive or delete it. Deletion requires confirmation. In a long chat, tap the up arrow to jump to your previous loaded message. Tap the arrow by the reasoning header to collapse it to one line while the reply is still streaming.
 
 - **Days you came by**: tap the active-day header at the top of the drawer to open the **Days you came by** monthly bubble calendar, the past-year conversation heatmap, and live GitHub Star count.
 - Single and batch actions: hold a chat for **Pin**, **Rename**, **Move to folder**, **Share**, **Select**, **Archive** and **Delete permanently**.

@@ -321,8 +321,8 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
       _goingUp = true;
     } else if (n is UserScrollNotification && n.direction == ScrollDirection.reverse) {
       _goingUp = false;
-    } else if (_gliding) {
-      // Our own motion: still following, however far behind it is for now.
+    } else if (_gliding || (_followScheduled && _followNow)) {
+      // A jump is about to cancel the old animation. Its last tick must not unpin the list.
     } else if (n is ScrollEndNotification) {
       _goingUp = false;
       // Behind only because following waited: that isn't the user leaving.

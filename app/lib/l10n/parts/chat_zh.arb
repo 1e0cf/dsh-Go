@@ -1117,5 +1117,10 @@
         "type": "String"
       }
     }
-  }
+  },
+  "chatPasteImage": "粘贴图片",
+  "chatMarkRegion": "框选重点",
+  "chatMarkRegionHint": "拖动角点或边线调整红框。发送时保留整张图。",
+  "chatPreviousPrompt": "跳到上一条提问",
+  "chatIncompleteToolCall": "模型只返回了不完整的工具调用标记。可以重新生成回复。"
 }

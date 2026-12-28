@@ -57,6 +57,13 @@ class DshRemoteRelayBackend
       final resolveRoute = resolveNetworkRoute ?? resolveRemoteNetworkRoute;
       // Re-evaluate for each new tunnel, without disturbing a live turn.
       this.account.preferredTransports = () async => switch (await loadTransportPreference?.call()) {
+        // LAN and P2P share one ICE attempt. A slow network probe must not
+        // time out the explicit preference and re-enable TURN.
+        RemoteTransportPreference.skipTurn => const [
+          remote.RemoteTransportMode.lan,
+          remote.RemoteTransportMode.p2p,
+          remote.RemoteTransportMode.relay,
+        ],
         RemoteTransportPreference.turnFirst => const [
           remote.RemoteTransportMode.turn,
           remote.RemoteTransportMode.relay,

@@ -89,6 +89,7 @@ String? humanizeRuntimeError(String? raw) {
     return switch (text.substring('runtime_upgrade_blocked:'.length)) {
       'base' => appL10n.phoneRuntimeUpgradeBase,
       'running' => appL10n.phoneRuntimeUpgradeRunning,
+      'observation_failed' => appL10n.phoneRuntimeUpgradeObservationFailed,
       'symlink' => appL10n.phoneRuntimeUpgradeSymlink,
       'transaction' || 'legacy_interrupted' => appL10n.phoneRuntimeUpgradeInterrupted,
       _ => appL10n.phoneRuntimeUpgradeManifest,

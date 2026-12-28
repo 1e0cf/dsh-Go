@@ -120,5 +120,8 @@
   "speechCallVisualRing": "링",
   "speechCallVisualMono": "라인",
   "speechCallVisualGlass": "오브",
-  "speechInsecure": "서비스 URL이 HTTPS가 아니라 유출 방지를 위해 키를 전송하지 않아요."
+  "speechInsecure": "서비스 URL이 HTTPS가 아니라 유출 방지를 위해 키를 전송하지 않아요.",
+  "speechCallType": "메시지 입력",
+  "speechShowInput": "음성 입력 버튼 표시",
+  "speechShowCall": "음성 통화 버튼 표시"
 }

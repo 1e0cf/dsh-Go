@@ -21,7 +21,7 @@ class TurnFootnote extends StatelessWidget {
   final TurnTrace trace;
   final VoidCallback? onTap;
 
-  /// What plugins say about this turn (`turn.note`): the first thing to go when it doesn't fit.
+  /// Plugin notes share the line when they fit, otherwise they sit below the metrics.
   final NativeTurnNotes? notes;
 
   /// Whether to show token count and speed segments (`ui.json` `hide: ["tokenCount"]`).
@@ -78,8 +78,8 @@ class TurnFootnote extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Flexible(
-                      child: notes != null && text == options.first
-                          ? _noted(text, notes, style, dsh)
+                      child: notes != null
+                          ? _noted(text, notes, style, dsh, inline: text == options.first)
                           : Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: style),
                     ),
                     Icon(AppIcons.disclosure, size: 16, color: dsh.textTertiary),
@@ -93,25 +93,25 @@ class TurnFootnote extends StatelessWidget {
     );
   }
 
-  /// [text] ends with the notes: each in the tone its plugin asked for, the rest as it always is.
-  static Widget _noted(String text, NativeTurnNotes notes, TextStyle style, DshColors dsh) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(text: text.substring(0, text.length - notes.text.length)),
-        for (final (i, note) in notes.notes.indexed) ...[
-          if (i > 0) const TextSpan(text: ' · '),
-          TextSpan(
-            text: note.text,
-            style: TextStyle(color: nativeToneColor(dsh, note.tone)),
-          ),
-        ],
-      ],
-    ),
-    maxLines: 1,
-    softWrap: false,
-    overflow: TextOverflow.fade,
-    style: style,
-  );
+  static Widget _noted(String text, NativeTurnNotes notes, TextStyle style, DshColors dsh, {required bool inline}) =>
+      Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: inline ? text.substring(0, text.length - notes.text.length) : '$text\n'),
+            for (final (i, note) in notes.notes.indexed) ...[
+              if (i > 0) const TextSpan(text: ' · '),
+              TextSpan(
+                text: note.text,
+                style: TextStyle(color: nativeToneColor(dsh, note.tone)),
+              ),
+            ],
+          ],
+        ),
+        maxLines: inline ? 1 : null,
+        softWrap: !inline,
+        overflow: TextOverflow.fade,
+        style: style,
+      );
 
   static double _width(BuildContext context, String text, TextStyle style) {
     final painter = TextPainter(

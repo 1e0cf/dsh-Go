@@ -3,7 +3,7 @@ import 'package:dsh_remote/dsh_remote.dart' as remote;
 
 enum RemoteNetworkRoute { local, remote, unknown }
 
-enum RemoteTransportPreference { automatic, turnFirst, relayOnly }
+enum RemoteTransportPreference { automatic, skipTurn, turnFirst, relayOnly }
 
 RemoteNetworkRoute remoteNetworkRoute(List<ConnectivityResult> interfaces) {
   if (interfaces.contains(ConnectivityResult.wifi) || interfaces.contains(ConnectivityResult.ethernet)) {

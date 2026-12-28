@@ -12,10 +12,12 @@ import 'package:dsh_app/ui/common/app_sheet.dart';
 import 'package:dsh_app/ui/settings/appearance/theme_studio_colors.dart';
 import 'package:dsh_app/ui/settings/appearance/theme_studio_controller.dart';
 import 'package:dsh_app/ui/settings/appearance/theme_studio_controls.dart';
+import 'package:dsh_app/ui/settings/appearance/theme_studio_groups.dart';
 import 'package:dsh_app/ui/settings/appearance/theme_studio_json.dart';
 import 'package:dsh_app/ui/settings/appearance/theme_studio_preview.dart';
 import 'package:dsh_app/ui/settings/appearance/theme_studio_problems.dart';
 import 'package:dsh_app/ui/settings/appearance/theme_studio_sheet.dart';
+import 'package:dsh_app/ui/tavern/tavern_reading.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -216,6 +218,42 @@ void main() {
     await tester.pump();
     expect(widths(), [24, 24]);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a picked reply font can also reach the interface and Tavern in one undoable edit', (tester) async {
+    final c = ThemeStudioController(initial: ThemePack.paper);
+    addTearDown(c.dispose);
+    final original = c.pack.typography;
+    final bytes = File('assets/fonts/JetBrainsMono-Regular.ttf').readAsBytesSync();
+    await tester.runAsync(() => c.useFont(ThemeFontRole.reading, 'Story.ttf', bytes));
+    final family = c.fontFamilies['Story.ttf'];
+    expect(family, isNotNull);
+    await tester.pumpWidget(
+      _app(
+        ListenableBuilder(
+          listenable: c,
+          builder: (_, _) => StudioTypographyGroup(c: c, open: false, onToggle: () {}),
+        ),
+      ),
+    );
+    final apply = find.byKey(const ValueKey('theme-studio-apply-font'));
+    expect(c.pack.typography.uiFont, original.uiFont);
+    await tester.tap(apply);
+    await tester.pump();
+    expect(apply, findsNothing);
+    expect(c.pack.typography.codeFont, original.codeFont);
+    final theme = buildLightTheme(themePack: c.pack, loadedFonts: c.fontFamilies);
+    expect(theme.textTheme.labelLarge!.fontFamily, family);
+    expect(theme.textTheme.headlineMedium!.fontFamily, family);
+    final story = tavernReadingTheme(theme, size: 15, height: 1.5);
+    expect(story.textTheme.bodyLarge!.fontFamily, family);
+    final own = tavernReadingTheme(theme, size: 15, height: 1.5, font: 'Card');
+    expect(own.textTheme.bodyLarge!.fontFamily, 'Card');
+    c.undo();
+    await tester.pump();
+    expect(c.pack.typography.uiFont, original.uiFont);
+    expect(c.pack.typography.readingFont, 'Story.ttf');
+    expect(apply, findsOneWidget);
   });
 
   test('two different fonts picked under one file name stay two files', () async {

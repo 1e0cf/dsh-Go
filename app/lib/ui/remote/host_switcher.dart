@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../desktop/platform.dart';
 import '../../l10n/l10n.dart';
+import '../../remote/relay/relay_backend.dart' show RelayHostRemovalBackend;
 import '../../runtime/local_footprint.dart';
 import '../../runtime/runtime_state.dart';
 import '../../state/computers_state.dart';
@@ -12,6 +13,7 @@ import '../../state/connection_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/slim_mode_state.dart';
 import '../../state/unified_hosts.dart';
+import '../common/app_dialog.dart';
 import '../common/app_sheet.dart';
 import '../common/sheet_title_bar.dart';
 import '../common/status_chip.dart';
@@ -23,6 +25,7 @@ import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'agent_backend_section.dart';
 import 'host_key_dialog.dart';
+import 'host_removal.dart';
 import 'host_status.dart';
 
 /// Drawer-header chip: `● 本机 · 运行中 ⌄` / `● 电脑 · 已连接 ⌄`. Opens the
@@ -98,6 +101,7 @@ class HostSheet extends ConsumerWidget {
     final account = ref.watch(relayAccountProvider).value;
     final relayHosts = account?.signedIn == true ? account!.hosts : const <RelayHost>[];
     final unmergedRelays = unmergedRelayHosts(relayHosts, computers);
+    final canRemove = ref.watch(relayBackendProvider) is RelayHostRemovalBackend;
     final companion = ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.companion)));
 
     Future<void> pick(HostRef host) async {
@@ -108,6 +112,25 @@ class HostSheet extends ConsumerWidget {
       final navigator = Navigator.of(context);
       final ok = await activateHost(context, ref, host);
       if (ok && navigator.mounted) navigator.pop();
+    }
+
+    Future<void> deleteSsh(SshHostConfig host) async {
+      var saved = await removeSshHost(context, ref, host);
+      while (saved == false) {
+        if (!context.mounted) return;
+        final retry = await showAppDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(l10n.featuresDeleteFailed),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(l10n.commonCancel)),
+              FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(l10n.commonRetry)),
+            ],
+          ),
+        );
+        if (retry != true || !context.mounted) return;
+        saved = await ref.read(hostsProvider.notifier).retrySshListSave();
+      }
     }
 
     // 本机 without its runtime: the row installs it, and switches to it once
@@ -170,6 +193,7 @@ class HostSheet extends ConsumerWidget {
                         active: active == HostRef.computer(c.id),
                         relay: matchedRelay != null && matchedRelay.online ? matchedRelay : null,
                         onTap: () => pick(HostRef.computer(c.id)),
+                        onLongPress: () => removePairedComputer(context, ref, c),
                       );
                     }(),
                   for (final h in ssh)
@@ -179,6 +203,7 @@ class HostSheet extends ConsumerWidget {
                       subtitle: 'SSH · ${h.address}',
                       active: active == HostRef.ssh(h.id),
                       onTap: () => pick(HostRef.ssh(h.id)),
+                      onLongPress: () => deleteSsh(h),
                     ),
                   for (final h in unmergedRelays)
                     _HostRow(
@@ -190,6 +215,9 @@ class HostSheet extends ConsumerWidget {
                       active: active == HostRef.relay(h.id),
                       relay: h,
                       onTap: () => pick(HostRef.relay(h.id, name: h.name)),
+                      onLongPress: canRemove && !h.online && active != HostRef.relay(h.id)
+                          ? () => removeOfflineRelayHost(context, ref, h)
+                          : null,
                     ),
                 ],
               ),
@@ -248,6 +276,7 @@ class _HostRow extends ConsumerWidget {
     required this.active,
     required this.onTap,
     this.relay,
+    this.onLongPress,
   });
 
   final HostRef host;
@@ -256,6 +285,7 @@ class _HostRow extends ConsumerWidget {
   final bool active;
   final VoidCallback onTap;
   final RelayHost? relay;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -278,6 +308,7 @@ class _HostRow extends ConsumerWidget {
         title: title,
         subtitle: subtitle,
         onTap: onTap,
+        onLongPress: onLongPress,
         value: view == null
             ? null
             : Row(

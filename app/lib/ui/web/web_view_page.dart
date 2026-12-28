@@ -41,6 +41,7 @@ class WebViewPage extends StatefulWidget {
     this.subtitle,
     this.allowOpenExternal = false,
     this.externalDisabledReason,
+    this.unauthorizedHint,
     this.reloadAfterBackground,
     this.lightBackground = const Color(0xFFFFFFFF),
     this.darkBackground = const Color(0xFF151517),
@@ -62,6 +63,9 @@ class WebViewPage extends StatefulWidget {
   /// disabled, with [externalDisabledReason] as its tooltip.
   final bool allowOpenExternal;
   final String? externalDisabledReason;
+
+  /// A host-specific way to recover from a rejected DSH Web sign-in.
+  final String? unauthorizedHint;
 
   /// Reload when returning from the background after this long (remote pages
   /// lose their socket when Android suspends the WebView).
@@ -637,7 +641,7 @@ class _WebViewPageState extends State<WebViewPage> {
   int _progress = 0;
   bool _loading = true;
   bool _replayedLogin = false;
-  String? _error;
+  ({String detail, int? status})? _error;
   DateTime? _hiddenAt;
   Brightness? _bgFor;
   WebPageInsets? _insets;
@@ -775,7 +779,7 @@ class _WebViewPageState extends State<WebViewPage> {
             appErrorLog.record(AppErrorSource.platform, 'DSH Web HTTP $status', StackTrace.empty);
             _set(() {
               _loading = false;
-              _error = 'HTTP $status';
+              _error = (detail: 'HTTP $status', status: status);
             });
           },
           onWebResourceError: (error) {
@@ -790,7 +794,12 @@ class _WebViewPageState extends State<WebViewPage> {
             if (error.isForMainFrame ?? true) {
               _set(() {
                 _loading = false;
-                _error = widget.dshWeb ? '${error.errorType?.name ?? 'WebView'} (${error.errorCode})' : error.description;
+                _error = (
+                  detail: widget.dshWeb
+                      ? '${error.errorType?.name ?? 'WebView'} (${error.errorCode})'
+                      : error.description,
+                  status: null,
+                );
               });
             }
           },
@@ -818,7 +827,7 @@ class _WebViewPageState extends State<WebViewPage> {
       if (!mounted || _gone || controller != _controller) return;
       setState(() {
         _loading = false;
-        _error = '';
+        _error = (detail: '', status: null);
       });
     }
   }
@@ -1258,7 +1267,11 @@ class _WebViewPageState extends State<WebViewPage> {
                         padding.right,
                         insets.layerBottom + shrink,
                       ),
-                      child: _LoadError(detail: error, onRetry: () => unawaited(_load(_controller))),
+                      child: _LoadError(
+                        detail: error.detail,
+                        message: error.status == 401 ? widget.unauthorizedHint : null,
+                        onRetry: () => unawaited(_load(_controller)),
+                      ),
                     ),
                   ),
                 ),
@@ -1498,7 +1511,9 @@ class RendererGone extends StatelessWidget {
 /// The page didn't load: one line, one button, and the WebView's own
 /// error text behind 「详情」.
 class _LoadError extends StatefulWidget {
-  const _LoadError({required this.detail, required this.onRetry});
+  const _LoadError({required this.detail, this.message, required this.onRetry});
+
+  final String? message;
 
   final String detail;
   final VoidCallback onRetry;
@@ -1522,7 +1537,7 @@ class _LoadErrorState extends State<_LoadError> {
             EmptyView(
               icon: AppIcons.offline,
               title: context.l10n.webPageNotOpened,
-              message: context.l10n.webCheckConnection,
+              message: widget.message ?? context.l10n.webCheckConnection,
               action: FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(120, 44)),
                 onPressed: widget.onRetry,

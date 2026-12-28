@@ -16,11 +16,6 @@ import 'package:flutter_test/flutter_test.dart';
 import '../chat/support/harness.dart';
 import 'speech_fakes.dart';
 
-class _Local extends ActiveHostController {
-  @override
-  HostRef build() => HostRef.local;
-}
-
 class _NoBargeIn extends CallSettingsController {
   @override
   CallSettings build() => const CallSettings(bargeIn: false);
@@ -49,7 +44,7 @@ void main() {
     testWidgets('a delayed chat opening cannot reclaim an utterance after ${interrupt ? 'stop' : 'replacement'}', (
       tester,
     ) async {
-      final harness = ChatHarness(session: 'one', extra: [activeHostProvider.overrideWith(_Local.new)]);
+      final harness = ChatHarness(session: 'one', extra: [activeHostProvider.overrideWith(FakeCallHost.new)]);
       final container = ProviderContainer(overrides: harness.overrides);
       final gate = Completer<String?>();
       var opens = 0;
@@ -78,7 +73,7 @@ void main() {
   ) async {
     final container = ProviderContainer(
       overrides: [
-        activeHostProvider.overrideWith(_Local.new),
+        activeHostProvider.overrideWith(FakeCallHost.new),
         callSettingsProvider.overrideWith(_NoBargeIn.new),
         chatProvider.overrideWith2(_QueuedChat.new),
       ],
@@ -129,7 +124,7 @@ void main() {
   ) async {
     final container = ProviderContainer(
       overrides: [
-        activeHostProvider.overrideWith(_Local.new),
+        activeHostProvider.overrideWith(FakeCallHost.new),
         callSettingsProvider.overrideWith(_NoBargeIn.new),
         chatProvider.overrideWith2(_QueuedChat.new),
       ],
@@ -181,7 +176,7 @@ void main() {
       states: {
         'one': const ChatState(loading: false, running: true, questions: [question]),
       },
-      extra: [activeHostProvider.overrideWith(_Local.new)],
+      extra: [activeHostProvider.overrideWith(FakeCallHost.new)],
     );
     final container = ProviderContainer(overrides: harness.overrides);
     final conversation = ChatCallConversation(container, () async => 'one');
@@ -196,8 +191,35 @@ void main() {
     }
   });
 
+  testWidgets('a call never follows or cancels a same-id chat after changing hosts', (tester) async {
+    final harness = ChatHarness(session: 'one', extra: [activeHostProvider.overrideWith(FakeCallHost.new)]);
+    final container = ProviderContainer(overrides: harness.overrides);
+    addTearDown(container.dispose);
+    final conversation = ChatCallConversation(container, () async => 'one');
+    addTearDown(conversation.dispose);
+    final replies = <CallReply>[];
+    final subscription = conversation.replies.listen(replies.add);
+    addTearDown(subscription.cancel);
+    expect(await conversation.send('first host'), isTrue);
+    final chat = harness.controllers['one']!;
+    container.read(activeHostProvider.notifier).select(const HostRef.ssh('other'));
+    chat.emit(
+      const ChatState(
+        running: true,
+        items: [AssistantChatItem(id: 'elsewhere', text: 'another host', reasoning: '')],
+      ),
+    );
+    await tester.pump();
+    await conversation.interrupt();
+    expect(replies, isEmpty);
+    expect(chat.cancels, 0);
+    expect(conversation.sessionId, isNull);
+    expect(await conversation.send('wrong host'), isFalse);
+    expect(chat.sent, ['first host']);
+  });
+
   testWidgets('a shorter committed reply replaces the speculative transcript', (tester) async {
-    final harness = ChatHarness(session: 'one', extra: [activeHostProvider.overrideWith(_Local.new)]);
+    final harness = ChatHarness(session: 'one', extra: [activeHostProvider.overrideWith(FakeCallHost.new)]);
     final container = ProviderContainer(overrides: harness.overrides);
     final conversation = ChatCallConversation(container, () async => 'one');
     final replies = <CallReply>[];
@@ -229,7 +251,7 @@ void main() {
 
   for (final delayed in [false, true]) {
     testWidgets('the first send cannot end the next call turn (late failure: $delayed)', (tester) async {
-      final harness = ChatHarness(session: 'one', extra: [activeHostProvider.overrideWith(_Local.new)]);
+      final harness = ChatHarness(session: 'one', extra: [activeHostProvider.overrideWith(FakeCallHost.new)]);
       final container = ProviderContainer(overrides: harness.overrides);
       final chat = container.read(chatProvider('one').notifier) as FakeChatController;
       final audio = FakeAudio();

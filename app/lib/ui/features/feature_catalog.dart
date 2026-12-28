@@ -147,7 +147,7 @@ class FeatureSection {
     : _title = '',
       _localizedTitle = title;
 
-  /// Names a section the page draws something more for ([settingsFeatureSection]).
+  /// Stable across languages, platform-specific items and plugin contributions.
   final String? id;
 
   final String _title;
@@ -292,7 +292,7 @@ final featureSections = <FeatureSection>[
       icon: AppIcons.mention,
       action: _backToChat,
     ),
-  ]),
+  ], id: 'chat'),
   FeatureSection.localized((l10n) => l10n.catalogAutomationSection, [
     FeatureItem.localized(
       id: 'schedules',
@@ -303,7 +303,7 @@ final featureSections = <FeatureSection>[
       requiresDsh: true,
       native: (_) => const SchedulesPage(),
     ),
-  ]),
+  ], id: 'automation'),
   FeatureSection.localized((l10n) => l10n.catalogPlugins, [
     FeatureItem.localized(
       id: 'plugins',
@@ -354,7 +354,7 @@ final featureSections = <FeatureSection>[
       // l10n:keep DSH Web plugin title aliases used for deep-link matching
       web: const DshWebTarget(pluginItem: ['语音输入', 'Voice input']),
     ),
-  ]),
+  ], id: 'plugins'),
   FeatureSection.localized((l10n) => l10n.catalogCommunitySharingSection, [
     FeatureItem.localized(
       id: 'forum',
@@ -387,7 +387,7 @@ final featureSections = <FeatureSection>[
       requiresDsh: true,
       action: (context, ref, _) => showShareProfileSheet(context),
     ),
-  ]),
+  ], id: 'community'),
   FeatureSection.localized((l10n) => l10n.catalogToolsSection, [
     FeatureItem.localized(
       id: 'search',
@@ -419,7 +419,7 @@ final featureSections = <FeatureSection>[
       requiresDsh: true,
       web: const DshWebTarget(),
     ),
-  ]),
+  ], id: 'tools'),
   // The same pages as in 设置 (one home, one name), for people who look
   // here first; 全部设置 follows them (AllFeaturesPage).
   FeatureSection.localized((l10n) => l10n.commonSettings, [
@@ -589,7 +589,7 @@ FeatureItem pluginPanelFeature(SeatItem item, {List<PluginBundle>? bundles, Seat
   final bundle = seatBundleOf(bundles, o.package);
   // The panel's name is on its sidebar entry; `main` itself has none.
   final title = seatEntryTitle(o, inventory: inventory, bundle: bundle);
-  final by = owner ?? bundle?.title() ?? o.package;
+  final by = owner ?? bundle?.title(appL10n.localeName) ?? o.package;
   final named = by.trim().isNotEmpty && by != o.package && by != title;
   final native = inventory?.nativePanel(o.package, o.cell);
   final page = SeatRequest(slot: Slots.main, placement: SeatPlacement.page, package: o.package, cell: o.cell);

@@ -1098,6 +1098,13 @@ class PreviewTavern implements Tavern, TavernPreview {
     chat.changes.add(null);
   }
 
+  @override
+  Future<void> editReasoning(String chatId, String nodeId, String text) async {
+    final chat = _chats[chatId]!;
+    chat.nodes[nodeId]!.reasoning = text.isEmpty ? null : text;
+    chat.changes.add(null);
+  }
+
   /// What each deletion took, by its undo token, as the engine keeps them
   /// for as long as it is open.
   final _deletions = <String, ({String chatId, _Taken taken})>{};

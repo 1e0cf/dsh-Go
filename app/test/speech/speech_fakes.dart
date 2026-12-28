@@ -5,7 +5,16 @@ import 'package:dsh_app/speech/deepseek_speech.dart';
 import 'package:dsh_app/speech/speech_audio.dart';
 import 'package:dsh_app/speech/speech_out.dart';
 import 'package:dsh_app/speech/voice_cloud.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:flutter/services.dart';
+
+class FakeCallHost extends ActiveHostController {
+  @override
+  HostRef build() => HostRef.local;
+
+  @override
+  void select(HostRef host) => state = host;
+}
 
 /// The native side, played by the test: records what was asked, plays back
 /// the events the test emits.

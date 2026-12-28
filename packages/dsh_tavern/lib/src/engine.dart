@@ -1643,14 +1643,21 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
       _importDeepSeekSessions(zipPath, sessionIds);
 
   @override
-  Future<List<TavernChatFile>> exportChat(String chatId, {String? fileName}) => _operation(() {
+  Future<List<TavernChatFile>> exportChat(String chatId, {String? fileName}) => _operation(() async {
+    final character = _store.groupChat(chatId) == null ? await _record(_store.chat(chatId).characterId) : null;
     final active = _turns[chatId];
     final usageOverrides = <String, TavernUsage?>{
       if (active != null && active.reply != null && active.toolRequests.length > 1)
         active.reply!.nodeId: active.inspection.reportedUsage,
     };
     return List<TavernChatFile>.unmodifiable([
-      for (final document in _chatCodec.exportChat(_store, chatId, fileName: fileName, usageOverrides: usageOverrides))
+      for (final document in _chatCodec.exportChat(
+        _store,
+        chatId,
+        fileName: fileName,
+        characterName: character?.card.name,
+        usageOverrides: usageOverrides,
+      ))
         TavernChatFile(fileName: document.fileName, bytes: document.encode()),
     ]);
   });
@@ -3694,6 +3701,13 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
         _store.updateMessage(chatId, nodeId, extra: extra);
       });
     }),
+  );
+
+  @override
+  Future<void> editReasoning(String chatId, String nodeId, String text) => _operation(
+    () => _withMutation(chatId, () {
+      _store.updateMessage(chatId, nodeId, reasoning: text, clearReasoning: text.isEmpty);
+    }).then((_) => _scripts.nativeMutation(chatId, 'MESSAGE_EDITED', nodeId: nodeId)),
   );
 
   @override

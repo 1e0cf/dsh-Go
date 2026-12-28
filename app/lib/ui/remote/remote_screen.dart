@@ -31,6 +31,7 @@ import '../web/web_view_page.dart';
 import '../workspace/text_prompt.dart';
 import 'devices_page.dart';
 import 'host_key_dialog.dart';
+import 'host_removal.dart';
 import 'host_status.dart';
 import 'link_progress.dart';
 import 'network_details_sheet.dart';
@@ -101,32 +102,15 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
     if (ok && navigator.mounted) navigator.maybePop();
   }
 
-  // Refresh, the snackbar and confirmation can all outlive a sign-in.
-  (RelayBackend, String)? get _relayOwner {
-    if (!mounted) return null;
-    final account = ref.read(relayAccountProvider);
-    final user = account.isLoading ? null : account.asData?.value.user;
-    return user == null ? null : (ref.read(relayBackendProvider), user.id);
-  }
-
-  bool _canRemoveRelayHost(RelayHost host) {
-    final account = ref.read(relayAccountProvider).asData?.value;
-    final current = account?.hostById(host.id);
-    return current != null &&
-        !current.online &&
-        current.identityKey == host.identityKey &&
-        ref.read(activeHostProvider) != HostRef.relay(host.id);
-  }
-
   /// An offline host may have come online since the list was read: look
   /// again, then connect, or say it is still offline — or that the look
   /// failed (the list then still holds the old entry).
   Future<void> _useOffline(RelayHost host) async {
-    final owner = _relayOwner;
+    final owner = relayRemovalOwner(ref);
     if (owner == null) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     await ref.read(relayAccountProvider.notifier).refresh();
-    if (!mounted || _relayOwner != owner) return;
+    if (!mounted || relayRemovalOwner(ref) != owner) return;
     final account = ref.read(relayAccountProvider).value;
     // Signed out meanwhile, or the host left the account: the page shows it.
     final now = account?.hostById(host.id);
@@ -136,7 +120,7 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
       return;
     }
     final l10n = context.l10n;
-    final canRemove = !account.hostsFailed && owner.$1 is RelayHostRemovalBackend && _canRemoveRelayHost(now);
+    final canRemove = !account.hostsFailed && owner.$1 is RelayHostRemovalBackend && canRemoveRelayHost(ref, now);
     messenger
       ?..hideCurrentSnackBar()
       ..showSnackBar(
@@ -147,63 +131,14 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
               ? SnackBarAction(
                   label: l10n.remoteRemoveHost,
                   onPressed: () {
-                    if (_relayOwner == owner) unawaited(_removeRelayHost(now));
+                    if (mounted && relayRemovalOwner(ref) == owner) {
+                      unawaited(removeOfflineRelayHost(context, ref, now, openConsole: _openConsole));
+                    }
                   },
                 )
               : null,
         ),
       );
-  }
-
-  Future<void> _removeRelayHost(RelayHost host) async {
-    final owner = _relayOwner;
-    if (owner == null || !_canRemoveRelayHost(host)) return;
-    final l10n = context.l10n;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final sure = await showAppDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(l10n.remoteRemoveHostTitle(host.name)),
-        content: Text(l10n.remoteRemoveHostBody),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(l10n.commonCancel)),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: DshColors.of(dialog).danger,
-              foregroundColor: Theme.of(dialog).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(l10n.desktopRemove),
-          ),
-        ],
-      ),
-    );
-    if (sure != true || _relayOwner != owner || !_canRemoveRelayHost(host)) return;
-    try {
-      await ref.read(relayAccountProvider.notifier).removeHost(host);
-      if (_relayOwner != owner) return;
-      messenger
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(l10n.remoteHostRemoved(host.name))));
-    } on HostLinkError catch (error) {
-      if (_relayOwner != owner) return;
-      messenger
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            persist: false,
-            content: Text(error.message),
-            action: error.kind == HostLinkErrorKind.unavailable
-                ? SnackBarAction(label: l10n.remoteOpenConsoleShort, onPressed: _openConsole)
-                : null,
-          ),
-        );
-    } on Object {
-      if (_relayOwner != owner) return;
-      messenger
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(l10n.commonFailedTryAgain)));
-    }
   }
 
   /// A host added while this phone has nothing to run on (no runtime, first
@@ -261,7 +196,7 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
           _RelayHostsSection(
             onUse: (h) => unawaited(_use(h)),
             onOffline: _useOffline,
-            onRemove: (h) => unawaited(_removeRelayHost(h)),
+            onRemove: (h) => unawaited(removeOfflineRelayHost(context, ref, h, openConsole: _openConsole)),
           ),
         _ComputersSection(onUse: (h) => unawaited(_use(h))),
         SettingsSection(
@@ -311,6 +246,7 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
                 selected: transport,
                 segments: [
                   PillSegment(RemoteTransportPreference.automatic, l10n.remoteTransportAuto),
+                  PillSegment(RemoteTransportPreference.skipTurn, l10n.remoteTransportSkipTurn),
                   PillSegment(RemoteTransportPreference.turnFirst, l10n.remoteTransportTurn),
                   PillSegment(RemoteTransportPreference.relayOnly, l10n.remoteTransportRelay),
                 ],
@@ -725,29 +661,7 @@ Future<void> _editComputer(BuildContext context, WidgetRef ref, PairedComputer c
   );
   if (result == null) return;
   if (result.remove) {
-    if (!context.mounted) return;
-    final sure = await showAppDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(l10n.computerRemoveTitle(computer.name)),
-        content: Text(l10n.computerRemoveBody),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(l10n.commonCancel)),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(l10n.computerRemove)),
-        ],
-      ),
-    );
-    if (sure == true) {
-      try {
-        await computers.remove(computer.id);
-      } on Object {
-        if (context.mounted) {
-          messenger
-            ?..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(l10n.commonFailedTryAgain)));
-        }
-      }
-    }
+    if (context.mounted) await removePairedComputer(context, ref, computer);
     return;
   }
   try {

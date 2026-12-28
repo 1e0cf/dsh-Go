@@ -3,7 +3,6 @@
 // visual novel layout draws her with it (tavern_vn_view.dart).
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:dsh_tavern/dsh_tavern.dart';
 import 'package:flutter/material.dart';
@@ -83,8 +82,13 @@ class _TavernLive2dTileState extends ConsumerState<TavernLive2dTile> {
     setState(() => _busy = true);
     try {
       await removeTavernLive2d(store);
-    } on FileSystemException {
-      // Whatever stayed goes with the next import or the character.
+    } on Exception {
+      // A busy stage keeps the installed model intact.
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(context.l10n.commonFailedTryAgain)));
+      }
     } finally {
       if (mounted) {
         ref.invalidate(tavernLive2dProvider(_id));

@@ -312,7 +312,9 @@ class _WebPluginsState extends ConsumerState<_WebPlugins> {
     final theme = Theme.of(context);
     final web = widget.web;
     final bundles = ref.watch(installedPluginsProvider.select((s) => s.value));
-    final names = [for (final package in web.packages) seatBundleOf(bundles, package)?.title() ?? package];
+    final names = [
+      for (final package in web.packages) seatBundleOf(bundles, package)?.title(l10n.localeName) ?? package,
+    ];
     final spec = web.island;
     final island = ref.watch(seatRenderersProvider).island;
     final pages = [
@@ -406,7 +408,7 @@ class _WebPluginsState extends ConsumerState<_WebPlugins> {
                   key: ValueKey('chat-plugins-settings|$package'),
                   icon: AppIcons.settings,
                   title: l10n.commonSettings,
-                  meta: web.packages.length > 1 ? bundle.title() : null,
+                  meta: web.packages.length > 1 ? bundle.title(l10n.localeName) : null,
                   chevron: true,
                   onTap: () => unawaited(showBundleSheet(context, bundle)),
                 ),

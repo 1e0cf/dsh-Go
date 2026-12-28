@@ -27,6 +27,7 @@ dsh-schedule.diff
 dsh-session-auto-resume.diff
 dsh-session-persistence-jsonl.diff
 dsh-session-query-sqlite.diff
+dsh-experimental-session-search.diff
 dsh-session-query.diff
 dsh-session.diff
 dsh-workspace.diff

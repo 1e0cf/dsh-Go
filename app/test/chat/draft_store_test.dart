@@ -287,6 +287,47 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   });
 
+  for (final (name, ok, keyboard) in [
+    ('sent', true, true),
+    ('failed', false, true),
+    ('another draft', true, true),
+    ('another chat', true, true),
+    ('hardware keyboard', true, false),
+  ]) {
+    testWidgets('after submitting, dismiss only the soft keyboard of an empty sent draft ($name)', (tester) async {
+      usePhoneView(tester);
+      mockClipboard(tester);
+      if (keyboard) {
+        tester.view.viewInsets = const FakeViewPadding(bottom: 530);
+        addTearDown(tester.view.resetViewInsets);
+      }
+      final harness = ChatHarness(session: 'a');
+      await tester.pumpWidget(testApp(const ChatScreen(), overrides: harness.overrides));
+      await pumpFrames(tester);
+      final result = Completer<bool>();
+      harness.controllers['a']!.sendResult = result.future;
+      final field = find.byType(EditableText);
+      await tester.enterText(field, 'send');
+      await pumpFrames(tester);
+      await tester.tap(find.byIcon(AppIcons.send));
+      await pumpFrames(tester);
+      if (name == 'another draft') await tester.enterText(field, 'next');
+      if (name == 'another chat') {
+        final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+        container.read(currentSessionProvider.notifier).select('b');
+        await pumpFrames(tester);
+        await tester.showKeyboard(field);
+      }
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+      result.complete(ok);
+      await pumpFrames(tester);
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, name != 'sent');
+      if (!ok) expect(tester.widget<EditableText>(field).controller.text, 'send');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 500));
+    });
+  }
+
   testWidgets('a delayed send failure restores only its own conversation', (tester) async {
     usePhoneView(tester);
     mockClipboard(tester);

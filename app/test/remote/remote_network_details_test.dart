@@ -152,6 +152,9 @@ void main() {
     expect(SettingsIndex.spot('remote-transport'), isNotNull);
     await tester.scrollUntilVisible(tile, 300);
     await tester.pump();
+    await tester.tap(find.text('跳过 TURN'));
+    await frames(tester);
+    expect(find.textContaining('失败直接使用 Relay'), findsOneWidget);
     await tester.tap(find.text('TURN 优先'));
     await frames(tester);
     expect(find.textContaining('TURN → Relay'), findsOneWidget);

@@ -220,7 +220,7 @@ void main() {
   _LoopbackBinding();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('TURN preference skips direct ICE and Relay only skips WebRTC entirely', () async {
+  test('transport settings apply on reconnect, including direct to Relay without TURN', () async {
     final server = await FakeRemoteServer.start();
     addTearDown(() => server.close().timeout(_guard));
     server.webrtc = true;
@@ -242,6 +242,7 @@ void main() {
       serverUrl: server.url,
       peerConnector: network.connector,
       loadTransportPreference: () async => policy,
+      resolveNetworkRoute: () async => throw StateError('No network probe available'),
     );
     addTearDown(() => backend.close().timeout(_guard));
     await backend.loginWithPassword(FakeRemoteServer.account, FakeRemoteServer.password);
@@ -255,6 +256,14 @@ void main() {
     final second = await backend.connectHost(target).timeout(_guard);
     expect(network.policies, hasLength(1));
     expect(backend.pathOf(second), RelayPath.relay);
+
+    // TURN is available. A failed direct attempt goes straight to Relay.
+    network.policyOutcomes[remote.RemoteIceTransportPolicy.all] = FakeRtcOutcome.fail;
+    policy = RemoteTransportPreference.skipTurn;
+    await backend.disconnectHost(target.id, client: second);
+    final third = await backend.connectHost(target).timeout(_guard);
+    expect(network.policies, [remote.RemoteIceTransportPolicy.relay, remote.RemoteIceTransportPolicy.all]);
+    expect(backend.pathOf(third), RelayPath.relay);
   });
 
   test('network kicks probe a healthy data plane instead of replacing it on route changes', () async {

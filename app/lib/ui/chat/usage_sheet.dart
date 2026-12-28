@@ -8,7 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../state/balance_state.dart';
 import '../../state/commands_state.dart';
+import '../../state/connection_state.dart';
+import '../../state/models_state.dart';
 import '../../state/usage_state.dart';
 import '../../state/subscriptions_state.dart';
 import '../../state/providers_state.dart';
@@ -115,7 +118,12 @@ class UsageSheet extends ConsumerWidget {
         : const <SlashCommand>[];
     final compact = compactCommandName(commands);
     final pricing = model == null ? null : knownPricing['${model!.provider}/${model!.model}'];
-    final subscription = Subscription.fromWire(model?.provider);
+    final route = model?.provider;
+    final subscription = Subscription.fromWire(route);
+    final wallet = chatBalanceSource(
+      route,
+      onDevice: ref.watch(activeConnectionProvider).asData?.value?.isThisDevice == true,
+    );
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -137,15 +145,42 @@ class UsageSheet extends ConsumerWidget {
                   onCompact!('/$compact');
                 },
               ),
-            if (subscription == null)
-              BalanceCard(title: l10n.activityUsageBalance, margin: _margin)
-            else if (subscription != Subscription.chatgptOfficial)
-              _SubscriptionQuota(subscription: subscription, margin: _margin),
+            if (wallet != null)
+              BalanceCard(title: l10n.activityUsageBalance, margin: _margin, source: wallet)
+            else if (subscription != null && subscription != Subscription.chatgptOfficial)
+              _SubscriptionQuota(subscription: subscription, margin: _margin)
+            else if (subscription == null && route != null)
+              _ChannelBalanceUnavailable(
+                name:
+                    ref.watch(currentModelCatalogProvider)?.groups.where((g) => g.id == route).firstOrNull?.name ??
+                    route,
+                margin: _margin,
+              ),
           ],
         ),
       ),
     );
   }
+}
+
+class _ChannelBalanceUnavailable extends StatelessWidget {
+  const _ChannelBalanceUnavailable({required this.name, required this.margin});
+  final String name;
+  final EdgeInsets margin;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SheetSectionLabel(name, inset: margin.left),
+      SheetGroup(
+        margin: margin,
+        children: [
+          Padding(padding: const EdgeInsets.all(16), child: Text(context.l10n.activityChannelQuotaUnsupported)),
+        ],
+      ),
+    ],
+  );
 }
 
 class _SubscriptionQuota extends ConsumerWidget {
@@ -159,7 +194,7 @@ class _SubscriptionQuota extends ConsumerWidget {
     final profile = ref.watch(subscriptionProfileProvider(subscription));
     final currentProfile = profile.isLoading || profile.hasError ? null : profile.value;
     if (currentProfile != null && !isSubscriptionRoute(currentProfile)) {
-      return BalanceCard(title: l10n.activityUsageBalance, margin: margin);
+      return _ChannelBalanceUnavailable(name: currentProfile.displayName ?? currentProfile.route, margin: margin);
     }
     Widget message(String text) => SheetGroup(
       margin: margin,

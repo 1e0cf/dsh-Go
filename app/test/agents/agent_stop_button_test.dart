@@ -1677,6 +1677,23 @@ void main() {
     expect(DshUiScope.maybeOf(tester.element(find.byType(DshUiCard))), isNull);
   });
 
+  testWidgets('an accepted external message dismisses the on-screen keyboard', (tester) async {
+    await withSleepingChat(tester, 'pc-soft-keyboard', (host, container) async {
+      await container.read(agentChatProvider.notifier).wake();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 530);
+      addTearDown(tester.view.resetViewInsets);
+      await pumpFrames(tester);
+      final editor = find.byType(EditableText).last;
+      await tester.enterText(editor, 'send this');
+      await pumpFrames(tester);
+      expect(tester.widget<EditableText>(editor).focusNode.hasFocus, isTrue);
+      await tester.tap(find.byIcon(AppIcons.send));
+      await pumpFrames(tester);
+      expect(host.requests.where((request) => request['op'] == 'submit'), hasLength(1));
+      expect(tester.widget<EditableText>(editor).focusNode.hasFocus, isFalse);
+    });
+  });
+
   testWidgets('a rejected submit cannot add an earlier quote to the next message', (tester) async {
     await withSleepingChat(tester, 'pc-quoted', (host, container) async {
       await container.read(agentChatProvider.notifier).wake();

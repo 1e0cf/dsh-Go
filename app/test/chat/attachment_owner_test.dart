@@ -6,6 +6,7 @@ import 'package:dsh_app/state/draft_store.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
+import 'package:dsh_app/ui/chat/widgets/attachments.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -182,6 +183,39 @@ class _LocalConnection extends LocalConnectionController {
 }
 
 void main() {
+  testWidgets('iOS only reads a pasted image on request and keeps it on the initiating draft', (tester) async {
+    final rig = _Rig();
+    final pending = Completer<Uint8List>();
+    var reads = 0;
+    const channel = MethodChannel('dsh/files');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'pasteImage') return null;
+      reads++;
+      return reads == 1 ? pending.future : tinyPng;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    await rig.pump(tester);
+    await rig.menu(tester);
+    expect(reads, 0);
+    await tester.tap(find.text('粘贴图片'));
+    await pumpFrames(tester);
+    expect(reads, 1);
+    await rig.session(tester, 'B');
+    pending.complete(tinyPng);
+    await pumpFrames(tester);
+    rig.noAttachment();
+    expect(find.byType(ComposerTray), findsNothing);
+
+    await tester.longPress(find.byType(TextField));
+    await pumpFrames(tester);
+    expect(reads, 1);
+    await tester.tap(find.text('粘贴图片'));
+    await pumpFrames(tester);
+    expect(reads, 2);
+    expect(tester.widget<ComposerTray>(find.byType(ComposerTray)).items.single.bytes, tinyPng);
+    expect(rig.ui.controllers['B']!.sent, isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   for (final stage in ['menu', 'success', 'failure', 'same-host']) {
     testWidgets('real Host selection cannot revive a new-draft attachment at $stage', (tester) async {
       usePhoneView(tester);

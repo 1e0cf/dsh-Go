@@ -20,10 +20,12 @@ class RuntimeProcessOwnershipTest {
         val reads = mutableListOf<String>()
         var listed: List<Int> = listOf(10, 20)
         var exitOnStat = false
+        var exitOnField: String? = null
         var state = "S"
         var started = "100"
         private fun read(pid: Int, field: String) {
             reads += "$pid/$field"
+            if (exitOnField == field) rows.remove(pid)
             if ("$pid/$field" in denied) throw IOException("controlled observation failure")
         }
         override fun pids(): List<Int> {
@@ -110,6 +112,19 @@ class RuntimeProcessOwnershipTest {
         val gone = RuntimeProcessOwnership.scan(reader, 101, 20)
         assertEquals(setOf(10), gone.retired)
         assertTrue(gone.observed)
+    }
+
+    @Test fun aProcessThatExitsWhileReadingItsFieldsDoesNotKeepTheUpgradeBlocked() {
+        for (field in listOf("command", "environment", "cwd")) {
+            val reader = Reader().apply {
+                denied += "10/$field"
+                exitOnField = field
+            }
+            val snapshot = RuntimeProcessOwnership.scan(reader, 101, 20, setOf(10))
+            assertTrue(snapshot.observed)
+            assertEquals(setOf(10), snapshot.retired)
+            assertTrue(snapshot.records.isEmpty())
+        }
     }
 
     @Test fun partialOwnershipReadsStayVisibleButBlockCompletion() {

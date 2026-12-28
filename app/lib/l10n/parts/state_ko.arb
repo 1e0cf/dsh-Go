@@ -392,5 +392,12 @@
   "statePasteEmpty": "클립보드에 붙여넣을 텍스트가 없어요",
   "statePasteDenied": "붙여넣기 권한이 허용되지 않았어요. '붙여넣기'를 다시 눌러 주세요",
   "statePasteBusy": "붙여넣기 창이 아직 닫히지 않았어요. 완료하거나 취소한 뒤 다시 시도해 주세요",
-  "statePasteFailed": "클립보드를 읽지 못했어요. 다시 시도하거나 직접 입력해 주세요"
+  "statePasteFailed": "클립보드를 읽지 못했어요. 다시 시도하거나 직접 입력해 주세요",
+  "stateFileOutsideWorkspace": "대화 작업 공간 밖에 있는 파일은 읽을 수 없습니다",
+  "stateFileAccessDenied": "호스트가 이 파일에 대한 접근을 거부했습니다",
+  "stateAttachmentWriteFailed": "엔진에서 첨부 파일을 저장하지 못했습니다. 호스트의 여유 공간과 쓰기 권한을 확인하세요.",
+  "stateAttachmentCodecUnavailable": "엔진의 이미지 코덱을 사용할 수 없습니다",
+  "stateForumRefused": "포럼 연결이 거부됐어요. 잠시 후 다시 시도하거나 네트워크를 바꿔 보세요.",
+  "stateForumTimedOut": "포럼 응답 시간이 초과됐어요. 잠시 후 다시 시도하거나 네트워크를 바꿔 보세요.",
+  "stateForumTlsFailed": "포럼에 보안 연결을 설정할 수 없어요."
 }

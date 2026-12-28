@@ -472,5 +472,10 @@
   "chatRetrying": "再試行中…",
   "chatContinuing": "続行中…",
   "chatHtmlPage": "ウェブページ",
-  "chatHtmlFixMessage": "ウェブページ「{title}」の実行中にエラーが発生しました：\n{errors}\n修正した完全なHTMLをもう一度出力してください。"
+  "chatHtmlFixMessage": "ウェブページ「{title}」の実行中にエラーが発生しました：\n{errors}\n修正した完全なHTMLをもう一度出力してください。",
+  "chatPasteImage": "画像を貼り付け",
+  "chatMarkRegion": "範囲を強調",
+  "chatMarkRegionHint": "赤枠の辺または角をドラッグして調整します。画像全体が送信されます。",
+  "chatPreviousPrompt": "前の質問に移動",
+  "chatIncompleteToolCall": "モデルは不完全なツール呼び出しの記号だけを返しました。回答を再生成できます。"
 }

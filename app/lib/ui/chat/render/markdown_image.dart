@@ -375,6 +375,7 @@ final turnWorkspaceImageReaderProvider = Provider.autoDispose.family<CachedImage
 
 /// A short sentence for a failed image (shown under its file name).
 String imageErrorText(Object error) {
+  if (workspaceFileDenial(error) case final message?) return message;
   final code = switch (error) {
     ImageTooLarge() || ImageSnapshotTooLarge() => 'too-large',
     ImageSnapshotMissing() => 'missing',
@@ -731,6 +732,7 @@ class _MarkdownImageState extends ConsumerState<MarkdownImage> {
             child: _ImagePlaceholder(hint: _hint),
           );
     Widget failed(Object? error) {
+      if (workspaceFileDenial(error) case final message?) return _ImageError(name: name, message: message);
       final message = error == null ? l10n.chatImageDisplayFailed : imageErrorText(error);
       // Too big to draw inline, but the full-screen preview can still show it.
       if (error is ImageTooLarge) {

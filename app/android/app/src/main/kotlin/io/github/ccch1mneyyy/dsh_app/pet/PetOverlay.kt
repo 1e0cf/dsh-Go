@@ -509,7 +509,7 @@ internal object PetOverlay {
         if (!companionResident || original == null || original.ask != null) return original
         val id = when (original.kind) {
             "done" -> R.string.pet_companion_task_done
-            "error" -> R.string.pet_companion_task_error
+            "failed" -> R.string.pet_companion_task_error
             else -> return original
         }
         return original.copy(text = AppStrings.get(app, id))
@@ -680,7 +680,7 @@ internal object PetOverlay {
                     }
                     if (returnAsk) {
                         returnAsk = false
-                        main.post { if (!machine.appForeground && alive(petTicket)) showAsk(askFresh, askCompanion) }
+                        main.post { if (!machine.appForeground && alive(petTicket)) showAsk(askFresh, askCompanion, askReply) }
                     }
                 }
             }
@@ -1773,7 +1773,9 @@ internal object PetOverlay {
                 }
                 return
             }
-            if (!current.showsCompanionLine && b !== companionBubble && bubbleId == b.id) return
+            // Merging results keeps the id, but the old chat's follow-up must disappear.
+            if (!current.showsCompanionLine && b !== companionBubble && bubbleId == b.id &&
+                bubbleText == b.text && current.showsReply == b.canReply) return
         }
         removeBubble()
         val ticket = windows.claim(OverlayWindowOwner.Role.BUBBLE) ?: return
@@ -1788,6 +1790,11 @@ internal object PetOverlay {
             view.measureCard()
             view.setActions(BubbleAction.of(ask, view.detailWhole()), ask.kind, SystemClock.uptimeMillis() + ARM_MS) { a ->
                 if (alive(ticket)) onBubbleAction(b, a)
+            }
+        }
+        if (b.canReply) {
+            view.setActions(listOf(BubbleAction(BubbleAction.Kind.REPLY)), null, 0L) {
+                if (alive(ticket)) showAsk(fresh = false, companion = false, reply = b)
             }
         }
         val card = view.measureCard()
@@ -2248,6 +2255,8 @@ internal object PetOverlay {
     // New chat keeps the agent route, even while the companion is resident.
     // A target switch or a voice round trip must not change that route.
     private var askCompanion = false
+    /** Keep the original chat across the voice handoff to MainActivity. */
+    private var askReply: PetBubble? = null
 
     /** Dart's answer to `askTarget`; null until it comes. */
     private var askTarget: AskTarget? = null
@@ -2266,7 +2275,7 @@ internal object PetOverlay {
      * Opens the bar beside the docked pet ([fresh]: on 「新对话」), focused, the keyboard up; asks
      * Dart where a send would go meanwhile. The resident companion is talked to instead ([showTalk]).
      */
-    private fun showAsk(fresh: Boolean, companion: Boolean = companionResident && !fresh) {
+    private fun showAsk(fresh: Boolean, companion: Boolean = companionResident && !fresh, reply: PetBubble? = null) {
         if (capture.inFlight || !interactive() || (companion && !companionResident)) return
         if (companion && talk != null) return
         removeAsk()
@@ -2276,6 +2285,7 @@ internal object PetOverlay {
         val ticket = windows.claim(OverlayWindowOwner.Role.ASK) ?: return
         askFresh = fresh
         askCompanion = companion
+        askReply = reply
         askTarget = null
         val area = safeArea()
         val at = if (pv.companionGeometry != null) petParams?.let { untuckNow(pv, it); restPos(pv, it) } ?: return
@@ -2286,6 +2296,7 @@ internal object PetOverlay {
         val pet = if (pv.companionGeometry != null) body else ScreenRect(at.x + pv.reach.left, body.top, at.x + pv.reach.right, body.bottom)
         if (!(if (companion) showTalk(ctx, ticket, pet) else showBar(ctx, ticket, pet, area))) return
         dismissMenu()
+        if (reply != null && bubbleId == reply.id) machine.bubbles.dismiss()
         if (!companion) removeBubble()
         val view = askView ?: return
         view.input.setSelection(view.input.length())
@@ -2293,7 +2304,9 @@ internal object PetOverlay {
         view.input.post { if (askView === view) view.input.context.getSystemService(InputMethodManager::class.java)?.showSoftInput(view.input, 0) }
         evaluate()
         val request = ++askRequest
-        callDart(if (companion) "companionAskTarget" else "askTarget", mapOf("fresh" to fresh)) { raw ->
+        val args = if (reply == null) mapOf("fresh" to fresh)
+            else mapOf("host" to reply.host, "sessionId" to reply.sessionId)
+        callDart(if (companion) "companionAskTarget" else "askTarget", args) { raw ->
             if (request != askRequest || askView !== view || companion != askCompanion) return@callDart
             // No reply yet: keep the input available, including the manual draft handoff.
             askTarget = AskTarget.fromMap(raw) ?: AskTarget(null, null, null, AskTarget.VOICE_OFF)
@@ -2419,7 +2432,8 @@ internal object PetOverlay {
     private fun showTarget(view: AskSurface) {
         val t = askTarget ?: return
         val fresh = askFresh || t.current == null
-        view.setTarget(t.chat(fresh)?.line ?: AppStrings.get(app, R.string.pet_new_chat), t.canSwitch, fresh)
+        val target = t.chat(fresh)?.line ?: askReply?.line ?: AppStrings.get(app, R.string.pet_new_chat)
+        view.setTarget(target, t.canSwitch, fresh)
         view.setStatus(t.problem, error = t.problem != null)
         view.setState(problem = t.problem != null)
     }

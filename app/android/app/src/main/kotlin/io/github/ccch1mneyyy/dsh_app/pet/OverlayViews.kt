@@ -83,7 +83,11 @@ internal class BubbleView(context: Context, onTap: () -> Unit) : LinearLayout(co
     /** The room round the card for its shadow, on every side: the window is this much larger. */
     val shadePx: Int get() = bg.shade.toInt()
 
+    var showsReply = false
+        private set
+
     fun bind(b: PetBubble) {
+        showsReply = b.canReply
         val hers = b.kind == "companion"
         if (hers != companion) {
             companion = hers
@@ -126,14 +130,16 @@ internal class BubbleView(context: Context, onTap: () -> Unit) : LinearLayout(co
         val row = if (pair) LinearLayout(context).apply { orientation = HORIZONTAL }.also { actions.addView(it) } else actions
         for ((i, a) in list.withIndex()) {
             val primary = a.kind == BubbleAction.Kind.ALLOW
+            val opens = a.kind == BubbleAction.Kind.OPEN || a.kind == BubbleAction.Kind.REPLY
             val label = when (a.kind) {
                 // The notification's own words: one grant, this call only.
                 BubbleAction.Kind.ALLOW -> AppStrings.get(context, R.string.notify_allow_once)
                 BubbleAction.Kind.REJECT -> AppStrings.get(context, R.string.notify_decline)
                 BubbleAction.Kind.CHOOSE -> a.choice.orEmpty()
+                BubbleAction.Kind.REPLY -> AppStrings.get(context, R.string.pet_ask)
                 BubbleAction.Kind.OPEN -> AppStrings.get(context, if (kind == PetAsk.QUESTION) R.string.pet_go_answer else R.string.pet_go_review)
             }
-            val b = (if (a.kind == BubbleAction.Kind.OPEN) TextView(context) else GuardedButton(context, armedAt)).apply {
+            val b = (if (opens) TextView(context) else GuardedButton(context, armedAt)).apply {
                 text = label
                 textSize = 14f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -143,11 +149,11 @@ internal class BubbleView(context: Context, onTap: () -> Unit) : LinearLayout(co
                 ellipsize = if (a.kind == BubbleAction.Kind.CHOOSE) null else TextUtils.TruncateAt.END
                 minHeight = context.dp(40f)
                 setPadding(context.dp(12f), 0, context.dp(12f), 0)
-                setTextColor(if (primary) palette.onAccent else if (a.kind == BubbleAction.Kind.OPEN) palette.onTonal else palette.ink)
+                setTextColor(if (primary) palette.onAccent else if (opens) palette.onTonal else palette.ink)
                 background = GradientDrawable().apply {
                     cornerRadius = context.dp(12f).toFloat()
-                    setColor(if (primary) palette.accent else if (a.kind == BubbleAction.Kind.OPEN) palette.tonal else palette.fill)
-                    if (!primary && a.kind != BubbleAction.Kind.OPEN) setStroke(context.dp(1f).coerceAtLeast(1), palette.stroke)
+                    setColor(if (primary) palette.accent else if (opens) palette.tonal else palette.fill)
+                    if (!primary && !opens) setStroke(context.dp(1f).coerceAtLeast(1), palette.stroke)
                 }
                 isClickable = true
                 isFocusable = true

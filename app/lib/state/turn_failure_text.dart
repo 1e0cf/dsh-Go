@@ -13,13 +13,25 @@ final _forbidden = RegExp(r'\b403\b|permission[_ ](denied|error)', caseSensitive
 
 // Older hosts only supplied the attachment store's fixed error message.
 bool attachmentUnavailable(Object? code, {String? message}) =>
+    code == 'FILE_NOT_STAGED' ||
     code == 'ATTACHMENT_NOT_FOUND' ||
     code == 'ATTACHMENT_CORRUPT' ||
     message == 'Attachment object is missing.';
 
+// Uploads carry the store code in details.reason, later turns in error.code.
+String? attachmentFailureText(Object? code, {String? message}) => switch (code) {
+  _ when attachmentUnavailable(code, message: message) => appL10n.chatErrAttachmentGone,
+  'ATTACHMENT_WRITE_FAILED' => appL10n.stateAttachmentWriteFailed,
+  'ATTACHMENT_READ_FAILED' => appL10n.chatImageReadFailed,
+  'OHOS_IMAGE_CODEC_UNAVAILABLE' => appL10n.stateAttachmentCodecUnavailable,
+  'IMAGE_TOO_LARGE' || 'IMAGE_TOO_MANY_PIXELS' || 'IMAGE_DIMENSION_TOO_LARGE' => appL10n.chatImageTooLarge,
+  'IMAGE_REQUEST_TOO_LARGE' || 'IMAGES_TOO_LARGE' || 'TOO_MANY_IMAGES' => appL10n.stateChatImagesTooLarge,
+  'INVALID_IMAGE' || 'UNSUPPORTED_IMAGE_TYPE' || 'IMAGE_TYPE_MISMATCH' => appL10n.chatReadImageFailed,
+  _ => null,
+};
+
 /// 一轮出错时说明行上的短句,按错误码给;后端原文放在点开的详情里。
 String turnFailureText(String? code, {String? message}) => switch (code) {
-  _ when attachmentUnavailable(code, message: message) => appL10n.chatErrAttachmentGone,
   'AUTH' when message != null && _forbidden.hasMatch(message) => appL10n.chatErrForbidden,
   'AUTH' || 'INVALID_CREDENTIAL' => appL10n.chatErrApiKey,
   'QUOTA' => appL10n.chatErrBalance,
@@ -32,12 +44,12 @@ String turnFailureText(String? code, {String? message}) => switch (code) {
   final value? when RegExp(r'^HTTP_5\d\d$').hasMatch(value) => appL10n.chatErrModelUnavailable,
   'TIMEOUT' => appL10n.chatErrModelTimeout,
   'TRANSPORT' => appL10n.chatErrModelConnection,
-  'INVALID_REQUEST' || 'HTTP_400' when message?.contains("Invalid 'tools': array too long.") == true =>
-    appL10n.chatErrTooManyTools,
+  'INVALID_REQUEST' ||
+  'HTTP_400' when message?.contains("Invalid 'tools': array too long.") == true => appL10n.chatErrTooManyTools,
   'EMPTY_RESPONSE' => appL10n.chatErrModelEmpty,
   // The engine is on the phone (updated with the app) or on the remote host.
   'CLIENT_UPGRADE_REQUIRED' => appL10n.chatErrEngineOutdated,
   'MODEL_UNSUPPORTED' => appL10n.chatErrModelUnsupported,
   'UNSUPPORTED_REASONING_EFFORT' => appL10n.chatErrReasoningEffortUnsupported,
-  _ => appL10n.chatErrTurn,
+  _ => attachmentFailureText(code, message: message) ?? appL10n.chatErrTurn,
 };

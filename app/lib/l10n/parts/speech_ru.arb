@@ -120,5 +120,8 @@
   "speechCallVisualRing": "Кольцо",
   "speechCallVisualMono": "Линия",
   "speechCallVisualGlass": "Сфера",
-  "speechInsecure": "URL сервиса не использует HTTPS — ключ не отправляется из соображений безопасности."
+  "speechInsecure": "URL сервиса не использует HTTPS — ключ не отправляется из соображений безопасности.",
+  "speechCallType": "Написать сообщение",
+  "speechShowInput": "Показывать кнопку голосового ввода",
+  "speechShowCall": "Показывать кнопки голосового вызова"
 }

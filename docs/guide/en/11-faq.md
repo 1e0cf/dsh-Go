@@ -69,6 +69,10 @@ Background location protection helps keep tasks running in the background. The a
 - A DeepSeek account token cannot be used as `DEEPSEEK_API_KEY`; configure an API key separately for headless, and keep real keys out of chats, issue reports and repos.
 - Custom profiles and remote hosts follow their own host configuration.
 
+## Another app gets 401 when calling the local engine
+
+The local web token opens the engine interface and is redacted in diagnostics. There is currently no way to issue another app a revocable token scoped to one chat. For bot integrations, use a host plugin that supports the messaging platform. Keep web login links out of bots.
+
 ## Phone control doesn't work
 
 The top of the Phone control page states what is missing:

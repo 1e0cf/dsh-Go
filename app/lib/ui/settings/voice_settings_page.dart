@@ -176,11 +176,18 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           footer: harmonyLocal ? Text(l10n.harmonyVoiceLocalLine, key: const ValueKey('voice-local-line')) : null,
           children: [
             SettingsSwitchTile(
-              title: l10n.voiceHoldEmptyField,
-              subtitle: l10n.voiceHoldEmptyFieldHint,
-              value: ref.watch(settingsProvider.select((s) => s.holdEmptyFieldToTalk)),
-              onChanged: (on) => unawaited(ref.read(settingsProvider.notifier).setHoldEmptyFieldToTalk(on)),
+              key: const ValueKey('speech-show-input'),
+              title: l10n.speechShowInput,
+              value: call.showInput,
+              onChanged: (on) => unawaited(calls.edit((saved) => saved.copyWith(showInput: on))),
             ),
+            if (call.showInput)
+              SettingsSwitchTile(
+                title: l10n.voiceHoldEmptyField,
+                subtitle: l10n.voiceHoldEmptyFieldHint,
+                value: ref.watch(settingsProvider.select((s) => s.holdEmptyFieldToTalk)),
+                onChanged: (on) => unawaited(ref.read(settingsProvider.notifier).setHoldEmptyFieldToTalk(on)),
+              ),
             if (wordsForIos)
               SettingsTile(title: voiceModeLabel(l10n, VoiceMode.system), subtitle: l10n.iosVoiceSystemHint),
             if (!wordsForIos)
@@ -235,6 +242,12 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
           title: l10n.speechCallSection,
           footer: Text(l10n.speechCallFooter),
           children: [
+            SettingsSwitchTile(
+              key: const ValueKey('speech-show-call'),
+              title: l10n.speechShowCall,
+              value: call.showCall,
+              onChanged: (on) => unawaited(calls.edit((saved) => saved.copyWith(showCall: on))),
+            ),
             SettingsTile(
               key: const ValueKey('speech-call-backdrop'),
               title: l10n.speechBackdropTitle,

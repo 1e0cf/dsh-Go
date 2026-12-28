@@ -1745,6 +1745,9 @@ class L10nZh extends L10n {
   String get activityTipOhosWidget => '加伙伴小屋桌面卡片，一键进小屋';
 
   @override
+  String get activityChannelQuotaUnsupported => '此渠道暂不支持查询余额';
+
+  @override
   String get agentApiKeyUseAccount => '用账号登录';
 
   @override
@@ -7877,6 +7880,21 @@ class L10nZh extends L10n {
   String chatHtmlFixMessage(String title, String errors) {
     return '网页「$title」运行出错：\n$errors\n请修复后重新给出完整的 HTML。';
   }
+
+  @override
+  String get chatPasteImage => '粘贴图片';
+
+  @override
+  String get chatMarkRegion => '框选重点';
+
+  @override
+  String get chatMarkRegionHint => '拖动角点或边线调整红框。发送时保留整张图。';
+
+  @override
+  String get chatPreviousPrompt => '跳到上一条提问';
+
+  @override
+  String get chatIncompleteToolCall => '模型只返回了不完整的工具调用标记。可以重新生成回复。';
 
   @override
   String get commonCancel => '取消';
@@ -14870,7 +14888,7 @@ class L10nZh extends L10n {
   String get fileUploadToHost => '传文件到电脑';
 
   @override
-  String get fileUploadToHostHint => '放进这个对话在电脑上的工作区，原文件不压缩';
+  String get fileUploadToHostHint => '原文件不压缩，放进这个对话在电脑上的工作区根目录';
 
   @override
   String fileUploadProgress(int done, int total, String name) {
@@ -17280,6 +17298,9 @@ class L10nZh extends L10n {
 
   @override
   String get whaleIslandCardVerseSakuraLoft => '茶凉了一半，\n花还在落。';
+
+  @override
+  String get themeApplyFontToUiAndTavern => '界面和酒馆也用此字体';
 
   @override
   String get iosSaveToFiles => '存到「文件」';
@@ -21978,6 +21999,15 @@ class L10nZh extends L10n {
 
   @override
   String get phoneIosNeedsSetup => '运行器未就绪，请检查本机引擎和开发者环境配置。';
+
+  @override
+  String get phoneRuntimeUpgradeObservationFailed => '无法确认旧引擎是否已经退出，更新已暂停。请重启手机后再试，仍失败可导出诊断。请勿重置环境或卸载应用。';
+
+  @override
+  String get phoneEngineUpdateHint => '本机 DSH 随应用更新。查看新版本的更新说明，了解内置引擎的变化。';
+
+  @override
+  String get phoneEngineBundledVersion => '应用内置版本';
 
   @override
   String get phoneTaskResultReady => '任务完成 · 查看结果';
@@ -27014,6 +27044,18 @@ class L10nZh extends L10n {
   String get remoteOpenConsoleShort => '网页控制台';
 
   @override
+  String get remotePasteSsh => '粘贴 SSH 地址';
+
+  @override
+  String get remoteSshPasteFormat => '请粘贴 user@host:2222 或 ssh -p 2222 user@host，不含密码';
+
+  @override
+  String get remoteTransportSkipTurn => '跳过 TURN';
+
+  @override
+  String get remoteTransportSkipTurnHint => '下次连接先尝试局域网或 P2P 直连，失败直接使用 Relay。';
+
+  @override
   String get remotePairEntry => '扫码配对电脑';
 
   @override
@@ -30611,6 +30653,15 @@ class L10nZh extends L10n {
   String get speechInsecure => '服务地址非 HTTPS，为防泄露不会发送 Key。';
 
   @override
+  String get speechCallType => '打字发送';
+
+  @override
+  String get speechShowInput => '显示语音输入按钮';
+
+  @override
+  String get speechShowCall => '显示语音通话入口';
+
+  @override
   String starPromptTitle(int hours) {
     String _temp0 = intl.Intl.pluralLogic(
       hours,
@@ -31994,6 +32045,27 @@ class L10nZh extends L10n {
 
   @override
   String get statePasteFailed => '读不到剪贴板，请重试或手动输入';
+
+  @override
+  String get stateFileOutsideWorkspace => '文件在会话工作区外，无法读取';
+
+  @override
+  String get stateFileAccessDenied => '主机不允许读取这个文件';
+
+  @override
+  String get stateAttachmentWriteFailed => '引擎未能保存附件，请检查主机的可用空间和写入权限';
+
+  @override
+  String get stateAttachmentCodecUnavailable => '引擎的图片编解码器不可用';
+
+  @override
+  String get stateForumRefused => '论坛连接被拒绝，稍后再试或切换网络';
+
+  @override
+  String get stateForumTimedOut => '论坛响应超时，稍后再试或切换网络';
+
+  @override
+  String get stateForumTlsFailed => '无法与论坛建立安全连接';
 
   @override
   String get systemActionsTitle => '系统操作';
@@ -35729,6 +35801,12 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get tavernEditReasoning => '编辑思考';
+
+  @override
+  String get tavernBackgroundBlur => '模糊背景图';
+
+  @override
   String get tavernPacks => '玩法包';
 
   @override
@@ -39235,6 +39313,9 @@ class L10nZh extends L10n {
 
   @override
   String get webTargetTabMissing => '没找到这个标签页，可能它的插件没开';
+
+  @override
+  String get webSshUnauthorized => 'SSH 已连接，但网页版未能登录。请核对同一实例的 DSH Web 登录令牌。桌面端的 SSH 令牌可能只适用于原生界面。';
 
   @override
   String get workshopTitle => '创意工坊';

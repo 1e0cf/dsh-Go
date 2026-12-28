@@ -96,7 +96,9 @@ Future<void> installTavernLive2d(
 
 /// Takes the character's model away, folder and all.
 Future<void> removeTavernLive2d(CompanionPackStore store) async {
-  if (await store.root.exists()) await store.root.delete(recursive: true);
+  await store.remove();
+  // This store has no shelf. A later install may already own the root.
+  if (await store.root.exists()) await store.root.delete();
 }
 
 /// Lets a deleted character's model go.

@@ -511,6 +511,10 @@ class DeferredTavern implements Tavern, TavernSPresetPageLifecycle {
   Future<void> edit(String chatId, String nodeId, String text) async => (await _ready).edit(chatId, nodeId, text);
 
   @override
+  Future<void> editReasoning(String chatId, String nodeId, String text) async =>
+      (await _ready).editReasoning(chatId, nodeId, text);
+
+  @override
   Future<String> deleteFrom(String chatId, String nodeId) async => (await _ready).deleteFrom(chatId, nodeId);
 
   @override

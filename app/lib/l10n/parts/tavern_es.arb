@@ -1058,5 +1058,7 @@
   "tavernDeepSeekFailed": "No se pudo traer; inténtalo de nuevo",
   "tavernDeepSeekTaken": "{count, plural, one{Se trajo 1 chat} other{Se trajeron {count} chats}}; el resto está en la lista de chats",
   "tavernIslandStoryWaiting": "Cargando datos de este mensaje…",
-  "tavernIslandStoryFailed": "No se pudieron leer los datos de este mensaje: {reason}"
+  "tavernIslandStoryFailed": "No se pudieron leer los datos de este mensaje: {reason}",
+  "tavernEditReasoning": "Editar razonamiento",
+  "tavernBackgroundBlur": "Desenfocar la imagen de fondo"
 }

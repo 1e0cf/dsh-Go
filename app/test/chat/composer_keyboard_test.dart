@@ -46,6 +46,18 @@ void main() {
     return (input, focus);
   }
 
+  testWidgets('IME image bytes offered as text leave a draft and its selection intact', (tester) async {
+    final (input, _) = await pump(tester, text: '草稿');
+    input.selection = const TextSelection.collapsed(offset: 1);
+    final old = input.value;
+    tester.testTextInput.enterText('草\ufffdPNG\r\n\x1a\n\x00\x00\x00\rIHDR稿');
+    await tester.pump();
+    expect(input.value, old);
+    tester.testTextInput.enterText('草图\n正文');
+    await tester.pump();
+    expect(input.text, '草图\n正文');
+  });
+
   for (final modifier in [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.metaLeft]) {
     testWidgets('${modifier.keyLabel} + Enter sends once without adding a newline', (tester) async {
       var sends = 0;

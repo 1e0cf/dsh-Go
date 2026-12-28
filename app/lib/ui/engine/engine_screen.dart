@@ -13,6 +13,7 @@ import '../../state/engine_control.dart';
 import '../../state/runtime_capabilities_state.dart';
 import '../../state/safe_mode_state.dart';
 import '../../state/settings_state.dart';
+import '../../state/update_state.dart';
 import '../common/app_dialog.dart';
 import '../common/page_hero.dart';
 import '../onboarding/local_install.dart';
@@ -26,6 +27,7 @@ import '../settings/settings_widgets.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import '../update/update_tiles.dart';
 import '../web/local_web_screen.dart';
 import 'engine_status.dart';
 import 'engine_capabilities.dart';
@@ -90,6 +92,10 @@ class EngineScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final state = ref.watch(localRuntimeProvider);
     final status = state.status;
+    final differentBuilds =
+        status.installedVersion != null &&
+        status.bundledVersion != null &&
+        status.bundledVersion != status.installedVersion;
     final guest = ref.watch(androidSystemFeaturesProvider);
     final view = EngineStatusView.of(state);
     final settings = ref.watch(settingsProvider);
@@ -215,12 +221,20 @@ class EngineScreen extends ConsumerWidget {
               title: l10n.phoneEngineRuntime,
               children: [
                 InfoRow(
-                  label: l10n.commonVersion,
+                  label: differentBuilds ? l10n.pluginsInstalledVersion : l10n.commonVersion,
                   value: shortRuntimeVersion(status.installedVersion ?? status.bundledVersion),
                   mono: true,
                 ),
+                if (differentBuilds)
+                  InfoRow(
+                    label: l10n.phoneEngineBundledVersion,
+                    value: shortRuntimeVersion(status.bundledVersion),
+                    mono: true,
+                  ),
                 InfoRow(label: l10n.phoneEngineArchitecture, value: status.abi ?? '—', mono: true),
                 ...engineCapabilityRows(l10n, ref.watch(runtimeCapabilitiesProvider).value),
+                if (ref.watch(appUpdateProvider.select((s) => s.checkable)))
+                  UpdateCheckTile(subtitle: l10n.phoneEngineUpdateHint),
               ],
             ),
             // Host-side SAF directory sharing & rootfs maintenance mode (works even if rootfs won't boot).

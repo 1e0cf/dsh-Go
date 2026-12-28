@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../companion/companion_pack.dart' show CompanionPackStore;
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../speech/read_aloud.dart';
@@ -150,7 +151,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
   /// The character's Live2D model in the visual novel, when she has one; set
   /// once it can't be shown, and the card's picture stands in.
   final _stage = CompanionStageController();
-  bool _stageFailed = false;
+  CompanionPackStore? _failedStage;
 
   /// The page the stage last played, played again when it (re)loads.
   TavernPage? _staged;
@@ -1745,6 +1746,8 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
                     reading ? l10n.speechReadAloudStop : l10n.speechReadAloud,
                   ),
                 row(_MessageAction.edit, AppIcons.edit, l10n.commonEdit),
+                if (character && (message.reasoning?.isNotEmpty ?? false))
+                  row(_MessageAction.editReasoning, AppIcons.tip, l10n.tavernEditReasoning),
                 if (marked)
                   row(_MessageAction.bookmark, AppIcons.bookmarkActive, l10n.tavernBookmarkRemove)
                 else
@@ -1791,6 +1794,8 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
         }
       case _MessageAction.edit:
         await _edit(message);
+      case _MessageAction.editReasoning:
+        await _edit(message, reasoning: true);
       case _MessageAction.bookmark:
         final messenger = ScaffoldMessenger.maybeOf(context);
         final now = await ref.read(tavernBookmarksProvider(widget.chatId).notifier).toggle(message);
@@ -1884,13 +1889,14 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
     }
   }
 
-  late final _stageEvents = CompanionStageEvents(
+  CompanionStageEvents _stageEvents(CompanionPackStore store) => CompanionStageEvents(
     onReady: () {
       if (_staged case final page?) _cue(page);
     },
     onFailed: (why) {
-      debugPrint('tavern: Live2D stage failed: $why');
-      if (mounted) setState(() => _stageFailed = true);
+      if (why != companionStagePackChanged) debugPrint('tavern: Live2D stage failed: $why');
+      // Replacing the pack retires this reader before installing into the same path.
+      if (mounted) setState(() => _failedStage = store);
     },
     onTouch: (_, _) {},
     onWake: () {},
@@ -1900,11 +1906,22 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
   );
 
   /// A whole page for the message (long replies need room); saves only a change.
-  Future<void> _edit(TavernMessage message) async {
+  Future<void> _edit(TavernMessage message, {bool reasoning = false}) async {
     final speaker = message.role == TavernRole.user ? context.l10n.tavernYou : message.speaker;
-    final text = await Navigator.of(context).push(TavernMessageEditPage.route(speaker: speaker, text: message.text));
-    if (text == null || text == message.text || !mounted) return;
-    await _tavern.edit(widget.chatId, message.nodeId, text);
+    final previous = reasoning ? message.reasoning! : message.text;
+    final text = await Navigator.of(context).push(
+      TavernMessageEditPage.route(
+        speaker: speaker,
+        text: previous,
+        title: reasoning ? context.l10n.tavernEditReasoning : null,
+      ),
+    );
+    if (text == null || !mounted) return;
+    if (reasoning) {
+      await _tavern.editReasoning(widget.chatId, message.nodeId, text);
+    } else {
+      await _tavern.edit(widget.chatId, message.nodeId, text);
+    }
     // While a reply is written the newest page alone is read back; this one may be older.
     if (mounted && _running) await _reload(whole: true);
   }
@@ -2070,7 +2087,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
     // piece of the reply.
     // A group's stage shows whoever speaks, in their own picture: no one
     // member's Live2D model stands for all of them.
-    final live2d = layout != TavernLayout.visualNovel || characterId == null || _stageFailed || group != null
+    final live2d = layout != TavernLayout.visualNovel || characterId == null || group != null
         ? null
         : ref.watch(tavernLive2dProvider(characterId)).value;
     final revealRate = ref.watch(tavernSettingsProvider.select((s) => s.textSpeed.charactersPerSecond));
@@ -2245,14 +2262,14 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
                               null => null,
                             },
                       stage: switch (live2d) {
-                        final store? => CompanionStage(
-                          key: ValueKey(store.root.path),
+                        final store? when store != _failedStage => CompanionStage(
+                          key: ObjectKey(store),
                           store: store,
                           controller: _stage,
-                          events: _stageEvents,
+                          events: _stageEvents(store),
                           bare: true,
                         ),
-                        null => null,
+                        _ => null,
                       },
                       onPage: _cue,
                       onReadingBack: _vnReadingBack,
@@ -2447,7 +2464,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
                     // Long-pressing send, as the key beside it: the line another way.
                     onSendOptions: _input.text.isEmpty ? null : () => unawaited(_sendOptions()),
                     onStop: _stop,
-                    voice: _voice,
+                    voice: ref.watch(voiceEntriesProvider).input ? _voice : null,
                     placeholder: !preview && ref.watch(tavernNeedsKeyProvider)
                         ? l10n.tavernComposerNoKey
                         : l10n.tavernComposerHint(name),
@@ -2588,6 +2605,7 @@ enum _MessageAction {
   copy,
   readAloud,
   edit,
+  editReasoning,
   bookmark,
   regenerate,
   continueReply,

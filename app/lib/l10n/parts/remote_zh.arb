@@ -1315,5 +1315,9 @@
     }
   },
   "remoteErrRemoveHostUnsupported": "当前服务器暂不支持直接移除设备，请前往网页控制台管理",
-  "remoteOpenConsoleShort": "网页控制台"
+  "remoteOpenConsoleShort": "网页控制台",
+  "remotePasteSsh": "粘贴 SSH 地址",
+  "remoteSshPasteFormat": "请粘贴 user@host:2222 或 ssh -p 2222 user@host，不含密码",
+  "remoteTransportSkipTurn": "跳过 TURN",
+  "remoteTransportSkipTurnHint": "下次连接先尝试局域网或 P2P 直连，失败直接使用 Relay。"
 }

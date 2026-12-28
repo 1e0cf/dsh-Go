@@ -51,12 +51,13 @@ final petHostChoicesProvider = Provider<List<PetHostChoice>>((ref) {
 });
 
 class _AskOffer {
-  _AskOffer(this.id, this.host, this.connection, this.generation, this.sessionId);
+  _AskOffer(this.id, this.host, this.connection, this.generation, this.sessionId, {required this.allowFresh});
   final int id;
   final HostRef host;
   final HostConnection? connection;
   final MuxGeneration? generation;
   final String? sessionId;
+  final bool allowFresh;
   String? created;
 }
 
@@ -81,7 +82,7 @@ class PetOverlayActions {
         ref.read(petInteractionProvider.notifier).touch();
         return null;
       case 'askTarget':
-        return _target();
+        return _target(args);
       case 'ask':
         return _send(args);
       case 'answer':
@@ -145,22 +146,30 @@ class PetOverlayActions {
     }
   }
 
-  Future<Map<String, Object?>> _target() async {
+  Future<Map<String, Object?>> _target(Map args) async {
     final host = ref.read(activeHostProvider);
     final connection = ref.read(activeConnectionProvider).value;
     final generation = connection?.client.mux.generation;
+    // The pet may already be following a different chat when its result is tapped.
+    final reply = args.containsKey('sessionId');
     final pet = ref.read(petStateProvider).target;
+    final targetHost = reply ? petActionHost(args['host']) : pet?.host;
+    final id = reply ? args['sessionId'] : pet?.sessionId;
     final sessions = ref.read(sessionsProvider).value ?? const <SessionSummary>[];
-    final session = pet?.host == host
-        ? sessions.where((s) => s.sessionId == pet!.sessionId && !s.running && s.agentAvailable).firstOrNull
+    final session = targetHost == host
+        ? sessions.where((s) => s.sessionId == id && !s.running && s.agentAvailable).firstOrNull
         : null;
-    final offer = _AskOffer(++_next, host, connection, generation, session?.sessionId);
+    if (reply && session == null) {
+      _offer = null;
+      return {'problem': appL10n.petActionTargetChanged};
+    }
+    final offer = _AskOffer(++_next, host, connection, generation, session?.sessionId, allowFresh: !reply);
     _offer = offer;
     final voice = await _voice();
     final label = snippet(connection?.label ?? hostLabel(host.kind, host.name), max: 40)!;
     return {
       'offer': offer.id,
-      'fresh': {'host': host.encode(), 'line': '${appL10n.commonNewChat} · $label'},
+      if (offer.allowFresh) 'fresh': {'host': host.encode(), 'line': '${appL10n.commonNewChat} · $label'},
       if (session != null)
         'current': {
           'host': host.encode(),
@@ -186,6 +195,7 @@ class PetOverlayActions {
         args['offer'] != offer.id ||
         !_current(offer) ||
         petActionHost(args['host']) != offer.host ||
+        (fresh && !offer.allowFresh) ||
         (!fresh && args['sessionId'] != offer.sessionId) ||
         (!fresh && offer.sessionId == null)) {
       return problem(appL10n.petActionTargetChanged);

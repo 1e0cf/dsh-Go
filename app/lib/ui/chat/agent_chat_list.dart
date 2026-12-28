@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../plugins/native/native_state.dart';
+import '../../plugins/native/native_surface.dart' show nativeTurnNoteForBackendProvider;
 import '../../state/agent_backend_state.dart';
 import '../../state/attachments.dart' show splitUploadedFiles;
 import '../../state/chat_state.dart' show CommandNotice, PendingPrompt, SendMode;
@@ -325,6 +326,19 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
     );
   }
 
+  Widget _footnote(TurnTrace trace) => Consumer(
+    builder: (context, ref, _) {
+      final sessionId = widget.sessionId;
+      return TurnFootnote(
+        trace: trace,
+        onTap: widget.onOpenTurn,
+        notes: sessionId == null
+            ? null
+            : ref.watch(nativeTurnNoteForBackendProvider((sessionId, trace.turn, widget.backend))),
+      );
+    },
+  );
+
   Widget _reply(AssistantChatItem item, {required bool showActions, TurnTrace? footnote}) {
     final stamp = replyStampOf(item);
     final message = _AgentReplyScope(
@@ -346,7 +360,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
                 !identical(widget.items.whereType<AssistantChatItem>().lastOrNull, item)
             ? null
             : widget.onSecondLook,
-        footnote: footnote == null ? null : TurnFootnote(trace: footnote, onTap: widget.onOpenTurn),
+        footnote: footnote == null ? null : _footnote(footnote),
         onTap: stamp == null ? null : () => _toggleStamp(item.key),
         stamp: stamp == null ? null : MessageStampLine(id: item.key, open: _stamp, label: stamp),
       ),
@@ -446,10 +460,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
       ),
       TurnFootnoteRow(:final trace) => Bleed(
         horizontal: 8,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: TurnFootnote(trace: trace, onTap: widget.onOpenTurn),
-        ),
+        child: Align(alignment: Alignment.centerLeft, child: _footnote(trace)),
       ),
       ToolCallRow(:final item, :final card) => _withImages(
         ToolRow(

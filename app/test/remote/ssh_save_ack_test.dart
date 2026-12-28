@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dsh_app/remote/secret_store.dart';
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/ui/remote/host_switcher.dart';
 import 'package:dsh_app/ui/remote/ssh_host_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -140,6 +141,31 @@ class _Rig {
 }
 
 void main() {
+  testWidgets('retrying a failed sheet removal saves the latest list without removing a restored host', (tester) async {
+    final rig = _Rig();
+    await rig.open(tester, editName: false);
+    final context = tester.element(find.byType(SshHostFormPage));
+    unawaited(showHostSheet(context, onManage: () {}));
+    await tester.pumpAndSettle();
+    rig.reply = _Reply.refused;
+    await tester.longPress(find.descendant(of: find.byType(HostSheet), matching: find.text(_host.name)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('重试'), findsOneWidget);
+    expect(rig.container.read(hostsProvider).ssh, isEmpty);
+    expect(rig.platformHost, _host);
+    expect(rig.hostWrites, 1);
+    rig.reply = _Reply.success;
+    await rig.container.read(hostsProvider.notifier).saveSsh(_host, secrets: const SshSecrets(password: 'restored'));
+    await tester.tap(find.widgetWithText(FilledButton, '重试'));
+    await tester.pumpAndSettle();
+    expect(rig.hostWrites, 3);
+    expect(rig.platformHost, _host);
+    expect(rig.secrets.values[SshSecrets.passwordKey(_host.id)], 'restored');
+    expect(find.byType(HostSheet), findsOneWidget);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final reply in [_Reply.refused, _Reply.exception]) {

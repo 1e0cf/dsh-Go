@@ -44,12 +44,12 @@ class ForumException implements Exception {
 
   final ForumErrorKind kind;
 
-  /// Discourse's first error message, when it sent one.
+  /// The first rejection from Discourse or a localized connection problem.
   final String? detail;
 
   /// One short line for the screen.
   String get message => switch (kind) {
-    ForumErrorKind.network => appL10n.stateForumUnreachable,
+    ForumErrorKind.network => detail ?? appL10n.stateForumUnreachable,
     ForumErrorKind.unauthorized => appL10n.stateSignInExpired,
     ForumErrorKind.forbidden => detail ?? appL10n.stateForbidden,
     ForumErrorKind.notFound => appL10n.stateForumContentMissing,
@@ -174,21 +174,29 @@ class DiscourseClient implements ForumApi {
 
   Future<Object?> _send(String method, String path, {Map<String, Object>? query, Map<String, String>? form}) async {
     final uri = endpoint(path, query);
-    http.Response response;
+    final request = http.Request(method, uri)..headers.addAll(_headers);
+    if (form != null) request.bodyFields = form;
+    return _request(request, timeout);
+  }
+
+  Future<Object?> _request(http.BaseRequest request, Duration limit) async {
     try {
-      final request = http.Request(method, uri)..headers.addAll(_headers);
-      if (form != null) request.bodyFields = form;
-      response = await http.Response.fromStream(await _http.send(request).timeout(timeout)).timeout(timeout);
+      final stream = await _http.send(request).timeout(limit);
+      return _decode(await http.Response.fromStream(stream).timeout(limit));
     } on TimeoutException {
-      throw const ForumException(ForumErrorKind.network);
-    } on SocketException {
-      throw const ForumException(ForumErrorKind.network);
+      throw ForumException(ForumErrorKind.network, appL10n.stateForumTimedOut);
+    } on SocketException catch (error) {
+      // ECONNREFUSED on Linux/Android, Darwin and Windows respectively.
+      final refused = switch (error.osError?.errorCode) {
+        111 || 61 || 10061 => true,
+        _ => false,
+      };
+      throw ForumException(ForumErrorKind.network, refused ? appL10n.stateForumRefused : null);
     } on HandshakeException {
-      throw const ForumException(ForumErrorKind.network);
+      throw ForumException(ForumErrorKind.network, appL10n.stateForumTlsFailed);
     } on http.ClientException {
       throw const ForumException(ForumErrorKind.network);
     }
-    return _decode(response);
   }
 
   static Object? _decode(http.Response response) {
@@ -347,18 +355,7 @@ class DiscourseClient implements ForumApi {
       ..fields['type'] = 'composer'
       ..fields['synchronous'] = 'true'
       ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
-    http.Response response;
-    try {
-      response = await http.Response.fromStream(await _http.send(request).timeout(const Duration(seconds: 90)))
-          .timeout(const Duration(seconds: 90));
-    } on TimeoutException {
-      throw const ForumException(ForumErrorKind.network);
-    } on SocketException {
-      throw const ForumException(ForumErrorKind.network);
-    } on http.ClientException {
-      throw const ForumException(ForumErrorKind.network);
-    }
-    final upload = ForumUpload.fromJson(_decode(response));
+    final upload = ForumUpload.fromJson(await _request(request, const Duration(seconds: 90)));
     if (upload.shortUrl.isEmpty && upload.url.isEmpty) throw const ForumException(ForumErrorKind.server);
     return upload;
   }

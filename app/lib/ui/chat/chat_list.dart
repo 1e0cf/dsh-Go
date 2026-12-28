@@ -177,7 +177,7 @@ class ChatList extends ConsumerStatefulWidget {
   ConsumerState<ChatList> createState() => _ChatListState();
 }
 
-class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMixin, _Landing, _Following<ChatList> {
+class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMixin, _Following<ChatList>, _Landing {
   /// A failed turn is being run again (see [_noticeAction]).
   bool _rerunning = false;
 
@@ -211,7 +211,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   }
 
   void _goToTop() {
-    _openingVersion = null;
+    _userTookOver();
     unawaited(_runToTop());
   }
 
@@ -386,7 +386,10 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   ValueNotifier<double>? get _scrolledUnder => widget.scrolledUnder;
 
   @override
-  void _userTookOver() => _openingVersion = null;
+  void _userTookOver() {
+    _openingVersion = null;
+    _cancelPromptJump();
+  }
 
   @override
   void _leaveBottom() {
@@ -513,6 +516,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     _autoAnswered = s.autoAnswered;
     if (!identical(previousKeys, _index)) {
       _markFresh(previousKeys, hadPending: hadPending, loading: s.loading);
+      _afterFrame(_updatePrevious);
     }
 
     if (s.pending.length > _lastPendingCount) {
@@ -1042,6 +1046,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       if (reveal == null || reveal.sessionId != widget.sessionId) return;
       if (!reveal.hasTarget) return jumpToBottom();
       if (reveal.toTurn && reveal.host == ref.read(activeHostProvider)) {
+        _cancelPromptJump();
         setState(() {
           _openingVersion = reveal;
           _versionReadCursor = null;
@@ -1072,6 +1077,13 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
           }
           _lastViewport = viewport;
           _anchorPixels = anchorPixels;
+          final gutter = _followWindow ? 0.0 : math.max(0.0, (constraints.maxWidth - AppSpace.readingWidth) / 2);
+          final right = gutter + AppSpace.floatInset;
+          final bottom = widget.bottomInset + 12;
+          final edge = MediaQuery.paddingOf(context).right + AppSpace.floatInset;
+          final beside = right - edge >= _JumpToBottom._size;
+          final previousBottom = beside ? bottom : bottom + _JumpToBottom._size + 8;
+          final previousFits = viewport - widget.topInset >= previousBottom + _JumpToBottom._size;
 
           return Stack(
             children: [
@@ -1140,15 +1152,14 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
                   ),
                 ),
               ),
-              // 浮层与阅读列边缘、与输入条之间都是 12(和顶栏、输入条同一层);
-              // 手机上阅读列就是整屏宽。
-              Positioned(
-                right: _followWindow
-                    ? AppSpace.floatInset
-                    : math.max(0.0, (constraints.maxWidth - AppSpace.readingWidth) / 2) + AppSpace.floatInset,
-                bottom: widget.bottomInset + 12,
-                child: _jumpButton(s),
-              ),
+              // Keep the previous prompt clear of row actions when the gutter fits it.
+              if (previousFits && s.approvals.isEmpty && s.questions.isEmpty)
+                Positioned(
+                  right: beside ? math.max(edge, gutter - _JumpToBottom._size) : right,
+                  bottom: previousBottom,
+                  child: _previousButton,
+                ),
+              Positioned(right: right, bottom: bottom, child: _jumpButton(s)),
             ],
           );
         },

@@ -449,5 +449,6 @@
   "activityTipIosPhoneControl": "スマホ操作は端末内の開発者接続に対応しています",
   "activityTipOhosSystemActions": "システム操作をオンにするとアプリ起動や予定登録が可能",
   "activityTipOhosLinux": "設定からLinux環境をオンにしてCLIを実行できます",
-  "activityTipOhosWidget": "コンパニオンルームカードをホーム画面に追加できます"
+  "activityTipOhosWidget": "コンパニオンルームカードをホーム画面に追加できます",
+  "activityChannelQuotaUnsupported": "このチャンネルは残高照会に対応していません。"
 }

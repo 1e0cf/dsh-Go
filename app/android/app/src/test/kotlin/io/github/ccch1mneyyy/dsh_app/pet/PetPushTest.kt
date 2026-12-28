@@ -9,6 +9,20 @@ import org.junit.Test
 class PetPushTest {
     private val now = 1_729_850_000_000L
 
+    @Test fun onlyASingleResultCanBeFollowedUpInPlace() {
+        val result = mapOf("text" to "done", "host" to "local", "sessionId" to "finished", "count" to 1)
+        fun bubble(kind: String, count: Int) = PetPush.fromMap(
+            mapOf("bubble" to result + mapOf("kind" to kind, "count" to count)), now,
+        ).bubble!!
+        assertTrue(bubble("done", 1).canReply)
+        assertTrue(bubble("failed", 1).canReply)
+        assertFalse(bubble("failed", 2).canReply)
+        assertFalse(bubble("question", 1).canReply)
+        assertFalse(bubble("approval", 1).canReply)
+        assertFalse(bubble("done", 1).copy(host = null).canReply)
+        assertFalse(bubble("done", 1).copy(sessionId = null).canReply)
+    }
+
     @Test fun readsInterfaceMdPayload() {
         val p = PetPush.fromMap(
             mapOf(

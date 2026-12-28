@@ -472,5 +472,10 @@
   "chatRetrying": "Повтор…",
   "chatContinuing": "Продолжение…",
   "chatHtmlPage": "Веб-страница",
-  "chatHtmlFixMessage": "На странице «{title}» возникли ошибки:\n{errors}\nИсправьте их и снова выдайте полный HTML."
+  "chatHtmlFixMessage": "На странице «{title}» возникли ошибки:\n{errors}\nИсправьте их и снова выдайте полный HTML.",
+  "chatPasteImage": "Вставить изображение",
+  "chatMarkRegion": "Выделить область",
+  "chatMarkRegionHint": "Потяните за край или угол красной рамки. Изображение будет отправлено целиком.",
+  "chatPreviousPrompt": "К предыдущему запросу",
+  "chatIncompleteToolCall": "Модель вернула только часть разметки вызова инструмента. Можно сгенерировать ответ заново."
 }

@@ -288,6 +288,32 @@ void main() {
       expect(opened.last, const DshWebTarget());
     });
 
+    testWidgets('collapse, pin and restore sections on the same host without changing the catalog', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      Future<void> open() => _pump(tester, const AllFeaturesPage());
+      await open();
+      expect(find.text('对话详情'), findsOneWidget);
+      await tester.tap(find.text('当前对话'));
+      await pumpFrames(tester);
+      expect(find.text('对话详情'), findsNothing);
+      final pin = find.byTooltip('置顶 · 社区与分享');
+      await _reveal(tester, pin);
+      await tester.tap(pin);
+      await pumpFrames(tester);
+      expect(tester.widget<FeatureGroupLabel>(find.byType(FeatureGroupLabel).first).text, '社区与分享');
+      expect(find.text('论坛'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      expect(tester.widget<FeatureGroupLabel>(find.byType(FeatureGroupLabel).first).text, '社区与分享');
+      await tester.tap(find.byTooltip('取消置顶 · 社区与分享'));
+      await pumpFrames(tester);
+      expect(tester.widget<FeatureGroupLabel>(find.byType(FeatureGroupLabel).first).text, '当前对话');
+      expect(find.text('对话详情'), findsNothing);
+      await tester.tap(find.text('当前对话'));
+      await pumpFrames(tester);
+      expect(find.text('对话详情'), findsOneWidget);
+    });
+
     testWidgets('settings shortcuts last, then all-settings spanning the grid', (tester) async {
       await _pump(tester, const AllFeaturesPage());
       await _reveal(tester, find.text('全部设置'));

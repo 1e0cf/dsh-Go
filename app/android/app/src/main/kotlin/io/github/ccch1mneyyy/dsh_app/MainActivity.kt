@@ -25,6 +25,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.MethodChannel
 import io.github.ccch1mneyyy.dsh_app.companion.CompanionAssistant
+import io.github.ccch1mneyyy.dsh_app.files.cameraCaptureFallback
 import io.github.ccch1mneyyy.dsh_app.launch.LaunchScreen
 import io.github.ccch1mneyyy.dsh_app.launch.LaunchThemeSync
 import io.github.ccch1mneyyy.dsh_app.phone.PhoneControl
@@ -60,6 +61,15 @@ class MainActivity : FlutterActivity() {
      */
     override fun getMetaData(): Bundle? =
         packageManager.getActivityInfo(ComponentName(this, MainActivity::class.java), PackageManager.GET_META_DATA).metaData
+
+    // Let image_picker keep its pending file, request code, resize and cancellation flow.
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int) {
+        val camera = cameraCaptureFallback(intent) {
+            packageManager.queryIntentActivities(it, PackageManager.MATCH_DEFAULT_ONLY)
+        }
+        super.startActivityForResult(camera ?: intent, requestCode)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 「打开 App 时自动启动」: DSH boots while Flutter starts, not after its first frame.

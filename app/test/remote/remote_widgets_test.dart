@@ -18,6 +18,7 @@ import 'package:dsh_app/ui/remote/ssh_host_form.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -290,6 +291,53 @@ void main() {
     expect(find.text('切换主机'), findsNothing, reason: 'sheet closed');
   });
 
+  testWidgets('long pressing an SSH row removes only the confirmed host and keeps the sheet open', (tester) async {
+    final c = await pump(tester, const _Launcher());
+    final key = SshSecrets.passwordKey(_unpinned.id);
+    secrets.values[key] = 'test-only';
+    await openSheet(tester);
+    await tester.longPress(find.text(_unpinned.name));
+    await frames(tester);
+    expect(find.text('删除「实验室服务器」？'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await frames(tester);
+    expect(secrets.values, contains(key));
+    await tester.longPress(find.text(_unpinned.name));
+    await frames(tester);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await frames(tester);
+    expect(c.read(hostsProvider).ssh.single.id, sampleSsh.id);
+    expect(secrets.values, isNot(contains(key)));
+    expect(c.read(activeHostProvider), HostRef.local);
+    expect(find.byType(HostSheet), findsOneWidget);
+    expect(find.text(_unpinned.name), findsNothing);
+  });
+
+  testWidgets('switcher confirms an offline relay removal, but keeps a host that came back online', (tester) async {
+    relay.hosts = const [RelayHost(id: 'nas', name: 'Old NAS', online: false)];
+    final c = await pump(tester, const _Launcher());
+    await openSheet(tester);
+    await tester.longPress(find.text('Old NAS'));
+    await frames(tester);
+    expect(find.text('移除「Old NAS」？'), findsOneWidget);
+    relay.hosts = const [RelayHost(id: 'nas', name: 'Old NAS', online: true)];
+    await c.read(relayAccountProvider.notifier).refresh();
+    await frames(tester);
+    await tester.tap(find.byType(FilledButton).last);
+    await frames(tester);
+    expect(relay.removedHosts, isEmpty);
+    relay.hosts = const [RelayHost(id: 'nas', name: 'Old NAS', online: false)];
+    await c.read(relayAccountProvider.notifier).refresh();
+    await frames(tester);
+    await tester.longPress(find.text('Old NAS'));
+    await frames(tester);
+    await tester.tap(find.byType(FilledButton).last);
+    await frames(tester);
+    expect(relay.removedHosts, ['nas']);
+    expect(find.text('Old NAS'), findsNothing);
+    expect(c.read(activeHostProvider), HostRef.local);
+  });
+
   testWidgets('first use of an SSH host asks to trust its key, then pins it', (tester) async {
     final c = await pump(tester, const _Launcher());
     await openSheet(tester);
@@ -385,6 +433,51 @@ void main() {
       await form(tester, 'android');
       expect(find.text(zh.remotePasswordStorageHelp), findsOneWidget);
     });
+  });
+
+  testWidgets('paste an SSH destination without importing passwords or command arguments', (tester) async {
+    var paste = 'ssh -p 2200 me@lab.example.org';
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData') return {'text': paste};
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await pump(tester, const SshHostFormPage());
+    Future<void> fill() async {
+      await tester.tap(find.text('粘贴 SSH 地址'));
+      await frames(tester);
+    }
+
+    String field(int i) => tester.widget<TextField>(find.byType(TextField).at(i)).controller!.text;
+    await fill();
+    expect([field(1), field(2), field(3)], ['lab.example.org', 'me', '2200']);
+    for (final value in [
+      'ssh://me:secret@wrong',
+      'ssh://me%3Asecret@wrong',
+      'ssh a@wrong echo hello',
+      'https://example.org/',
+      'ssh -p 44 me@wrong:33',
+      'ssh -C',
+      'user@host:0',
+      'ssh://host:-1',
+      'host:',
+      'ssh://%0Auser@host',
+      'ssh -p 65536 user@host',
+    ]) {
+      paste = value;
+      await fill();
+      expect([field(1), field(2), field(3)], ['lab.example.org', 'me', '2200']);
+      expect(field(4), isEmpty);
+      expect(find.textContaining('user@host:2222'), findsOneWidget);
+    }
+    paste = 'ssh://bob@[2001:db8::1]:2022';
+    await fill();
+    expect([field(1), field(2), field(3)], ['2001:db8::1', 'bob', '2022']);
+    expect(find.textContaining('user@host:2222'), findsNothing);
+    paste = 'amy@work.local:8022';
+    await fill();
+    expect([field(1), field(2), field(3)], ['work.local', 'amy', '8022']);
   });
 
   testWidgets('saving a new SSH host keeps the password out of preferences', (tester) async {

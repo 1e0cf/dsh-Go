@@ -23,6 +23,7 @@ import '../chat/widgets/artifact_card.dart' show showArtifactMenu;
 import '../chat/widgets/change_card.dart' show copyPath;
 import '../common/app_sheet.dart';
 import '../common/breadcrumb_row.dart';
+import '../common/brief_notice.dart';
 import '../common/empty_view.dart';
 import '../common/expand_reveal.dart';
 import '../common/feature_tile.dart';
@@ -32,9 +33,12 @@ import '../features/feature_kit.dart' show QuietSpinner;
 import '../plugins/native/native_context_actions.dart'
     show NativeContextActionGroups, filterNativeActionsForPath, nativeRelativeWorkspacePath;
 import '../session/workspace_files.dart' show FilePreviewPage, formatBytes;
+import '../session/workspace_upload.dart';
 import '../settings/settings_widgets.dart' show SettingsTile;
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import '../workspace/directory_picker.dart' show askFolderName;
+import '../workspace/workspace_format.dart' as directory;
 import 'file_glyph.dart';
 
 /// `14:20` today, `昨天 14:20`, `10月3日` this year, else `2025/1/3`.
@@ -196,6 +200,28 @@ class _WorkspaceBrowserState extends ConsumerState<WorkspaceBrowser> with Single
     await ref.read(workspaceDirProvider((widget.sessionId, _rel)).notifier).refresh();
   }
 
+  Future<void> _newFolder(WorkspaceFolderTarget target) async {
+    final key = (widget.sessionId, _rel);
+    bool sameTarget() =>
+        key == (widget.sessionId, _rel) && ref.read(workspaceFolderTargetProvider(key)).asData?.value == target;
+    final name = await askFolderName(context, parentName: target.path);
+    if (name == null || !mounted || !sameTarget()) return;
+    try {
+      await target.client.createDirectory(target.path, name);
+    } catch (error) {
+      if (!mounted || !sameTarget()) return;
+      final l10n = context.l10n;
+      showBriefNotice(
+        context,
+        target.client.isOptionalEndpointAbsent(error, 'directoryPicker/createDirectory')
+            ? l10n.remoteWorkspaceErrUnsupported
+            : directory.workspaceErrorText(error, fallback: l10n.remoteDirectoryErrCreate),
+      );
+      return;
+    }
+    if (mounted && sameTarget()) await ref.read(workspaceDirProvider(key).notifier).refresh();
+  }
+
   void _openFile(String rel, int? bytes) {
     final root = ref.read(workspaceRootProvider(widget.sessionId));
     Navigator.of(context)
@@ -235,8 +261,13 @@ class _WorkspaceBrowserState extends ConsumerState<WorkspaceBrowser> with Single
     final sessionId = widget.sessionId;
     final connected = ref.watch(workspaceSourceProvider(sessionId)) != null;
     final root = ref.watch(workspaceRootProvider(sessionId));
+    final target = connected && !_searching
+        ? ref.watch(workspaceFolderTargetProvider((sessionId, _rel))).asData?.value
+        : null;
     final slivers = <Widget>[
       ...?widget.header?.call(_rel),
+      // The Remote upload protocol places files at the workspace root only.
+      if (_rel.isEmpty && widget.backend == 'dsh') SliverToBoxAdapter(child: WorkspaceUploadRow(sessionId: sessionId)),
       SliverToBoxAdapter(
         key: _contentKey,
         child: Padding(
@@ -265,7 +296,22 @@ class _WorkspaceBrowserState extends ConsumerState<WorkspaceBrowser> with Single
         )
       else ...[
         SliverToBoxAdapter(
-          child: WorkspaceCrumbs(path: _rel, onSelect: _go),
+          child: Row(
+            children: [
+              Expanded(
+                child: WorkspaceCrumbs(key: ValueKey(target != null), path: _rel, onSelect: _go),
+              ),
+              if (target != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: IconButton(
+                    icon: const Icon(AppIcons.newFolder),
+                    tooltip: l10n.remoteDirectoryNewFolder,
+                    onPressed: () => _newFolder(target),
+                  ),
+                ),
+            ],
+          ),
         ),
         SliverFadeTransition(
           opacity: _swap,
@@ -869,8 +915,11 @@ class _SearchSliver extends ConsumerWidget {
           count: list.length,
           itemBuilder: (context, i) {
             final hit = list[i];
-            final hasPluginActions =
-                filterNativeActionsForPath(fileActions, hit.path, isDirectory: hit.isDirectory).isNotEmpty;
+            final hasPluginActions = filterNativeActionsForPath(
+              fileActions,
+              hit.path,
+              isDirectory: hit.isDirectory,
+            ).isNotEmpty;
             void openMenu() => hit.isDirectory ? onFolderMenu(hit.path) : onFileMenu(hit.path, null);
             final row = ListPageRow(
               leading: FileGlyph(name: hit.name, directory: hit.isDirectory),

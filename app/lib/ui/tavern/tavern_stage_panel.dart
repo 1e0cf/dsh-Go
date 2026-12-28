@@ -352,7 +352,15 @@ class _Session extends ConsumerWidget {
               value: Text(scene == null ? l10n.tavernBackgroundNone : l10n.tavernBackgroundChange),
               onTap: () => unawaited(chooseTavernBackground(context, ref, chatId)),
             ),
-            if (scene != null)
+            if (scene != null) ...[
+              SettingsSwitchTile(
+                key: const ValueKey('tavern-chat-background-blur'),
+                icon: AppIcons.color,
+                tinted: false,
+                title: l10n.tavernBackgroundBlur,
+                value: scene.blur > 0,
+                onChanged: (on) => unawaited(ref.read(tavernChatBackgroundProvider(chatId).notifier).setBlur(on)),
+              ),
               SettingsTile(
                 key: const ValueKey('tavern-chat-background-remove'),
                 icon: AppIcons.remove,
@@ -361,6 +369,7 @@ class _Session extends ConsumerWidget {
                 chevron: false,
                 onTap: () => unawaited(ref.read(tavernChatBackgroundProvider(chatId).notifier).remove()),
               ),
+            ],
           ],
         ),
         TavernAudioSection(chatId: chatId),
@@ -416,6 +425,14 @@ class _Session extends ConsumerWidget {
               title: l10n.tavernExportChat,
               onTap: () => unawaited(exportTavernChat(context, ref, chatId, title: name)),
             ),
+            if (ref.watch(tavernChatSaveProvider) case final save?)
+              SettingsTile(
+                key: const ValueKey('tavern-chat-save'),
+                icon: AppIcons.save,
+                tinted: false,
+                title: l10n.harmonySaveToFile,
+                onTap: () => unawaited(exportTavernChat(context, ref, chatId, title: name, save: save)),
+              ),
             SettingsTile(
               key: const ValueKey('tavern-chat-storybook'),
               icon: AppIcons.tavern,

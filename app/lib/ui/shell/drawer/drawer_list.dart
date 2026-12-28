@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/drawer_view_state.dart';
+import '../../../state/read_list_identity.dart';
 import '../../../state/session_attention_state.dart';
 import '../../../state/session_created_state.dart';
 import '../../../state/sessions_state.dart';
@@ -21,6 +22,7 @@ import '../../theme/motion.dart';
 import '../sessions_drawer.dart' show sessionTitle;
 import 'drawer_actions.dart';
 import 'folder_header.dart';
+import 'session_swipe.dart';
 import 'session_tile.dart';
 
 class DrawerConversationList extends ConsumerWidget {
@@ -28,6 +30,7 @@ class DrawerConversationList extends ConsumerWidget {
     super.key,
     required this.onOpen,
     required this.onLongPress,
+    this.onSwipe,
     this.onNewChat,
     this.onProjectChat,
     this.leading,
@@ -44,6 +47,7 @@ class DrawerConversationList extends ConsumerWidget {
 
   /// A conversation's actions.
   final void Function(SessionSummary session) onLongPress;
+  final void Function(SessionSummary session, SessionSwipeAction action)? onSwipe;
 
   /// Above everything when nothing is filtered or chosen (DS Bot's row).
   final Widget? leading;
@@ -85,24 +89,34 @@ class DrawerConversationList extends ConsumerWidget {
       final title = sessionTitle(s);
       return Consumer(
         key: ValueKey('session-${rowId(id)}'),
-        builder: (context, ref, _) => SessionTile(
-          title: title,
-          running: s.running,
-          current: id == current || rowId(id) == currentGroup,
-          pending: readOnly ? null : pending[id],
-          unread: !readOnly && unread.contains(id),
-          pinned: pinned,
-          indent: inFolder ? SessionTile.folderIndent : 0,
-          selecting: selecting,
-          selected: ref.watch(drawerSelectionProvider.select((s) => s?.contains(id) ?? false)),
-          badge: readOnly ? null : NativeSessionBadgeSlot(sessionId: id),
-          onTap: selecting ? () => selectionNotifier.toggle(id) : () => onOpen(id),
-          onLongPress: readOnly
-              ? null
-              : selecting
-              ? () => selectionNotifier.toggle(id)
-              : () => onLongPress(s),
-        ),
+        builder: (context, ref, _) {
+          final tile = SessionTile(
+            title: title,
+            running: s.running,
+            current: id == current || rowId(id) == currentGroup,
+            pending: readOnly ? null : pending[id],
+            unread: !readOnly && unread.contains(id),
+            pinned: pinned,
+            indent: inFolder ? SessionTile.folderIndent : 0,
+            selecting: selecting,
+            selected: ref.watch(drawerSelectionProvider.select((s) => s?.contains(id) ?? false)),
+            badge: readOnly ? null : NativeSessionBadgeSlot(sessionId: id),
+            onTap: selecting ? () => selectionNotifier.toggle(id) : () => onOpen(id),
+            onLongPress: readOnly
+                ? null
+                : selecting
+                ? () => selectionNotifier.toggle(id)
+                : () => onLongPress(s),
+          );
+          final swipe = onSwipe;
+          if (readOnly || selecting || swipe == null) return tile;
+          return SessionSwipe(
+            key: ValueKey((ref.watch(readListIdentityProvider), id)),
+            session: s,
+            onAction: (action) => swipe(s, action),
+            child: tile,
+          );
+        },
       );
     }
 

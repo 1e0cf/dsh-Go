@@ -18,7 +18,11 @@ data class PetBubble(
     val detail: String? = null,
     /** A request answered on the bubble itself. */
     val ask: PetAsk? = null,
+    val count: Int = 1,
 ) {
+    /** A merged result opens its first chat, but never implies that is where a reply should go. */
+    val canReply: Boolean get() = count == 1 && kind in BubbleSlot.RESULTS && ask == null && sessionId != null && host != null
+
     /** What the bubble shows: Dart composes the line, the overlay only draws it. */
     val line: String get() = text
 }
@@ -71,7 +75,7 @@ data class PetAsk(
 
 /** One button on a bubble. */
 data class BubbleAction(val kind: Kind, val choice: String? = null) {
-    enum class Kind { REJECT, ALLOW, CHOOSE, OPEN }
+    enum class Kind { REJECT, ALLOW, CHOOSE, OPEN, REPLY }
 
     companion object {
         /**
@@ -209,6 +213,7 @@ data class PetPush(
                     untilMs = (raw["untilMs"] as? Number)?.toLong()?.coerceIn(now, now + MAX_BUBBLE_MS) ?: (now + DEFAULT_BUBBLE_MS),
                     detail = clean(raw["detail"] as? String, MAX_DETAIL),
                     ask = PetAsk.fromMap(raw["ask"] as? Map<*, *>),
+                    count = (raw["count"] as? Number)?.toInt() ?: 1,
                 )
             }
             // The target conversation: `target {host, sessionId}` (pet_state.dart), or top-level fields.

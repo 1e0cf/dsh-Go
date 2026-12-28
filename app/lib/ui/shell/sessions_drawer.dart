@@ -36,6 +36,8 @@ import '../../state/slim_mode_state.dart';
 import '../../state/read_list_cache.dart';
 import '../../state/read_list_identity.dart';
 import '../../state/workspaces_state.dart';
+import '../../ui_config/ui_config_model.dart';
+import '../../ui_config/ui_config_state.dart';
 import '../bots/bots_page.dart' show BotsPage, UnreadBadge, showBotShortcuts;
 import '../chat/media/media_format.dart' show chatTitleShown;
 import '../companion/companion_drawer_row.dart';
@@ -75,6 +77,7 @@ import 'drawer/drawer_destination.dart';
 import 'drawer/archive_notice.dart';
 import 'drawer/drawer_filter_bar.dart';
 import 'drawer/drawer_list.dart';
+import 'drawer/session_swipe.dart';
 import 'drawer/remote_attention.dart';
 import 'drawer/selection_bars.dart';
 import 'drawer/session_deletion.dart';
@@ -167,7 +170,9 @@ class SessionsDrawer extends ConsumerWidget {
         ref.watch(drawerScopeProvider)?.readOnly == true;
     // 精简模式: her row goes with her room, and 模式 with the last mode besides 工作
     // (网页界面 is still in 设置 › 界面).
-    final companion = ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.companion)));
+    final companion =
+        ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.companion))) &&
+        !ref.watch(uiHiddenProvider(UiHideItem.companionRow));
     final modes = ref.watch(slimModeProvider.select((s) => s.modes.length > 1));
     final top = <Widget>[
       AnimatedSwitcher(
@@ -227,7 +232,6 @@ class SessionsDrawer extends ConsumerWidget {
       // Whose conversations the list below is.
       AgentEngineBar(onLeave: onClose),
       if (!selecting) RemoteAttentionRow(onClose: onClose),
-      // 伙伴小屋 has a fixed place here, whatever list or host is showing.
       if (companion)
         CompanionDrawerRow(
           onTap: () {
@@ -248,7 +252,9 @@ class SessionsDrawer extends ConsumerWidget {
           alignment: Alignment.topCenter,
           child: Row(
             children: [
-              Expanded(child: WorkspaceSwitcher(onManage: manageWorkspaces, onChatShown: onClose)),
+              Expanded(
+                child: WorkspaceSwitcher(onManage: manageWorkspaces, onChatShown: onClose),
+              ),
               _ViewOptionsKey(onClose: onClose),
             ],
           ),
@@ -549,6 +555,15 @@ class DrawerSessionList extends ConsumerWidget {
       if (scope.readOnly) return _Centered(child: Text(readListStatusText(scope.status)));
       return workspace == null ? const _EmptyState() : const _WorkspaceEmptyState();
     }
+    void act(SessionSummary s, [SessionSwipeAction? quick]) {
+      final current = ref.read(drawerScopeProvider);
+      if (ref.read(readListIdentityProvider) == identity &&
+          current?.readOnly == false &&
+          current!.sessions.any((row) => identical(row, s))) {
+        unawaited(_showActions(context, ref, s, quick));
+      }
+    }
+
     return DrawerConversationList(
       now: now,
       onNewChat: onClose,
@@ -573,22 +588,16 @@ class DrawerSessionList extends ConsumerWidget {
         ref.read(currentSessionProvider.notifier).select(id);
         onClose();
       },
-      onLongPress: (s) {
-        final current = ref.read(drawerScopeProvider);
-        if (ref.read(readListIdentityProvider) == identity &&
-            current?.readOnly == false &&
-            current!.sessions.any((row) => identical(row, s))) {
-          _showActions(context, ref, s);
-        }
-      },
+      onLongPress: act,
+      onSwipe: act,
     );
   }
 
-  Future<void> _showActions(BuildContext context, WidgetRef ref, SessionSummary s) async {
+  Future<void> _showActions(BuildContext context, WidgetRef ref, SessionSummary s, SessionSwipeAction? quick) async {
     // Consent belongs to the host/generation present before the action sheet.
     final owner = captureSessionDeletionOwner(ref);
     try {
-      await _showOwnedActions(context, ref, s, owner);
+      await _showOwnedActions(context, ref, s, owner, quick);
     } finally {
       owner?.close();
     }
@@ -599,6 +608,7 @@ class DrawerSessionList extends ConsumerWidget {
     WidgetRef ref,
     SessionSummary s,
     SessionDeletionOwner? deletionOwner,
+    SessionSwipeAction? quick,
   ) async {
     final title = sessionTitle(s);
     final workspaces = ref.read(workspacesProvider);
@@ -609,7 +619,7 @@ class DrawerSessionList extends ConsumerWidget {
     final muteKey = deletionOwner == null
         ? null
         : resultMuteKey(deletionOwner.host, s.sessionId, sshTarget: deletionOwner.drafts.sshTarget);
-    final action = await showAppSheet<Object>(
+    Future<Object?> choose() => showAppSheet<Object>(
       context,
       isScrollControlled: true,
       builder: (sheet) => SafeArea(
@@ -707,6 +717,7 @@ class DrawerSessionList extends ConsumerWidget {
         ),
       ),
     );
+    final action = quick?.name ?? await choose();
     if (!context.mounted || action == null || deletionOwner == null || !deletionOwner.isCurrent(ref)) return;
     if (action is NativeAction) {
       // DrawerSessionList stays mounted after the sheet closes and across
@@ -1125,8 +1136,7 @@ class _RemoteEmptyState extends ConsumerWidget {
       ),
     );
     void retry() => ref.read(remoteConnectionProvider(host).notifier).retry();
-    final effectivePhase =
-        status.phase == HostLinkPhase.idle && liveConnected ? HostLinkPhase.connected : status.phase;
+    final effectivePhase = status.phase == HostLinkPhase.idle && liveConnected ? HostLinkPhase.connected : status.phase;
     final view = switch (effectivePhase) {
       HostLinkPhase.connected => EmptyView(
         compact: true,

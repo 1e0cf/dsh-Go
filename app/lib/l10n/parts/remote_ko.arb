@@ -586,5 +586,9 @@
   "remoteRemoveHostBody": "이 기기와 호스트 간의 연결 권한을 해제합니다. 계정의 다른 기기에는 영향을 주지 않습니다. 다시 연결하려면 재페어링하거나 로그인하세요.",
   "remoteHostRemoved": "‘{name}’을(를) 제거했습니다",
   "remoteErrRemoveHostUnsupported": "이 서버는 아직 호스트 직접 제거를 지원하지 않습니다. 웹 콘솔에서 관리해 주세요.",
-  "remoteOpenConsoleShort": "웹 콘솔"
+  "remoteOpenConsoleShort": "웹 콘솔",
+  "remotePasteSsh": "SSH 주소 붙여넣기",
+  "remoteSshPasteFormat": "비밀번호 없이 user@host:2222 또는 ssh -p 2222 user@host를 붙여넣으세요.",
+  "remoteTransportSkipTurn": "TURN 제외",
+  "remoteTransportSkipTurnHint": "다음 연결에서는 LAN이나 P2P로 직접 연결을 시도하고 실패하면 Relay를 사용해요."
 }

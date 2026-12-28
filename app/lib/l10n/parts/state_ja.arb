@@ -392,5 +392,12 @@
   "statePasteEmpty": "クリップボードに貼り付け可能なテキストがありません",
   "statePasteDenied": "貼り付け権限が許可されませんでした。もう一度「貼り付け」をタップしてください",
   "statePasteBusy": "貼り付け確認ダイアログがまだ閉じていません。完了またはキャンセルしてから再試行してください",
-  "statePasteFailed": "クリップボードを読み取れませんでした。再試行するか手動で入力してください"
+  "statePasteFailed": "クリップボードを読み取れませんでした。再試行するか手動で入力してください",
+  "stateFileOutsideWorkspace": "会話のワークスペース外にあるファイルは読み込めません",
+  "stateFileAccessDenied": "ホストがこのファイルへのアクセスを拒否しました",
+  "stateAttachmentWriteFailed": "エンジンが添付ファイルを保存できませんでした。ホストの空き容量と書き込み権限を確認してください。",
+  "stateAttachmentCodecUnavailable": "エンジンの画像コーデックが利用できません",
+  "stateForumRefused": "フォーラムへの接続が拒否されました。時間を置くか、ネットワークを変えてお試しください。",
+  "stateForumTimedOut": "フォーラムの応答がタイムアウトしました。時間を置くか、ネットワークを変えてお試しください。",
+  "stateForumTlsFailed": "フォーラムとの安全な接続を確立できませんでした。"
 }

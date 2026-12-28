@@ -12,11 +12,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../state/agent_backend_state.dart' show activeAgentBackendProvider;
 import '../../state/bots_state.dart';
+import '../../state/host_display_order.dart';
 import '../../state/sessions_state.dart';
 import '../common/app_sheet.dart' show groupTitleStyle;
 import '../common/feature_tile.dart';
 import '../common/list_page_row.dart';
 import '../common/overview_card.dart';
+import '../common/pressable.dart';
 import '../common/tile_grid.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
@@ -44,6 +46,9 @@ void openAllSettings(BuildContext context) {
   unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())));
   unawaited(navigator.push(SettingsSearchPage.route()));
 }
+
+final _pinned = NotifierProvider<HostDisplayOrder, List<String>>(() => HostDisplayOrder('features.pinned'));
+final _collapsed = NotifierProvider<HostDisplayOrder, List<String>>(() => HostDisplayOrder('features.collapsed'));
 
 class AllFeaturesPage extends ConsumerWidget {
   const AllFeaturesPage({super.key, this.sections});
@@ -76,48 +81,63 @@ class AllFeaturesPage extends ConsumerWidget {
     }
 
     final List<FeatureSection> all = sections ?? ref.watch(featureSectionsProvider);
+    final pins = ref.watch(_pinned);
+    final collapsed = ref.watch(_collapsed);
+    final byId = {for (final group in all) ?group.id: group};
+    final ordered = [
+      for (final id in pins) ?byId[id],
+      for (final group in all)
+        if (!pins.contains(group.id)) group,
+    ];
     final page = AppPage.list(
       title: l10n.catalogAllFeatures,
       subtitle: Text(l10n.catalogAllFeaturesSubtitle),
       children: [
         if (dshAvailable)
           _ConversationCard(sessionId: sessionId, title: (title?.trim().isNotEmpty ?? false) ? title!.trim() : null),
-        for (final section in all) ...[
-          FeatureGroupLabel(section.title),
-          TileGrid(
-            children: [
-              for (final item in section.items)
-                FeatureTileFor(
-                  item: item,
-                  enabled: !item.needsSession || sessionId != null,
-                  onOpen: () => open(item),
-                  onOpenWeb: dshAvailable && item.hasNative && item.web != null ? () => openWeb(item) : null,
-                ),
-            ],
+        for (final section in ordered) ...[
+          FeatureGroupLabel(
+            section.titleIn(l10n),
+            id: section.id,
+            pinned: pins.contains(section.id),
+            collapsed: collapsed.contains(section.id),
           ),
-          if (section.id == settingsFeatureSection)
-            Padding(
-              // The grid's 16 gutters and 12 between cards.
-              padding: const EdgeInsets.only(top: 12),
-              child: ListPageCard(
-                children: [
-                  ListPageRow(
-                    key: const ValueKey('all-settings'),
-                    icon: AppIcons.search,
-                    title: l10n.catalogAllSettings,
-                    onTap: () => openAllSettings(context),
+          if (!collapsed.contains(section.id)) ...[
+            TileGrid(
+              children: [
+                for (final item in section.items)
+                  FeatureTileFor(
+                    item: item,
+                    enabled: !item.needsSession || sessionId != null,
+                    onOpen: () => open(item),
+                    onOpenWeb: dshAvailable && item.hasNative && item.web != null ? () => openWeb(item) : null,
                   ),
-                ],
-              ),
+              ],
             ),
-          if (section.note case final note?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
-              child: Text(
-                note,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+            if (section.id == settingsFeatureSection)
+              Padding(
+                // The grid's 16 gutters and 12 between cards.
+                padding: const EdgeInsets.only(top: 12),
+                child: ListPageCard(
+                  children: [
+                    ListPageRow(
+                      key: const ValueKey('all-settings'),
+                      icon: AppIcons.search,
+                      title: l10n.catalogAllSettings,
+                      onTap: () => openAllSettings(context),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            if (section.note case final note?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+                child: Text(
+                  note,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+                ),
+              ),
+          ],
         ],
       ],
     );
@@ -133,18 +153,66 @@ class AllFeaturesPage extends ConsumerWidget {
   }
 }
 
-/// A group title over a [TileGrid]: small and faint, on the page's 24 column
-/// (with the large title and every group title), 24 above, 8 below.
-class FeatureGroupLabel extends StatelessWidget {
-  const FeatureGroupLabel(this.text, {super.key});
+class FeatureGroupLabel extends ConsumerWidget {
+  const FeatureGroupLabel(this.text, {super.key, required this.id, required this.pinned, required this.collapsed});
 
   final String text;
+  final String? id;
+  final bool pinned;
+  final bool collapsed;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final title = Text(text, style: groupTitleStyle(context));
+    final key = id;
+    if (key == null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+        child: Semantics(header: true, child: title),
+      );
+    }
+    void toggle(NotifierProvider<HostDisplayOrder, List<String>> provider) {
+      final ids = ref.read(provider);
+      unawaited(ref.read(provider.notifier).save(ids.contains(key) ? ([...ids]..remove(key)) : [key, ...ids]));
+    }
+
+    final muted = DshColors.of(context).textTertiary;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-      child: Semantics(header: true, child: Text(text, style: groupTitleStyle(context))),
+      padding: const EdgeInsets.fromLTRB(24, 8, 10, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              expanded: !collapsed,
+              child: Pressable(
+                onTap: () => toggle(_collapsed),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    spacing: 6,
+                    children: [
+                      Flexible(child: title),
+                      Icon(collapsed ? AppIcons.expand : AppIcons.collapse, size: 16, color: muted),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: '${pinned ? l10n.shellUnpin : l10n.commonPin} · $text',
+            iconSize: 18,
+            color: pinned ? Theme.of(context).colorScheme.primary : muted,
+            onPressed: () {
+              toggle(_pinned);
+              if (!pinned) Scrollable.of(context).position.jumpTo(0);
+            },
+            icon: Icon(pinned ? AppIcons.pinActive : AppIcons.pin),
+          ),
+        ],
+      ),
     );
   }
 }

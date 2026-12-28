@@ -273,6 +273,14 @@ class _TavernCharacterPageState extends ConsumerState<TavernCharacterPage> with 
                             () =>
                                 unawaited(exportTavernChat(context, ref, chat.id, title: _chatTitle(character, chat))),
                           ),
+                          if (ref.read(tavernChatSaveProvider) case final save?)
+                            (
+                              AppIcons.save,
+                              l10n.harmonySaveToFile,
+                              () => unawaited(
+                                exportTavernChat(context, ref, chat.id, title: _chatTitle(character, chat), save: save),
+                              ),
+                            ),
                           (AppIcons.delete, l10n.tavernDeleteChat, () => deleteTavernChat(context, ref, chat.id)),
                         ]),
                       ),

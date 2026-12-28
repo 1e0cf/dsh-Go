@@ -531,6 +531,53 @@ void main() {
       expect(harness.balanceRequests, [testKey], reason: 'throttled');
     });
 
+    testWidgets('the account route does not fetch a saved API key balance', (tester) async {
+      final harness = ChatHarness(
+        session: 's1',
+        states: {'s1': fileChangesState().copyWith(model: testAccountCatalog.defaultSelection)},
+        catalog: testAccountCatalog,
+        usage: const {'s1': _usage},
+        balance: lowBalance,
+      );
+      await pumpChat(tester, harness);
+      expect(find.textContaining('余额仅剩'), findsNothing);
+      await _openUsageSheet(tester);
+      expect(harness.balanceRequests, isEmpty);
+      expect(find.text('¥3.20'), findsNothing);
+    });
+
+    testWidgets('custom channels do not fetch or show a DeepSeek wallet, even for a DeepSeek model', (tester) async {
+      const custom = ModelSelection(provider: 'my-proxy', model: 'deepseek-v4-pro');
+      final harness = ChatHarness(
+        session: 's1',
+        states: {'s1': fileChangesState().copyWith(model: custom)},
+        usage: const {'s1': _usage},
+        balance: lowBalance,
+        catalog: ModelCatalog(
+          defaultSelection: testCatalog.defaultSelection,
+          routableProviders: const ['my-proxy', 'deepseek-official'],
+          groups: [...testCatalog.groups, const ProviderGroup('my-proxy', '工作渠道', [])],
+          failures: const [],
+        ),
+      );
+      await pumpChat(tester, harness);
+      expect(find.textContaining('余额仅剩'), findsNothing);
+      await _openUsageSheet(tester);
+      expect(find.text('工作渠道'), findsOneWidget);
+      expect(find.text('此渠道暂不支持查询余额'), findsOneWidget);
+      expect(find.text('DeepSeek 余额'), findsNothing);
+      expect(harness.balanceRequests, isEmpty);
+      Navigator.of(tester.element(find.text('用量'))).pop();
+      await pumpFrames(tester, 8);
+      await harness.controllers['s1']!.setModel(testCatalog.defaultSelection!);
+      await pumpFrames(tester);
+      expect(find.textContaining('余额仅剩 ¥3.20'), findsOneWidget);
+      expect(harness.balanceRequests, [testKey]);
+      await harness.controllers['s1']!.setModel(custom);
+      await pumpFrames(tester);
+      expect(find.textContaining('余额仅剩'), findsNothing);
+    });
+
     testWidgets('low balance banner: top-up link and dismiss', (tester) async {
       final harness = _changesHarness(balance: lowBalance);
       await pumpChat(tester, harness);

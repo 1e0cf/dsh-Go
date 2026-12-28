@@ -173,18 +173,18 @@ String? attachmentBudgetProblem(int heldBytes, DraftAttachment a, {int limit = m
   return (ok: ok, problem: problem);
 }
 
-/// An image from the keyboard (screenshot, sticker) as a draft; null when it
-/// brought no bytes.
-DraftAttachment? keyboardPicture(KeyboardInsertedContent content) {
-  final data = content.data;
-  if (data == null || data.isEmpty) return null;
-  final extension = switch (content.mimeType) {
+/// A keyboard or clipboard image. Use the bytes to name the draft, not a provider's MIME hint.
+DraftAttachment? pastedPicture(Uint8List? data) {
+  if (data == null) return null;
+  final type = inlineImageType(data);
+  if (type == null) return null;
+  final extension = switch (type) {
     'image/jpeg' => 'jpg',
     'image/gif' => 'gif',
     'image/webp' => 'webp',
     _ => 'png',
   };
-  return DraftAttachment.sniff('${appL10n.fileImageName}.$extension', data);
+  return DraftAttachment(name: '${appL10n.fileImageName}.$extension', bytes: data, mediaType: type);
 }
 
 /// The system pickers behind the composer's ＋ menu. Tests swap in a fake.

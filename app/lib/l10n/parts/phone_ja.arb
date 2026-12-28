@@ -590,5 +590,8 @@
   "phoneIosServiceHint": "許可後にオンデマンドで起動し、タスク完了時に自動停止するため、システムの「Automation Running」表示も消えます。",
   "phoneIosSetupHint": "LocalDevVPN の接続を維持し、初回利用時に 30分間の操作を許可してください。",
   "phoneIosReturnHint": "タスク完了後に現在のチャットへ戻り、スマホ操作サービスを停止します。",
-  "phoneIosNeedsSetup": "ランナーの準備ができていません。ローカルエンジンと開発者環境の設定を確認してください。"
+  "phoneIosNeedsSetup": "ランナーの準備ができていません。ローカルエンジンと開発者環境の設定を確認してください。",
+  "phoneRuntimeUpgradeObservationFailed": "旧エンジンの終了を確認できないため、更新を一時停止しました。端末を再起動してから再試行し、解決しない場合は診断情報をエクスポートしてください。環境のリセットやアプリのアンインストールはお控えください。",
+  "phoneEngineUpdateHint": "端末の DSH はアプリと一緒に更新されます。変更点はリリースノートで確認できます。",
+  "phoneEngineBundledVersion": "内蔵バージョン"
 }

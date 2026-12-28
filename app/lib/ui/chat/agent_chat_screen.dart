@@ -497,6 +497,9 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
           };
     if (ok) {
       Feel.cue(Cue.send);
+      if (mounted && identical(scope, _draftScope) && _input.text.isEmpty && View.of(context).viewInsets.bottom > 0) {
+        _focus.unfocus();
+      }
     } else if (mounted) {
       _giveBack(identical(scope, _draftScope) ? _draftKey : quoteKey, typed, drafts, quote);
     }
@@ -556,7 +559,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
   };
 
   /// 「接着说」: what is said goes into the draft at the caret; null without dictation.
-  VoidCallback? get _dictateMore => !_voice.available || _voice.active
+  VoidCallback? get _dictateMore => !_voice.available || _voice.active || !ref.read(voiceEntriesProvider).input
       ? null
       : () {
           _dismissSendToolbar();
@@ -623,21 +626,23 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
   int _maxPictures(AgentChatView view) =>
       min(maxAttachments, view.capabilities.imageLimits?.maxImagesPerMessage ?? maxAttachments);
 
-  Future<void> _attach() async {
+  Future<void> _attach({AttachChoice? direct}) async {
     final key = _draftKey;
     final scope = _draftScope;
     bool current() => mounted && identical(scope, _draftScope) && key == _draftKey;
     final view = ref.read(agentChatProvider);
-    final choice = await showPlusPanel(
-      context,
-      contextUse: (
-        fraction: view.contextFraction,
-        used: view.transcript.contextUsed,
-        window: view.transcript.contextMax,
-      ),
-      dsh: false,
-      backend: view.backendId,
-    );
+    final choice =
+        direct ??
+        await showPlusPanel(
+          context,
+          contextUse: (
+            fraction: view.contextFraction,
+            used: view.transcript.contextUsed,
+            window: view.transcript.contextMax,
+          ),
+          dsh: false,
+          backend: view.backendId,
+        );
     if (!mounted || !current()) return;
     if (choice is ContextChoice) return showAgentUsageSheet(context);
     if (choice is NativeToolChoice) {
@@ -682,7 +687,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
 
   /// An image from the keyboard (screenshot, sticker): into the tray, not sent.
   void _pasteContent(KeyboardInsertedContent content) {
-    final picture = keyboardPicture(content);
+    final picture = pastedPicture(content.data);
     if (picture == null) return _toast(appL10n.chatReadImageFailed);
     _addDrafts([picture]);
   }
@@ -1361,9 +1366,13 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                     onSend: () => unawaited(_send()),
                     onSendOptions: _sendOptions,
                     onStop: () => unawaited(controller.stop()),
-                    voice: _voice,
+                    voice: ref.watch(voiceEntriesProvider).input ? _voice : null,
                     onKeyEvent: _composerKey,
-                    onContentInserted: connected ? _pasteContent : null,
+                    // Android negotiates image MIME types on first focus, even during startup.
+                    onContentInserted: _pasteContent,
+                    onPasteImage: wordsForIos && connected
+                        ? () => _attach(direct: const AttachChoice(AttachSource.clipboard))
+                        : null,
                     onDesktopPaste: isDesktop && connected ? _pasteDesktop : null,
                     hasDesktopClipboardAttachment: isDesktop && connected
                         ? () => ref.read(desktopClipboardProvider).hasAttachment()

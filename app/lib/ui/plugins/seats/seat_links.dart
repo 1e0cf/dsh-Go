@@ -35,7 +35,7 @@ PluginBundle? seatBundleOf(List<PluginBundle>? bundles, String package) =>
 String seatOccupantTitle(SlotOccupant o, {PluginBundle? bundle}) {
   final label = o.label?.trim();
   if (label != null && label.isNotEmpty) return label;
-  return bundle?.title() ?? o.package;
+  return bundle?.title(appL10n.localeName) ?? o.package;
 }
 
 /// What to call [o] where the app lists it: its label, else the label of
@@ -66,7 +66,8 @@ String seatEntryTitle(SlotOccupant o, {SeatInventory? inventory, PluginBundle? b
 String seatConfigTitle(SlotOccupant o, {PluginBundle? bundle}) {
   if (o.slot != Slots.rowConfig) return appL10n.commonSettings;
   final row = o.cell.substring(o.cell.lastIndexOf('#') + 1);
-  return bundle?.rows.where((r) => r.rowId == row).firstOrNull?.meta?.title?.resolve() ?? appL10n.commonSettings;
+  return bundle?.rows.where((r) => r.rowId == row).firstOrNull?.meta?.title?.resolve(appL10n.localeName) ??
+      appL10n.commonSettings;
 }
 
 /// Where [o] lands in DSH Web. The open bridge (`assets/web/dsh_web_open.js`)
@@ -157,7 +158,8 @@ class SeatWebLink extends ConsumerWidget {
     final bundle = seatBundleOf(ref.watch(installedPluginsProvider.select((s) => s.value)), o.package);
     if (item.configNamespace case final ns?) {
       final title =
-          bundle?.rows.where((row) => row.rowId == ns).firstOrNull?.meta?.title?.resolve() ?? namespaceTitle(ns);
+          bundle?.rows.where((row) => row.rowId == ns).firstOrNull?.meta?.title?.resolve(l10n.localeName) ??
+          namespaceTitle(ns);
       return SchemaUnsupportedField(title: title, ns: ns);
     }
     final name = seatEntryTitle(o, inventory: ref.watch(seatInventoryProvider), bundle: bundle);
@@ -183,7 +185,7 @@ class SeatWebLink extends ConsumerWidget {
       );
     }
     final config = o.slot == Slots.bundleConfig || o.slot == Slots.rowConfig;
-    final entry = seatRowEntry(ref, seat, item, title: config ? (bundle?.title() ?? name) : name);
+    final entry = seatRowEntry(ref, seat, item, title: config ? (bundle?.title(l10n.localeName) ?? name) : name);
     return ListPageRow(
       icon: config ? AppIcons.configure : AppIcons.plugin,
       title: config ? seatConfigTitle(o, bundle: bundle) : name,

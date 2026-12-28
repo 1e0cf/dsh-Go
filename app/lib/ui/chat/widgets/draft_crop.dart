@@ -21,6 +21,7 @@ class _DraftCropState extends State<DraftCrop> {
   bool _busy = false;
   bool _failed = false;
   bool _animated = false;
+  bool _mark = false;
   late Rect _frame;
   late Rect _start;
   late Offset _down;
@@ -67,17 +68,20 @@ class _DraftCropState extends State<DraftCrop> {
 
   Future<void> _save() async {
     final picture = _picture!;
-    if (_frame.size == Size(picture.width.toDouble(), picture.height.toDouble())) {
+    final full = Rect.fromLTWH(0, 0, picture.width.toDouble(), picture.height.toDouble());
+    if (!_mark && _frame == full) {
       Navigator.pop(context);
       return;
     }
     setState(() => _busy = true);
     final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawImage(picture, -_frame.topLeft, Paint());
+    final output = _mark ? full : _frame;
+    final canvas = Canvas(recorder)..drawImage(picture, -output.topLeft, Paint());
+    if (_mark) _paintMark(canvas, _frame, full.size);
     final drawing = recorder.endRecording();
     ui.Image? cropped;
     try {
-      cropped = await drawing.toImage(_frame.width.toInt(), _frame.height.toInt());
+      cropped = await drawing.toImage(output.width.toInt(), output.height.toInt());
       final png = await cropped.toByteData(format: ui.ImageByteFormat.png);
       if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
       if (png == null) throw StateError('PNG');
@@ -140,7 +144,7 @@ class _DraftCropState extends State<DraftCrop> {
             });
           },
           child: CustomPaint(
-            foregroundPainter: _Guides(Rect.fromPoints(_frame.topLeft * scale, _frame.bottomRight * scale)),
+            foregroundPainter: _Guides(Rect.fromPoints(_frame.topLeft * scale, _frame.bottomRight * scale), _mark),
             child: RawImage(image: image, width: fitted.width, height: fitted.height, fit: BoxFit.contain),
           ),
         ),
@@ -160,7 +164,7 @@ class _DraftCropState extends State<DraftCrop> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 TextButton(onPressed: () => Navigator.pop(context), child: Text(l.commonCancel)),
-                Text(l.chatCrop),
+                Flexible(child: Text(l.commonEdit, maxLines: 1, overflow: TextOverflow.ellipsis)),
                 TextButton(onPressed: _busy || picture == null ? null : _save, child: Text(l.commonDone)),
               ],
             ),
@@ -176,11 +180,24 @@ class _DraftCropState extends State<DraftCrop> {
                     : AbsorbPointer(absorbing: _busy, child: _editor(picture)),
               ),
             ),
-            if (picture != null)
+            if (picture != null) ...[
+              Wrap(
+                spacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final mark in [false, true])
+                    ChoiceChip(
+                      label: Text(mark ? l.chatMarkRegion : l.chatCrop),
+                      selected: _mark == mark,
+                      onSelected: _busy ? null : (_) => setState(() => _mark = mark),
+                    ),
+                ],
+              ),
               Padding(
                 padding: const EdgeInsets.all(12),
-                child: Text(l.chatCropHint, textAlign: TextAlign.center),
+                child: Text(_mark ? l.chatMarkRegionHint : l.chatCropHint, textAlign: TextAlign.center),
               ),
+            ],
           ],
         ),
       ),
@@ -188,32 +205,55 @@ class _DraftCropState extends State<DraftCrop> {
   }
 }
 
+// A white outline keeps the red box visible on a dark or red background.
+void _paintMark(Canvas canvas, Rect frame, Size image) {
+  final width = math.max(2.0, image.shortestSide / 150);
+  final paint = Paint()..style = PaintingStyle.stroke;
+  canvas.drawRect(
+    frame,
+    paint
+      ..color = Colors.white
+      ..strokeWidth = width * 1.7,
+  );
+  canvas.drawRect(
+    frame,
+    paint
+      ..color = const Color(0xFFFF2424)
+      ..strokeWidth = width,
+  );
+}
+
 class _Guides extends CustomPainter {
-  const _Guides(this.frame);
+  const _Guides(this.frame, this.mark);
   final Rect frame;
+  final bool mark;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawPath(
-      Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(Offset.zero & size)
-        ..addRect(frame),
-      Paint()..color = Colors.black54,
-    );
     final border = Paint()..style = PaintingStyle.stroke;
-    canvas.drawRect(
-      frame,
-      border
-        ..color = Colors.black54
-        ..strokeWidth = 3,
-    );
-    canvas.drawRect(
-      frame,
-      border
-        ..color = Colors.white
-        ..strokeWidth = 1,
-    );
+    if (mark) {
+      _paintMark(canvas, frame, size);
+    } else {
+      canvas.drawPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(Offset.zero & size)
+          ..addRect(frame),
+        Paint()..color = Colors.black54,
+      );
+      canvas.drawRect(
+        frame,
+        border
+          ..color = Colors.black54
+          ..strokeWidth = 3,
+      );
+      canvas.drawRect(
+        frame,
+        border
+          ..color = Colors.white
+          ..strokeWidth = 1,
+      );
+    }
     for (final point in [frame.topLeft, frame.topRight, frame.bottomLeft, frame.bottomRight]) {
       canvas.drawCircle(point, 5, Paint()..color = Colors.white);
       canvas.drawCircle(point, 5, border..color = Colors.black54);
@@ -221,5 +261,5 @@ class _Guides extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Guides oldDelegate) => frame != oldDelegate.frame;
+  bool shouldRepaint(_Guides oldDelegate) => frame != oldDelegate.frame || mark != oldDelegate.mark;
 }

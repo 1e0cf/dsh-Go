@@ -122,15 +122,46 @@ void main() {
   });
 
   Future<Map> offer() async => await actions.handle(const MethodCall('askTarget')) as Map;
-  Future<Map> send(Map target, {bool fresh = false, String? host, int? offerId}) async => await actions.handle(
-    MethodCall('ask', {
-      'offer': offerId ?? target['offer'],
-      'host': host ?? HostRef.local.encode(),
-      'sessionId': fresh ? null : 'existing',
-      'fresh': fresh,
-      'text': 'hello from pet',
-    }),
-  ) as Map;
+  Future<Map> followUp(String id, HostRef host) async =>
+      await actions.handle(MethodCall('askTarget', {'sessionId': id, 'host': host.encode()})) as Map;
+  Future<Map> send(Map target, {bool fresh = false, String? host, int? offerId, String sessionId = 'existing'}) async =>
+      await actions.handle(
+        MethodCall('ask', {
+          'offer': offerId ?? target['offer'],
+          'host': host ?? HostRef.local.encode(),
+          'sessionId': fresh ? null : sessionId,
+          'fresh': fresh,
+          'text': 'hello from pet',
+        }),
+      ) as Map;
+
+  test('reply on a result only offers its own chat, even when the pet now tracks another', () async {
+    sessions.list.add(session('finished', title: 'Last task'));
+    final target = await followUp('finished', HostRef.local);
+    expect(target['fresh'], isNull);
+    expect(target['current']['sessionId'], 'finished');
+    expect(target['current']['line'], contains('Last task · '));
+    expect((await send(target, fresh: true))['problem'], isNotEmpty);
+    expect((await send(target))['problem'], isNotEmpty);
+    expect((await send(target, sessionId: 'finished'))['sent'], true);
+    expect(client.prompts.single.$1, 'finished');
+    expect(sessions.creates, 0);
+  });
+
+  test('reply never falls back to a new or current chat after removal or a host switch', () async {
+    final old = await followUp('existing', HostRef.local);
+    final removed = await followUp('gone', HostRef.local);
+    expect(removed['problem'], isNotEmpty);
+    expect(removed['fresh'], isNull);
+    expect((await send(old))['problem'], isNotEmpty);
+    container.read(activeHostProvider.notifier).select(const HostRef.ssh('other'));
+    final switched = await followUp('existing', HostRef.local);
+    expect(switched['problem'], isNotEmpty);
+    expect(switched['current'], isNull);
+    expect(switched['fresh'], isNull);
+    expect(client.prompts, isEmpty);
+    expect(sessions.creates, 0);
+  });
 
   test('idle target sends through real ChatController with a request receipt', () async {
     final target = await offer();

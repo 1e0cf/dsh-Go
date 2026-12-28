@@ -502,6 +502,9 @@ private final class FilesChannel: NSObject, QLPreviewControllerDataSource {
       let args = arguments(call)
       let path = args["path"] as? String ?? ""
       switch call.method {
+      case "pasteImage":
+        guard let maxBytes = args["maxBytes"] as? Int else { return result(nil) }
+        ShareChannel.pasteImage(from: UIPasteboard.general.itemProviders, maxBytes: maxBytes, result: result)
       case "resolveGuest":
         self.pdfQueue.async {
           let path = self.localFiles.resolve(path)

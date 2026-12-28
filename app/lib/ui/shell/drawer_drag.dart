@@ -91,6 +91,9 @@ class DrawerDragRecognizer extends OneSequenceGestureRecognizer {
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
+    // The finger that caught the drawer must also settle it. A second
+    // pointer must not reset the drag and leave its scrim half open.
+    if (_velocity != null) return;
     _accum = Offset.zero;
     _accepted = false;
     _velocity = VelocityTracker.withKind(event.kind);
@@ -122,9 +125,9 @@ class DrawerDragRecognizer extends OneSequenceGestureRecognizer {
       final open = isOpen();
       final towards = _accum.dx * openingSign;
       if (open || towards > 0) {
-        // 和内层横向 Scrollable 同时越过设备阈值，让先收到事件的表格或代码块
-        // 先赢。否则松手后反向滑回第一列会拉开抽屉。
-        if (!open && towards <= computeHitSlop(event.kind, gestureSettings)) return;
+        // 和表格、代码块或抽屉内会话行的右滑同时越过设备阈值，让内层先赢。
+        // 反向收起面板仍可直接跟手。
+        if (towards > 0 && towards <= computeHitSlop(event.kind, gestureSettings)) return;
         _accepted = true;
         onStart();
         resolve(GestureDisposition.accepted);
@@ -165,7 +168,7 @@ class DrawerDragRecognizer extends OneSequenceGestureRecognizer {
   }
 
   @override
-  void didStopTrackingLastPointer(int pointer) {}
+  void didStopTrackingLastPointer(int pointer) => _velocity = null;
 }
 
 /// 右侧快捷入口面板的拖动:镜像抽屉,**向左**拉开、向右推回,同一根手指全程

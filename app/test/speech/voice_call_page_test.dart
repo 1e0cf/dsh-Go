@@ -9,6 +9,7 @@ import 'package:dsh_app/speech/speech_settings.dart';
 import 'package:dsh_app/speech/call/voice_call.dart';
 import 'package:dsh_app/speech/voice_cloud.dart';
 import 'package:dsh_app/state/app_notes.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/notify_state.dart' show voiceCallOpenProvider;
 import 'package:dsh_app/state/streaming_asr_state.dart';
 import 'package:dsh_app/state/streaming_pcm_state.dart';
@@ -142,7 +143,79 @@ void main() {
     expect(find.byType(VoiceCallPage), findsNothing);
   });
 
-  testWidgets('a deliberate open-chat navigation can still leave an active call', (tester) async {
+  testWidgets('minimize keeps the same call while a conversation underneath can be read and used', (tester) async {
+    usePhoneView(tester);
+    tester.view.physicalSize = const Size(640, 1688);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final audio = FakeAudio();
+    final conversation = FakeConversation();
+    var approvals = 0;
+    await tester.pumpWidget(
+      testApp(
+        Builder(
+          builder: (context) => Scaffold(
+            body: ListView(
+              children: [
+                TextButton(
+                  onPressed: () => openVoiceCall(context, title: 'call', conversation: conversation),
+                  child: const Text('open'),
+                ),
+                const SizedBox(height: 1000),
+                TextButton(onPressed: () => approvals++, child: const Text('approve')),
+              ],
+            ),
+          ),
+        ),
+        overrides: [
+          speechAudioProvider.overrideWithValue(audio),
+          callRecognizerProvider.overrideWithValue(() async => FakeCloud('still here')),
+          voiceBridgeProvider.overrideWithValue(FakeVoiceBridge()),
+          deepSeekSpeechProvider.overrideWithValue(() async => FakeDeepSeek()),
+        ],
+      ),
+    );
+    final container = ProviderScope.containerOf(tester.element(find.text('open')));
+    await tester.tap(find.text('open'));
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+      if (i % 5 == 0) await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    }
+    expect(find.text('在听'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('call-minimize')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('call-restore')), findsOneWidget);
+    expect(container.read(voiceCallOpenProvider), isTrue);
+    expect(container.read(voiceEntriesProvider), (input: false, call: false));
+    expect(find.byType(CallLight), findsNothing);
+    await tester.drag(find.byType(ListView), const Offset(0, -800));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('approve'));
+    expect(approvals, 1);
+    audio.emit(const SpeechStart(over: false));
+    audio.emit(Utterance(Uint8List(32044), const Duration(seconds: 2)));
+    await tester.pump();
+    expect(conversation.sent.single, endsWith('still here'));
+    await tester.tap(find.byKey(const ValueKey('call-mute')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('call-restore')));
+    await tester.pump();
+    expect(find.byType(CallLight), findsOneWidget);
+    expect(audio.calls.where((c) => c == 'callStart:title=call'), hasLength(1));
+    expect(audio.calls, contains('mute:true'));
+    expect(audio.calls, isNot(contains('callStop')));
+    await tester.tap(find.byKey(const ValueKey('call-minimize')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(voiceCallOpenProvider), isFalse);
+    expect(find.byType(VoiceCallPage), findsNothing);
+    expect(audio.calls.where((c) => c == 'callStop'), hasLength(1));
+    expect(container.read(voiceEntriesProvider), (input: true, call: true));
+  });
+
+  Future<(ProviderContainer, FakeAudio)> openCallRoute(WidgetTester tester) async {
     final audio = FakeAudio();
     await tester.pumpWidget(
       testApp(
@@ -155,6 +228,7 @@ void main() {
           ),
         ),
         overrides: [
+          activeHostProvider.overrideWith(FakeCallHost.new),
           speechAudioProvider.overrideWithValue(audio),
           callRecognizerProvider.overrideWithValue(() async => FakeCloud()),
           voiceBridgeProvider.overrideWithValue(FakeVoiceBridge()),
@@ -168,6 +242,45 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(container.read(voiceCallOpenProvider), isTrue);
+    return (container, audio);
+  }
+
+  testWidgets('switching hosts under a minimized call releases the microphone', (tester) async {
+    final (container, audio) = await openCallRoute(tester);
+    for (var i = 0; i < 25 && find.text('在听').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+      if (i % 5 == 0) await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    }
+    expect(find.text('在听'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('call-minimize')));
+    await tester.pump();
+    container.read(activeHostProvider.notifier).select(const HostRef.ssh('other'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(audio.calls, contains('callStop'));
+    expect(container.read(voiceCallOpenProvider), isFalse);
+  });
+
+  testWidgets('hanging up from the notification leaves the page above a minimized call open', (tester) async {
+    final (container, audio) = await openCallRoute(tester);
+    await tester.tap(find.byKey(const ValueKey('call-minimize')));
+    await tester.pump();
+    final navigator = Navigator.of(tester.element(find.text('open')));
+    unawaited(navigator.push<void>(MaterialPageRoute(builder: (_) => const Scaffold(body: Text('approval details')))));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    audio.emit(const CallActionEvent('hangUp'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('approval details'), findsOneWidget);
+    expect(container.read(voiceCallOpenProvider), isFalse);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('a deliberate open-chat navigation can still leave an active call', (tester) async {
+    final (container, audio) = await openCallRoute(tester);
     final call = tester.element(find.byType(VoiceCallPage));
     Navigator.of(call, rootNavigator: true).popUntil((route) => route.isFirst);
     await tester.pump();
@@ -298,6 +411,29 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
     }
     expect(position().pixels, lessThan(position().maxScrollExtent - 100));
+  });
+
+  testWidgets('type a correction from the transcript with the microphone muted', (tester) async {
+    final (audio, conversation) = await pumpCall(tester);
+    await tester.tap(find.byKey(const ValueKey('call-mute')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('call-transcript')));
+    for (var i = 0; i < 18; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final input = find.byKey(const ValueKey('call-type'));
+    await tester.enterText(input, '  我指的是南京  ');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 972);
+    await tester.pump();
+    final send = find.byKey(const ValueKey('call-send'));
+    expect(tester.getBottomRight(send).dy, lessThanOrEqualTo(520));
+    await tester.tap(send);
+    await tester.pump();
+    expect(withoutAppNotes(conversation.sent.single), '我指的是南京');
+    expect(find.text('我指的是南京'), findsWidgets);
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    expect(audio.calls, contains('mute:true'));
+    expect(audio.calls, isNot(contains('mute:false')));
   });
 
   testWidgets('字幕 before anything is said: the page says so', (tester) async {
@@ -656,6 +792,20 @@ void main() {
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
+  });
+
+  testWidgets('a silent recognition result asks for another try and keeps the call open', (tester) async {
+    final (audio, conversation) = await pumpCall(tester, said: '   ');
+    audio.emit(const SpeechStart(over: false));
+    audio.emit(Utterance(Uint8List(32044), const Duration(seconds: 2)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(conversation.sent, isEmpty);
+    expect(find.text('没听清，再说一次'), findsOneWidget);
+    expect(audio.calls, isNot(contains('callStop')));
+    await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('TTS playback failure shows 朗读失败 instead of 识别失败, while ASR failure shows 识别失败', (tester) async {

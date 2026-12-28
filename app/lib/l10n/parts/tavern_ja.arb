@@ -1058,5 +1058,7 @@
   "tavernDeepSeekFailed": "引き継げませんでした。もう一度お試しください",
   "tavernDeepSeekTaken": "{count}件を引き継ぎました。残りはチャット一覧にあります",
   "tavernIslandStoryWaiting": "このメッセージのデータを読み込んでいます…",
-  "tavernIslandStoryFailed": "このメッセージのデータを読み込めませんでした：{reason}"
+  "tavernIslandStoryFailed": "このメッセージのデータを読み込めませんでした：{reason}",
+  "tavernEditReasoning": "思考を編集",
+  "tavernBackgroundBlur": "背景画像をぼかす"
 }

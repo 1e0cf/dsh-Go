@@ -29,6 +29,8 @@ Tap the plus button next to the composer and choose **Photos**, **Take photo** o
 
 Before sending, tap a still image in the draft and choose **Crop**. Drag an edge or corner and tap **Done**. Only that attachment changes. The original stays intact.
 
+To keep the entire image, select **Highlight area** in the crop editor and move the red box over the detail. On iPhone, copy an image and tap **Paste image** in the plus panel.
+
 On Android, choose DSH Go in “Open with” for a PDF, Word, Excel or PowerPoint file from another app. The app adds it to a new chat draft for you to review before sending.
 
 On Android and iOS, web links in native replies and web search sources open in a browser tab inside the app when available. Go back to return to the chat. If the tab cannot open, the app tries the external browser. Opening a link does not send the page to the model.
@@ -54,6 +56,8 @@ To dictate hands-free, tap the microphone, then tap Stop when you’re done. Wit
 When signed in to DeepSeek or using an API key, DeepSeek's recognizer is used by default (audio is sent to DeepSeek; you're told the first time); otherwise the voice model or the phone's service is used. If unavailable, **Change** on the notice opens Voice settings.
 
 ## Read aloud and voice calls
+
+Open the call transcript to type a message, even while muted. Minimize the call to read the chat. Use the call bar to mute, restore or hang up. Switching hosts ends the call. Voice settings let you hide the voice input and call buttons separately.
 
 Tap **Read aloud** under a reply. In the main chat on Android and iOS, tap the pause button to pause after the current segment or buffered audio finishes. **Resume reading** continues from there, reusing the audio already generated. **Stop reading** clears the queue, so the next reading starts from the beginning.
 
@@ -151,6 +155,8 @@ The round button at the bottom of the chat list opens **All features** for DSH W
 To hide the button on your phone, open **Interface** in Settings and turn off **Show the All features button** under **Chats**. The shortcut moves to **Capabilities** in Settings. To use a swipe instead, go to **Swipe-left shortcuts**, open **What it lists** and select **All features**.
 
 ## Organize the chat list and Days you came by
+
+Swipe right on a chat to archive or delete it. Deletion requires confirmation. In a long chat, tap the up arrow to jump to your previous loaded message. Tap the arrow by the reasoning header to collapse it to one line while the reply is still streaming.
 
 - Choose a message result in **Search chats** to locate the excerpt returned by the host. The app loads earlier pages as needed. If the same text appears several times, it picks the latest match. A title-only result opens the chat as usual.
 - **Days you came by**: tap the active-day header at the top of the drawer to open the **Days you came by** monthly bubble calendar, the past-year conversation heatmap, and live GitHub Star count.

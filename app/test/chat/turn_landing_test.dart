@@ -183,6 +183,75 @@ void main() {
       expect(chat.loadOlderCalls, 1);
     });
 
+    testWidgets('previous prompt steps through long replies and back to the newest line', (tester) async {
+      final items = [
+        for (var i = 0; i < 4; i++) ...[
+          _prompt(i),
+          AssistantChatItem(
+            id: 'a$i',
+            seq: i * 2 + 2,
+            time: _today,
+            text: '${'A long reply that keeps the prompt off screen. ' * 80}end $i',
+            reasoning: '',
+          ),
+        ],
+      ];
+      await _pump(tester, ChatState(items: items, loading: false));
+      final up = find.bySemanticsLabel('跳到上一条提问');
+      final down = find.bySemanticsLabel('回到底部');
+      for (var i = 3; i >= 0; i--) {
+        await tester.tap(up);
+        await pumpFrames(tester, 12);
+        expect(find.text('Prompt $i').hitTestable(), findsOneWidget);
+        expect(_top(tester, 'Prompt $i'), inInclusiveRange(_headerBottom(tester), _headerBottom(tester) + 60));
+      }
+      expect(up, findsNothing);
+      await tester.tap(down);
+      await pumpFrames(tester, 12);
+      final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!.position;
+      expect(scroll.extentAfter, closeTo(0, 1));
+      expect(up, findsOneWidget);
+    });
+
+    testWidgets('rapid previous taps use the target, and jumping to the bottom cancels a far landing', (tester) async {
+      final items = <ChatItem>[
+        ..._turns(0, 9),
+        _prompt(9),
+        AssistantChatItem(
+          id: 'a9',
+          seq: 20,
+          time: _today,
+          text: 'A reply longer than the viewport. ' * 200,
+          reasoning: '',
+        ),
+      ];
+      await _pump(tester, ChatState(items: items, loading: false));
+      final up = find.bySemanticsLabel('跳到上一条提问');
+      await tester.tap(up);
+      await tester.pump(const Duration(milliseconds: 28));
+      await tester.tap(up);
+      await pumpFrames(tester, 12);
+      expect(_top(tester, 'Prompt 8'), inInclusiveRange(_headerBottom(tester), _headerBottom(tester) + 60));
+      await tester.tap(up);
+      await tester.pump(const Duration(milliseconds: 28));
+      await tester.tap(find.bySemanticsLabel('回到底部'));
+      await pumpFrames(tester, 14);
+      final scroll = tester.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!.position;
+      expect(scroll.extentAfter, closeTo(0, 1));
+      expect(up, findsOneWidget);
+    });
+
+    testWidgets('no shortcut over a short reply while pinned even with older history', (tester) async {
+      await _pump(tester, ChatState(items: _turns(0, 30), loading: false));
+      expect(find.text('Prompt 29').hitTestable(), findsOneWidget);
+      expect(find.bySemanticsLabel('跳到上一条提问'), findsNothing);
+    });
+
+    testWidgets('a short conversation has no previous prompt shortcut', (tester) async {
+      await _pump(tester, ChatState(items: _turns(0, 1), loading: false));
+      expect(find.bySemanticsLabel('跳到上一条提问'), findsNothing);
+    });
+
     testWidgets('a turn far up the list lands under the header', (tester) async {
       final container = await _pump(tester, ChatState(items: _turns(0, 30), loading: false));
       expect(find.text('Prompt 29').hitTestable(), findsOneWidget, reason: 'opens at the newest line');

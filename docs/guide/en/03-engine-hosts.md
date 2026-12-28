@@ -58,6 +58,8 @@ If a host restarted while chats were running, an **After the restart** banner ap
 
 ## Updates and installed tools
 
+Local DSH updates with the app. See the runtime version on the engine page. Supported platforms also show **Check for updates** there. Installed and bundled versions are listed separately when they differ. To use a different DSH version, manage it on your computer and connect over SSH with **Existing DSH**.
+
 When the Android runtime includes Python, the terminal and the chat Bash tool can run commands that pip installs in `/opt/python/bin` by name. Both search `/usr/local/bin` before `/opt/python/bin`, then look in the system directories. Use `command -v name` to check which executable runs.
 
 Normal engine updates replace only app-managed engine components without rebuilding your Linux system: apt tools (such as gh), default global npm packages, Python/pip packages, settings and workspaces stay. Bundled DSH, Node, pnpm and bridge directories are app-managed — do not install custom software there. After a major Node update, third-party native extensions may need rebuilding.
@@ -121,6 +123,8 @@ Open the chat list and tap the current host's name at the bottom to open **Switc
 
 Tap the icon to the left of the host name for details: remote hosts show their name, connection status and current network path, with an on-demand latency measurement where supported. For this phone, it opens **Local engine**. The host name and dropdown arrow still switch hosts.
 
+Press and hold an SSH host or paired computer in the switcher, then confirm removal. Removing the local pairing keeps the computer in your account. If the server supports removal, you can also press and hold an offline DSH Remote host that is not in use.
+
 <!-- nav: remoteSwitchHost,remoteManageHosts -->
 `Switch host › Manage remote hosts` · [Open](dshgo://open/remote)
 
@@ -140,13 +144,15 @@ On **This computer**, external agents can work while DSH is stopped. In **Settin
 The host needs SSH enabled and DSH installed (`npm i -g @deepseek-ai/dsh`).
 
 1. On the remote hosts page, tap **Add SSH host**.
-2. Enter the **Host** and **Username**. **Port** defaults to 22. The name is optional.
+2. Enter the **Host** and **Username**. **Port** defaults to 22. The name is optional. You can also tap **Paste SSH address** to fill these fields from `me@host:2222`, `ssh -p 2222 me@host` or `ssh://me@host:2222`. Enter your password separately.
 3. Sign in with a **Password** or a **Private key**. You can **Import from file**, and add a **Private key passphrase (optional)**. Passwords and keys stay on this phone.
 4. **Instance management** defaults to **Managed DSH**: **Start command** defaults to `dsh web`; if you installed DSH with nvm, enter its full path. For an instance you manage yourself, select **Existing DSH** and enter its **Remote DSH port** and **DSH launch token** from its launch URL. **Working directory (optional)** is where new chats start; use an absolute path in existing-DSH mode.
 5. Tap **Test connection**. The first time, **Trust this host?** appears: check the fingerprint on the host, and tap **Trust and connect** if it matches.
 6. Tap **Save**, then select the host in the list.
 
 In managed mode, testing starts or reuses DSH on the host, and it keeps running afterwards. **Existing DSH** opens an SSH tunnel to the specified port on remote `127.0.0.1`. It never discovers instances, starts, stops or restarts DSH, or reads/writes managed state files. Start the instance yourself first and keep it running. If connection fails, check the port and token; the app never restarts it as a repair. A manually entered token stays in secure storage on this phone along with the SSH password and private key.
+
+To open the same instance in the web view, use a DSH Web token accepted by that instance. Your SSH password connects to the computer. A desktop SSH token may only work in the native app. If you see HTTP 401, check the instance and token. When the desktop app provides no web token, use its own pairing or remote connection option if available. Starting managed DSH can open a different instance.
 
 If the token changes on restart, choose **Remote file** under **DSH launch token**. Enter the path of an existing file such as `~/.dsh/web.token` or `C:\Users\me\dsh.token`. Have your launch process keep that file up to date with a single UTF-8 line containing only the token. Limit read access to your account. Each connection or reconnection reads that file over SFTP in the verified SSH session. The phone saves only the path. The app never creates this file, searches logs, or falls back to a previously entered token if reading fails.
 
@@ -173,7 +179,7 @@ When the server supports it, you can also choose **Pair a computer by scanning**
 <!-- nav: commonSettings,commonRemoteHost,remoteTransportTitle -->
 `Settings › Remote host › DSH Remote transport`
 
-**Auto** tries LAN / P2P, then TURN, and finally Relay. If direct attempts regularly time out, **TURN first** skips them and falls back to Relay if TURN is unavailable. **Relay only** uses the server relay for every connection. The change applies on the next connection or automatic reconnect without interrupting the current conversation. Each path requires compatible server and Host support.
+**Auto** tries LAN / P2P, then TURN, and finally Relay. Select **Skip TURN** to go straight to Relay after a failed direct connection. If direct attempts regularly time out, **TURN first** skips them and falls back to Relay if TURN is unavailable. **Relay only** uses the server relay for every connection. The change applies on the next connection or automatic reconnect without interrupting the current conversation. Each path requires compatible server and Host support.
 
 Tap the route label on the connection card or beside a Host to see the actual route, connection time, available round-trip latency and fallback reason. WebRTC routes also show the selected ICE candidates' phone/Host IPv4 or IPv6 and UDP or TCP, never raw IP addresses. Unmeasured or unconfirmed values are not presented as known results.
 

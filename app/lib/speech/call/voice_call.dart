@@ -494,13 +494,37 @@ class VoiceCallController extends ChangeNotifier {
       return;
     }
     if (_over) _cutIn();
+    if (!over && text.trim().isEmpty) {
+      _error = const CallNotHeard();
+      _errorListening = true;
+    }
     if (taken != OverWords.speech || text.trim().isEmpty) {
       // 停, agreement after she stopped, or nothing at all: nothing to send (where
       // she was cut off still goes with the next message).
       _set(_out == null ? CallPhase.listening : CallPhase.speaking);
       return;
     }
-    _heard = text.trim();
+    await _submit(text.trim(), mine);
+  }
+
+  bool get canType => _phase != CallPhase.starting && _phase != CallPhase.ended;
+
+  /// A typed correction takes the place of a pending recognition. It also
+  /// works while muted, without changing the microphone or the saved draft.
+  Future<bool> sendText(String text) async {
+    final words = text.trim();
+    if (!canType || words.isEmpty) return false;
+    if (_phase == CallPhase.hearing) _ignoreOverlap = true;
+    _dismissOverlap();
+    _stopVoice();
+    _live = '';
+    _transcribing = false;
+    _error = null;
+    return _submit(words, ++_recognizing);
+  }
+
+  Future<bool> _submit(String words, int mine) async {
+    _heard = words;
     _turns.add(CallTurn(_heard));
     _reply = '';
     _said = '';
@@ -513,7 +537,8 @@ class VoiceCallController extends ChangeNotifier {
     final cut = _cutAt;
     _cutAt = null;
     final note = cut == null ? null : cutNote?.call(cut.length > 30 ? '…${cut.substring(cut.length - 30)}' : cut);
-    final message = [if (!_hinted && hint != null) hint, ?note, _heard].join('\n');
+    final hadHint = _hinted;
+    final message = [if (!hadHint && hint != null) hint, ?note, _heard].join('\n');
     _hinted = true;
     _cued = false;
     _cueTimer?.cancel();
@@ -523,14 +548,23 @@ class VoiceCallController extends ChangeNotifier {
       _cueTimer = Timer(cueAfter, _cue);
       _set(CallPhase.thinking);
     }
-    final sent = await conversation.send(verbatimInput?.call() == true ? _heard : message);
-    if (_phase == CallPhase.ended || mine != _turn) return;
+    bool sent;
+    try {
+      sent = await conversation.send(verbatimInput?.call() == true ? _heard : message);
+    } on Exception {
+      sent = false;
+    }
+    if (_phase == CallPhase.ended || mine != _turn) return sent;
     if (!sent) {
+      _hinted = hadHint;
+      _cutAt ??= cut;
+      _turns.removeLast();
       _replyDone = true;
       _error = const CallSendFailed();
       _errorListening = true;
       _set(CallPhase.listening);
     }
+    return sent;
   }
 
   void _onReply(CallReply reply) {
@@ -879,6 +913,11 @@ class VoiceCallController extends ChangeNotifier {
     conversation.dispose();
     super.dispose();
   }
+}
+
+/// A complete utterance reached the recognizer, but it returned no words.
+class CallNotHeard implements Exception {
+  const CallNotHeard();
 }
 
 /// What was said could not be sent (no engine, the conversation is busy elsewhere).

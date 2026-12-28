@@ -11,6 +11,7 @@ import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
 import 'package:dsh_app/ui/chat/voice/voice_bridge.dart';
 import 'package:dsh_app/ui/chat/voice/voice_controller.dart';
+import 'package:dsh_app/ui/chat/widgets/attachments.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -108,6 +109,19 @@ Finder get _mic => find.byIcon(AppIcons.voice);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('hidden microphone and call leave paste and the attachment panel available', (tester) async {
+    SharedPreferences.setMockInitialValues({'speech_call_v1': '{"showInput":false,"showCall":false}'});
+    final rig = _Rig(system: true);
+    await rig.pump(tester);
+    expect(_mic, findsNothing);
+    expect(find.byKey(const ValueKey('chat-call')), findsNothing);
+    expect(tester.widget<Composer>(find.byType(Composer)).voice, isNull);
+    await tester.tap(find.byType(AttachButton));
+    await pumpFrames(tester);
+    expect(find.byIcon(AppIcons.call), findsNothing);
+    expect(find.text('相册'), findsOneWidget);
+  });
 
   testWidgets('download becoming ready exposes the microphone on the existing local host', (tester) async {
     final rig = _Rig();

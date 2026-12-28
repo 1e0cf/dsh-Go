@@ -1126,6 +1126,10 @@ abstract interface class Tavern {
 
   Future<void> edit(String chatId, String nodeId, String text);
 
+  /// Replaces the stored reasoning on this swipe without replaying body
+  /// macros or changing the selected branch. Empty text clears it.
+  Future<void> editReasoning(String chatId, String nodeId, String text);
+
   /// Hides [nodeId] and its whole subtree, returning an undo token. Data is
   /// physically removed the next time the store is opened. Existing callers
   /// may ignore the token; implementations must forward the returned String.

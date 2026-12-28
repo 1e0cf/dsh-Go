@@ -395,6 +395,16 @@ void main() {
       expect(find.byKey(const ValueKey('host-row-relay-r-studio')), findsOneWidget);
       // Obsolete single-host switching warning is removed.
       expect(find.textContaining('切换主机时会断开'), findsNothing);
+
+      // Removing a local pairing must leave the account's relay available.
+      await tester.longPress(find.text('书房电脑'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '移除'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HostSheet), findsOneWidget);
+      expect(find.textContaining('192.168.1.8:47120'), findsNothing);
+      expect(find.byKey(const ValueKey('host-row-relay-r-study')), findsOneWidget);
+      expect(find.byKey(const ValueKey('host-row-relay-r-studio')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

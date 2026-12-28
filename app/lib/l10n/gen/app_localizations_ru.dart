@@ -1904,6 +1904,9 @@ class L10nRu extends L10n {
   String get activityTipOhosWidget => 'Добавьте виджет Комнаты компаньона на рабочий стол';
 
   @override
+  String get activityChannelQuotaUnsupported => 'Проверка баланса для этого провайдера недоступна.';
+
+  @override
   String get agentApiKeyUseAccount => 'Войти через аккаунт';
 
   @override
@@ -8724,6 +8727,22 @@ class L10nRu extends L10n {
   String chatHtmlFixMessage(String title, String errors) {
     return 'На странице «$title» возникли ошибки:\n$errors\nИсправьте их и снова выдайте полный HTML.';
   }
+
+  @override
+  String get chatPasteImage => 'Вставить изображение';
+
+  @override
+  String get chatMarkRegion => 'Выделить область';
+
+  @override
+  String get chatMarkRegionHint => 'Потяните за край или угол красной рамки. Изображение будет отправлено целиком.';
+
+  @override
+  String get chatPreviousPrompt => 'К предыдущему запросу';
+
+  @override
+  String get chatIncompleteToolCall =>
+      'Модель вернула только часть разметки вызова инструмента. Можно сгенерировать ответ заново.';
 
   @override
   String get commonCancel => 'Отмена';
@@ -16260,7 +16279,7 @@ class L10nRu extends L10n {
   String get fileUploadToHost => 'Отправить файлы на компьютер';
 
   @override
-  String get fileUploadToHostHint => 'В рабочую область этого чата на компьютере, без сжатия';
+  String get fileUploadToHostHint => 'В корневую папку рабочей области этого чата на компьютере, без сжатия';
 
   @override
   String fileUploadProgress(int done, int total, String name) {
@@ -18865,6 +18884,9 @@ class L10nRu extends L10n {
 
   @override
   String get whaleIslandCardVerseSakuraLoft => 'Чай наполовину остыл,\nа лепестки всё падают.';
+
+  @override
+  String get themeApplyFontToUiAndTavern => 'Использовать этот шрифт в интерфейсе и Таверне';
 
   @override
   String get iosSaveToFiles => 'Сохранить в «Файлы»';
@@ -23861,6 +23883,17 @@ class L10nRu extends L10n {
 
   @override
   String get phoneIosNeedsSetup => 'Исполнитель не готов — проверьте локальный движок и настройки среды разработчика.';
+
+  @override
+  String get phoneRuntimeUpgradeObservationFailed =>
+      'Не удалось убедиться, что предыдущий движок остановлен. Обновление приостановлено. Перезагрузите телефон и повторите попытку. Если ошибка повторится, экспортируйте диагностику. Не сбрасывайте окружение и не удаляйте приложение.';
+
+  @override
+  String get phoneEngineUpdateHint =>
+      'Локальный DSH обновляется с приложением. Изменения встроенного движка описаны в примечаниях к выпуску.';
+
+  @override
+  String get phoneEngineBundledVersion => 'Версия в комплекте';
 
   @override
   String get phoneTaskResultReady => 'Задача выполнена · Посмотреть результат';
@@ -29476,6 +29509,19 @@ class L10nRu extends L10n {
   String get remoteOpenConsoleShort => 'Веб-консоль';
 
   @override
+  String get remotePasteSsh => 'Вставить адрес SSH';
+
+  @override
+  String get remoteSshPasteFormat => 'Вставьте user@host:2222 или ssh -p 2222 user@host без пароля.';
+
+  @override
+  String get remoteTransportSkipTurn => 'Без TURN';
+
+  @override
+  String get remoteTransportSkipTurnHint =>
+      'При следующем подключении сначала попробовать LAN или P2P. При неудаче перейти к Relay.';
+
+  @override
   String get remotePairEntry => 'Сопрячь компьютер по QR';
 
   @override
@@ -33423,6 +33469,15 @@ class L10nRu extends L10n {
   String get speechInsecure => 'URL сервиса не использует HTTPS — ключ не отправляется из соображений безопасности.';
 
   @override
+  String get speechCallType => 'Написать сообщение';
+
+  @override
+  String get speechShowInput => 'Показывать кнопку голосового ввода';
+
+  @override
+  String get speechShowCall => 'Показывать кнопки голосового вызова';
+
+  @override
   String starPromptTitle(int hours) {
     String _temp0 = intl.Intl.pluralLogic(
       hours,
@@ -34922,6 +34977,28 @@ class L10nRu extends L10n {
 
   @override
   String get statePasteFailed => 'Не удалось прочитать буфер обмена. Повторите попытку или введите вручную.';
+
+  @override
+  String get stateFileOutsideWorkspace => 'Файл находится за пределами рабочей области беседы и недоступен для чтения';
+
+  @override
+  String get stateFileAccessDenied => 'Хост запретил доступ к этому файлу';
+
+  @override
+  String get stateAttachmentWriteFailed =>
+      'Движку не удалось сохранить вложение. Проверьте свободное место и права на запись на хосте.';
+
+  @override
+  String get stateAttachmentCodecUnavailable => 'В движке недоступен кодек изображений';
+
+  @override
+  String get stateForumRefused => 'Соединение с форумом отклонено. Повторите попытку позже или смените сеть.';
+
+  @override
+  String get stateForumTimedOut => 'Форум не ответил вовремя. Повторите попытку позже или смените сеть.';
+
+  @override
+  String get stateForumTlsFailed => 'Не удалось установить защищённое соединение с форумом.';
 
   @override
   String get systemActionsTitle => 'Системные действия';
@@ -38905,6 +38982,12 @@ class L10nRu extends L10n {
   String tavernIslandStoryFailed(String reason) {
     return 'Не удалось загрузить данные сообщения: $reason';
   }
+
+  @override
+  String get tavernEditReasoning => 'Изменить рассуждение';
+
+  @override
+  String get tavernBackgroundBlur => 'Размыть фоновое изображение';
 
   @override
   String get tavernPacks => 'Игровые пакеты';
@@ -43175,6 +43258,10 @@ class L10nRu extends L10n {
 
   @override
   String get webTargetTabMissing => 'Эта вкладка не найдена — возможно, её плагин выключен.';
+
+  @override
+  String get webSshUnauthorized =>
+      'SSH подключён, но войти в веб-версию не удалось. Проверьте токен DSH Web этого экземпляра. Токен SSH настольного приложения может работать только в нативном интерфейсе.';
 
   @override
   String get workshopTitle => 'Мастерская';

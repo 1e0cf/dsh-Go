@@ -223,7 +223,11 @@ class _AssistantMessageState extends State<AssistantMessage> {
   Widget _buildContent(BuildContext context, {WidgetRef? ref, required bool hideReasoning}) {
     final l10n = context.l10n;
     final item = widget.item;
+    // Stray closing tokens have no call to run. Keep the transcript and
+    // copy actions intact, and don't mask examples embedded in real prose.
     final text = item.text.trimRight();
+    const strayClosers = '</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>';
+    final display = !item.streaming && text == strayClosers ? l10n.chatIncompleteToolCall : text;
     final reasoning = hideReasoning ? '' : item.reasoning.trim();
     final streaming = item.streaming;
 
@@ -271,7 +275,9 @@ class _AssistantMessageState extends State<AssistantMessage> {
                 selected: selected,
                 clearSelection: clearSelection,
               ),
-              child: textAfterThinking ? _FirstTextIn(child: _markdown(text, streaming)) : _markdown(text, streaming),
+              child: textAfterThinking
+                  ? _FirstTextIn(child: _markdown(display, streaming))
+                  : _markdown(display, streaming),
             ),
           ),
         if (item.interrupted) const _InterruptedMark(),

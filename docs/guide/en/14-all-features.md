@@ -7,6 +7,8 @@ Tap the round button at the bottom of the chat list to open **All features**, or
 
 The page is arranged into six groups: current chat, automations, plugins, community and sharing, tools, and settings (ending with all settings).
 
+Tap a group heading to collapse or expand it. Tap its pin to move it to the top and tap again to unpin. Each host remembers your pinned and collapsed groups separately.
+
 ## Current chat
 
 These require an open conversation; otherwise the page shows **No chat open**:

@@ -4,8 +4,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:dsh_tavern/dsh_tavern.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show compute, Uint8List;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -105,22 +107,56 @@ Future<void> importTavernChats(BuildContext context, WidgetRef ref, String chara
   );
 }
 
-/// Exports [chatId] as ST .jsonl files named after [title] and shares them.
-Future<void> exportTavernChat(BuildContext context, WidgetRef ref, String chatId, {required String title}) async {
+typedef TavernChatSave = Future<Uri?> Function(TavernChatFile file);
+
+/// A document picker writes the bytes directly to the chosen destination.
+final tavernChatSaveProvider = Provider<TavernChatSave?>((ref) {
+  if (ref.watch(operatingSystemProvider) == 'ohos') return null;
+  return (file) =>
+      FilePicker.saveFile(fileName: file.fileName, bytes: file.bytes, mimeType: tavernFileMime(file.fileName));
+});
+
+/// Keep every branch and its relative JSONL name together in one save dialog.
+TavernChatFile bundleTavernBranches(List<TavernChatFile> files) {
+  final archive = Archive();
+  for (final file in files) {
+    archive.add(ArchiveFile.bytes(file.fileName, file.bytes));
+  }
+  return TavernChatFile(
+    fileName: files.first.fileName.replaceFirst(RegExp(r'\.jsonl$', caseSensitive: false), '.zip'),
+    bytes: Uint8List.fromList(ZipEncoder().encode(archive)),
+  );
+}
+
+/// Shares the individual ST .jsonl files, or saves them to a chosen location.
+Future<void> exportTavernChat(
+  BuildContext context,
+  WidgetRef ref,
+  String chatId, {
+  required String title,
+  TavernChatSave? save,
+}) async {
   final l10n = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
   final sink = ref.read(tavernChatSinkProvider);
   try {
     final files = await ref.read(tavernProvider).exportChat(chatId, fileName: tavernChatFileName(title));
-    await sink(files);
+    if (save == null) {
+      await sink(files);
+      return;
+    }
+    final output = files.length == 1 ? files.single : await compute(bundleTavernBranches, files);
+    if (!context.mounted) return;
+    if (await save(output) != null && context.mounted) showBriefNotice(context, l10n.commonSaved);
   } on Object {
-    messenger.showSnackBar(SnackBar(content: Text(l10n.tavernExportChatFailed)));
+    if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(l10n.tavernExportChatFailed)));
   }
 }
 
 /// What a file handed on is, from its name: chats, books, text.
 String tavernFileMime(String fileName) => switch (fileName.split('.').last.toLowerCase()) {
   'epub' => 'application/epub+zip',
+  'zip' => 'application/zip',
   'txt' => 'text/plain',
   _ => 'application/x-ndjson',
 };

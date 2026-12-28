@@ -14,6 +14,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../clipboard/binary_text.dart';
 import '../../desktop/platform.dart';
 import '../../desktop/ui/desktop_paste.dart';
 import '../../feel/feel.dart';
@@ -84,6 +85,7 @@ class Composer extends StatefulWidget {
     this.runningHint,
     this.modeLabel,
     this.onContentInserted,
+    this.onPasteImage,
     this.onDesktopPaste,
     this.hasDesktopClipboardAttachment,
     this.maxLines = 6,
@@ -165,6 +167,9 @@ class Composer extends StatefulWidget {
 
   /// Images from the keyboard (screenshots, stickers); null takes none.
   final ValueChanged<KeyboardInsertedContent>? onContentInserted;
+
+  /// Explicit iOS paste. Flutter's iOS text paste only handles strings.
+  final VoidCallback? onPasteImage;
 
   /// Desktop Ctrl/Cmd+V and right-click Paste hook for clipboard images/files.
   /// Returns `true` if clipboard held an attachment, `false` to fall back to
@@ -676,6 +681,10 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                     controller: widget.controller,
                     undoController: _undo,
                     focusNode: widget.focusNode,
+                    // Some IMEs commit an image as text, bypassing Clipboard.getData.
+                    inputFormatters: [
+                      TextInputFormatter.withFunction((old, next) => looksLikeBytes(next.text) ? old : next),
+                    ],
                     contentInsertionConfiguration: switch (widget.onContentInserted) {
                       final onInserted? => ContentInsertionConfiguration(
                         onContentInserted: onInserted,
@@ -693,7 +702,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                           hasAttachment: widget.hasDesktopClipboardAttachment,
                         );
                       }
-                      ContextMenuButtonItem history(String label, VoidCallback apply) => ContextMenuButtonItem(
+                      ContextMenuButtonItem action(String label, VoidCallback apply) => ContextMenuButtonItem(
                         label: label,
                         onPressed: () {
                           editableTextState.hideToolbar();
@@ -705,8 +714,10 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                         anchors: editableTextState.contextMenuAnchors,
                         buttonItems: [
                           ...editableTextState.contextMenuButtonItems,
-                          if (editable && _undo.value.canUndo) history(l10n.macMenuUndo, _undo.undo),
-                          if (editable && _undo.value.canRedo) history(l10n.macMenuRedo, _undo.redo),
+                          if (editable && widget.onPasteImage != null)
+                            action(l10n.chatPasteImage, widget.onPasteImage!),
+                          if (editable && _undo.value.canUndo) action(l10n.macMenuUndo, _undo.undo),
+                          if (editable && _undo.value.canRedo) action(l10n.macMenuRedo, _undo.redo),
                         ],
                       );
                     },
@@ -805,6 +816,18 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
             );
             final actions = <Widget>[
               accessorySlot,
+              // An empty tavern send asks for a new reply even when dictation is available.
+              if (showMic && widget.sendWhenEmpty) ...[
+                _SendButton(
+                  mode: _KeyMode.send,
+                  busy: keyBusy,
+                  quiet: true,
+                  sendLabel: widget.emptySendLabel,
+                  enabled: enabled,
+                  onTap: _send,
+                ),
+                const SizedBox(width: _keyGap),
+              ],
               // Holding the mic talks, as holding the empty field does.
               VoicePressTarget(
                 onStart: voice?.holding == true || (mode == _KeyMode.mic && !keyBusy)

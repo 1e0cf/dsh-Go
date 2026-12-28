@@ -23,6 +23,10 @@ void main() {
         humanizeRuntimeError('install failed: runtime_upgrade_blocked:running'),
         appL10n.phoneRuntimeUpgradeRunning,
       );
+      expect(
+        humanizeRuntimeError('install failed: runtime_upgrade_blocked:observation_failed'),
+        appL10n.phoneRuntimeUpgradeObservationFailed,
+      );
     }
   });
 

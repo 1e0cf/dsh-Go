@@ -270,6 +270,35 @@ void main() {
     expect(find.text('「进来吧。」'), findsOneWidget);
   });
 
+  testWidgets('editing reasoning preserves the reply and can clear the thinking pill', (tester) async {
+    final tavern = PreviewTavern(tick: const Duration(milliseconds: 1))
+      ..configure(TavernModelConfig(apiKey: () async => 'k', thinking: true));
+    final chat = await _open(tester, tavern);
+    await tester.enterText(find.byType(TextField), '外面怎么了？');
+    await tester.pump();
+    await tester.tap(find.byIcon(AppIcons.send));
+    await _settle(tester);
+    final before = (await tavern.path(chat)).last;
+    expect(before.reasoning, isNotEmpty);
+
+    await tester.longPress(find.textContaining('地下室'));
+    await tester.pumpAndSettle();
+    final edit = find.byKey(const ValueKey('tavern-menu-editReasoning'));
+    await tester.ensureVisible(edit);
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, before.reasoning!), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('tavern-message-field')), '');
+    await tester.tap(find.byKey(const ValueKey('tavern-message-save')));
+    await tester.pumpAndSettle();
+    final after = (await tavern.path(chat)).last;
+    expect(after.nodeId, before.nodeId);
+    expect(after.text, before.text);
+    expect(after.reasoning, isNull);
+    expect(find.byType(ThinkingPill), findsNothing);
+  });
+
   testWidgets('接着写 beside the box carries the newest reply on', (tester) async {
     final tavern = PreviewTavern(tick: const Duration(milliseconds: 1));
     final chat = await _open(tester, tavern);

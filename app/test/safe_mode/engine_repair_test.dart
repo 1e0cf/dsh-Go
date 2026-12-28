@@ -125,19 +125,22 @@ void main() {
     expect(bridge.calls, hasLength(2));
   });
 
-  testWidgets('a failed repair keeps the error and retry available without starting or resetting', (tester) async {
-    final bridge = await _mount(tester);
-    await _choose(tester);
-    bridge.emit(_launchError(error: 'install failed: runtime_upgrade_blocked:running'));
-    bridge.installDone.completeError(
-      PlatformException(code: 'install_failed', message: 'runtime_upgrade_blocked:running'),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text(appL10n.phoneRuntimeUpgradeRunning), findsWidgets);
-    expect(_repair, findsOneWidget);
-    expect(bridge.calls, ['install:false']);
-  });
+  for (final (reason, message) in [
+    ('running', () => appL10n.phoneRuntimeUpgradeRunning),
+    ('observation_failed', () => appL10n.phoneRuntimeUpgradeObservationFailed),
+  ]) {
+    testWidgets('failed repair ($reason) keeps the error and retry without starting or resetting', (tester) async {
+      final bridge = await _mount(tester);
+      await _choose(tester);
+      final code = 'runtime_upgrade_blocked:$reason';
+      bridge.emit(_launchError(error: 'install failed: $code'));
+      bridge.installDone.completeError(PlatformException(code: 'install_failed', message: code));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(message()), findsWidgets);
+      expect(_repair, findsOneWidget);
+      expect(bridge.calls, ['install:false']);
+    });
+  }
 
   testWidgets('repair is limited to a current Android install after a launch failure', (tester) async {
     final bridge = await _mount(tester);

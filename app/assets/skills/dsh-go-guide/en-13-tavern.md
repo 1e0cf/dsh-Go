@@ -54,6 +54,8 @@ Story and stage sit on top; the composer sits below. Long-press Send for **Send 
 
 ## Replies, branches and message actions
 
+Press and hold a character’s reply and choose **Edit reasoning** to change or clear the reasoning for the current alternative. Its message and the other alternatives stay as they were. With an empty composer you can also ask the character to continue.
+
 Swipe any character reply left or right for **Previous reply** / **Next reply**; swiping past the last triggers **Regenerate**. Long-press a message to **Copy**, **Edit**, **Branch from here**, **Regenerate**, **Continue writing**, **Bookmark**, **Hide from the model**, **Delete just this one**, **Delete this and everything after** or **See what was sent**. Branch switches show an undo banner; **Branches** maps all forks so you can switch, rename or delete unused ones.
 
 ## Stage

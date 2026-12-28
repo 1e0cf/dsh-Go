@@ -47,7 +47,7 @@ enum _Scope { global, presets }
 
 /// Rows grouped for the page: problems first, then by bundle (Loader
 /// order), the version beside the bundle's name; components without a
-/// Chinese name go to [system] (shown folded). Pure for testing.
+/// display name go to [system] (shown folded). Pure for testing.
 ({List<(String title, List<InventoryItem> items)> groups, List<InventoryItem> system}) groupInventory(
   List<InventoryItem> items,
 ) {

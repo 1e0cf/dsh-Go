@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/engine_settings_state.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -293,6 +294,41 @@ void main() {
       expect(chineseText(const LocalizedText({'en': 'a', 'zh-cn': '甲'})), '甲');
       expect(loop.matches(['agent']), isTrue);
       expect(loop.matches(['nothing-like-this']), isFalse);
+    });
+
+    test('global and preset plugins share localized names, descriptions and bundle sources', () {
+      const meta = PluginDisplayMeta(
+        title: LocalizedText({'zh': '裁剪', 'en': 'Trim', 'ja': '整理'}),
+        description: LocalizedText({'zh': '缩短上下文', 'en-US': 'Trim context'}),
+      );
+      const inventory = PluginInventory(
+        entries: [PluginInventoryEntry(entryId: 'trim', moduleName: 'trim', enabled: true, meta: meta)],
+        presets: [
+          PresetPlugins(
+            id: 'main',
+            rows: [PresetPluginRow(moduleName: 'trim', enabled: true, meta: meta)],
+          ),
+        ],
+      );
+      const bundles = [
+        PluginBundle(
+          name: 'extras',
+          meta: PluginDisplayMeta(title: LocalizedText({'zh': '扩展', 'en': 'Extras'})),
+          rows: [PluginBundleRow(rowId: 'trim', moduleName: 'trim')],
+        ),
+      ];
+      final original = AppLocale.current;
+      addTearDown(() => AppLocale.use(original));
+      for (final (locale, title) in [(AppLocale.en, 'Trim'), (AppLocale.ja, '整理')]) {
+        AppLocale.use(locale);
+        final rows = inventoryItems(inventory, bundles);
+        for (final item in [rows.global.single, rows.presets['main']!.single]) {
+          expect(item.title, title);
+          expect(item.description, 'Trim context');
+          expect(item.source, 'Extras');
+          expect(item.matches(['context']), isTrue);
+        }
+      }
     });
 
     test('inventory states and short names', () {

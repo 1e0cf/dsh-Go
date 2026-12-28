@@ -12,6 +12,7 @@ import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 
 String transportHint(L10n l10n, RemoteTransportPreference? preference, {bool details = false}) => switch (preference) {
+  RemoteTransportPreference.skipTurn => l10n.remoteTransportSkipTurnHint,
   RemoteTransportPreference.turnFirst => l10n.remoteTransportTurnHint,
   RemoteTransportPreference.relayOnly => l10n.remoteTransportRelayHint,
   _ => details ? l10n.remoteNetworkAutomatic : l10n.remoteTransportAutoHint,

@@ -306,6 +306,10 @@ class HostsController extends Notifier<HostsState> {
     return saved;
   });
 
+  /// A refused write leaves the in-memory list up to date. Retrying must
+  /// save that list, without deleting credentials for a re-added host.
+  Future<bool> retrySshListSave() => _edit(() => _persist(state.ssh));
+
   /// Trust on first use: remembers the key the person accepted.
   Future<bool> pinHostKey(SshHostConfig expected, PresentedHostKey key) => _setHostKey(expected, key);
 

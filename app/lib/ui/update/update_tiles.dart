@@ -30,14 +30,7 @@ class AppUpdateTiles extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SettingsTile(
-          icon: tint == null ? null : AppIcons.checkUpdate,
-          tint: tint ?? 0,
-          spot: Spots.updateCheck,
-          value: _value(context, update),
-          onTap: update.check == UpdateCheckPhase.checking ? null : () => unawaited(checkForUpdates(context, ref)),
-          chevron: update.check != UpdateCheckPhase.checking,
-        ),
+        UpdateCheckTile(tint: tint),
         const SizedBox(height: 2),
         SettingsSwitchTile(
           icon: tint == null ? null : AppIcons.autoUpdate,
@@ -48,6 +41,27 @@ class AppUpdateTiles extends ConsumerWidget {
           onChanged: (v) => unawaited(controller.setAutoCheck(v)),
         ),
       ],
+    );
+  }
+}
+
+class UpdateCheckTile extends ConsumerWidget {
+  const UpdateCheckTile({super.key, this.tint, this.subtitle});
+
+  final int? tint;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final update = ref.watch(appUpdateProvider);
+    return SettingsTile(
+      icon: tint == null ? null : AppIcons.checkUpdate,
+      tint: tint ?? 0,
+      spot: Spots.updateCheck,
+      subtitle: subtitle,
+      value: _value(context, update),
+      onTap: update.check == UpdateCheckPhase.checking ? null : () => unawaited(checkForUpdates(context, ref)),
+      chevron: update.check != UpdateCheckPhase.checking,
     );
   }
 

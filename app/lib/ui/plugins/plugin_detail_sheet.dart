@@ -451,7 +451,8 @@ class BundleSheet extends ConsumerWidget {
     final bundle = bundles?.where((b) => b.name == name).firstOrNull ?? initial;
     final gone = bundles != null && !bundles.any((b) => b.name == name && bundleGroup(b) != BundleGroup.hidden);
     final job = ref.watch(pluginInstallsProvider.select((jobs) => jobs[name]));
-    final summary = bundle.summary(ref.watch(nativeLocaleProvider));
+    final locale = ref.watch(nativeLocaleProvider);
+    final summary = bundle.summary(locale);
     final error = bundleErrorText(bundle);
     final canSwitch = bundle.readOnlyReason == null && (bundle.installed || bundle.optional) && !gone;
     final configSource = ref.watch(pluginConfigProvider);
@@ -589,7 +590,7 @@ class BundleSheet extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: Text(
-                    [for (final row in bundle.rows) row.meta?.title?.resolve() ?? row.moduleName]
+                    [for (final row in bundle.rows) row.meta?.title?.resolve(locale) ?? row.moduleName]
                         .join(l10n.hubPluginComponentSeparator),
                     style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary, height: 1.6),
                   ),
@@ -641,13 +642,13 @@ class BundleSheet extends ConsumerWidget {
                           icon: AppIcons.configure,
                           title: configurable.length == 1
                               ? l10n.commonSettings
-                              : row.meta?.title?.resolve() ?? row.rowId,
+                              : row.meta?.title?.resolve(locale) ?? row.rowId,
                           chevron: true,
                           onTap: () => unawaited(
                             openSettingsPage(
                               context,
                               row.rowId,
-                              title: configurable.length == 1 ? bundle.title() : row.meta?.title?.resolve(),
+                              title: configurable.length == 1 ? bundle.title(locale) : row.meta?.title?.resolve(locale),
                             ),
                           ),
                         ),
@@ -726,7 +727,10 @@ class BundleSheet extends ConsumerWidget {
         onPressed: job?.isActive ?? false
             ? null
             : () => unawaited(
-                runPluginInstall(context, PluginInstallRequest(name: bundle.name, spec: spec, title: bundle.title())),
+                runPluginInstall(
+                  context,
+                  PluginInstallRequest(name: bundle.name, spec: spec, title: bundle.title(l10n.localeName)),
+                ),
               ),
         child: Text(job?.isActive ?? false ? l10n.hubPluginInstalling : l10n.commonInstall),
       );

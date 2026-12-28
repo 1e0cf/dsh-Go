@@ -449,5 +449,6 @@
   "activityTipIosPhoneControl": "Control del teléfono usa enlace de desarrollo",
   "activityTipOhosSystemActions": "Acciones del sistema abre apps por ti",
   "activityTipOhosLinux": "Activa Linux en Ajustes para usar CLI",
-  "activityTipOhosWidget": "Fija la tarjeta del compañero en el inicio"
+  "activityTipOhosWidget": "Fija la tarjeta del compañero en el inicio",
+  "activityChannelQuotaUnsupported": "Este proveedor no admite la consulta del saldo."
 }

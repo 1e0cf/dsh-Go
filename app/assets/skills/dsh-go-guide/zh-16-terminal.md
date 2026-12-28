@@ -26,6 +26,18 @@
 
 跨页复制时，点当前终端的「更多」→「选择文字」。这里显示打开时保留的输出，可滚动选字或点「全部复制」。此后到达的新输出仍在终端里，不会打断选区。
 
+## 在 Android 本机终端使用 GitHub
+
+确认当前是**本机**，并已安装 Git 和 GitHub CLI。要在这个环境中让 Git HTTPS 复用 GitHub 登录，可依次运行以下命令，并按浏览器提示授权。
+
+```sh
+gh auth login --hostname github.com --web --git-protocol https
+gh auth setup-git --hostname github.com
+gh auth status --hostname github.com
+```
+
+这份登录由当前环境的 [GitHub CLI](https://cli.github.com/manual/gh_auth_login) 管理。系统凭据库不可用时，凭据可能以明文保存到配置文件。只在信任的环境登录，不要把授权码、令牌或配置文件发到对话里。参见 [Git HTTPS 凭据配置](https://cli.github.com/manual/gh_auth_setup-git) 与 [退出登录](https://cli.github.com/manual/gh_auth_logout)。
+
 ## 注意
 
 - 终端里的命令以主机上的用户身份运行，能读写主机上的文件；App 不会逐条替你确认命令。

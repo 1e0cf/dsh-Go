@@ -29,7 +29,7 @@ import io.github.ccch1mneyyy.dsh_app.notify.LiveActivity
  *
  * Here → Dart: `status {…}` when it changes; `openSettings` after 「宠物设置」 in the pet's menu; and
  * what the bar, the bubble and the menu ask, each answered by Dart (`lib/pets/pet_overlay_actions.dart`):
- * - `askTarget {fresh}` → `{offer, current?: {sessionId, host, line}, fresh: {host, line}, problem?, voice}`;
+ * - `askTarget {fresh} | {sessionId, host}` → `{offer, current?: {sessionId, host, line}, fresh?: {host, line}, problem?, voice}`;
  * - `ask {offer, text, fresh, sessionId?, host?}` → `{sent: true}` | `{problem}`;
  * - `answer {host, sessionId, eventId, token, kind, decision?: allow|reject, choice?}` → `{result: handled|gone|failed}`;
  * - `transcribe {wav}` → `{text}` | `{problem}`; `stop {host, sessionId}`; `switchHost {host}`.

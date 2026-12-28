@@ -480,7 +480,11 @@ class DshProcess(
     /** Reap a captured process tree before releasing #17 ownership to another launch. */
     @Synchronized fun killStrays(): Boolean = reapStrays().complete
 
-    internal data class CleanupResult(val complete: Boolean, val ownedRemaining: Boolean, val canPruneTemp: Boolean = false)
+    internal data class CleanupResult(val complete: Boolean, val ownedRemaining: Boolean, val canPruneTemp: Boolean = false) {
+        fun requireStoppedForUpgrade() {
+            if (!complete) throw RuntimeUpgradeBlocked(if (ownedRemaining) "running" else "observation_failed")
+        }
+    }
 
     /** Unknown ambient processes are not proof of ownership. Startup may
      * continue after reaping every captured identity, while

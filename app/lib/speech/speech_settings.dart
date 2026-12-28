@@ -135,6 +135,8 @@ enum CallVisual { ring, mono, glass }
 
 class CallSettings {
   const CallSettings({
+    this.showInput = true,
+    this.showCall = true,
     this.bargeIn = true,
     this.spoken = true,
     this.speaker = true,
@@ -146,6 +148,10 @@ class CallSettings {
     this.background = true,
     this.idleMinutes = 0,
   });
+
+  /// Hide entry points independently of the chosen recognizer and call preferences.
+  final bool showInput;
+  final bool showCall;
 
   /// Speaking over her stops her (else what is said while she talks is ignored).
   final bool bargeIn;
@@ -177,6 +183,8 @@ class CallSettings {
   final int idleMinutes;
 
   CallSettings copyWith({
+    bool? showInput,
+    bool? showCall,
     bool? bargeIn,
     bool? spoken,
     bool? speaker,
@@ -188,6 +196,8 @@ class CallSettings {
     bool? background,
     int? idleMinutes,
   }) => CallSettings(
+    showInput: showInput ?? this.showInput,
+    showCall: showCall ?? this.showCall,
     bargeIn: bargeIn ?? this.bargeIn,
     spoken: spoken ?? this.spoken,
     speaker: speaker ?? this.speaker,
@@ -218,6 +228,8 @@ class CallSettingsController extends Notifier<CallSettings> {
       final json = raw == null ? null : jsonDecode(raw);
       if (json is! Map || !ref.mounted) return;
       state = CallSettings(
+        showInput: json['showInput'] != false,
+        showCall: json['showCall'] != false,
         bargeIn: json['bargeIn'] != false,
         spoken: json['spoken'] != false,
         speaker: json['speaker'] != false,
@@ -263,6 +275,8 @@ class CallSettingsController extends Notifier<CallSettings> {
     await prefs.setString(
       _key,
       jsonEncode({
+        'showInput': next.showInput,
+        'showCall': next.showCall,
         'bargeIn': next.bargeIn,
         'spoken': next.spoken,
         'speaker': next.speaker,

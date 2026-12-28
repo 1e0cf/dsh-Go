@@ -586,5 +586,9 @@
   "remoteRemoveHostBody": "この端末とホスト間の接続許可を解除します。アカウント内の他の端末には影響しません。再接続する場合は再度ペアリングまたはログインしてください。",
   "remoteHostRemoved": "「{name}」を削除しました",
   "remoteErrRemoveHostUnsupported": "このサーバーはホストの直接削除にまだ対応していません。Web コンソールで管理してください。",
-  "remoteOpenConsoleShort": "Web コンソール"
+  "remoteOpenConsoleShort": "Web コンソール",
+  "remotePasteSsh": "SSH アドレスを貼り付け",
+  "remoteSshPasteFormat": "パスワードを含めずに user@host:2222 または ssh -p 2222 user@host を貼り付けてください。",
+  "remoteTransportSkipTurn": "TURN なし",
+  "remoteTransportSkipTurnHint": "次回は LAN または P2P で直接接続を試し、失敗したら Relay を使用します。"
 }

@@ -148,5 +148,8 @@
   "speechCallVisualRing": "光环",
   "speechCallVisualMono": "细线",
   "speechCallVisualGlass": "光球",
-  "speechInsecure": "服务地址非 HTTPS，为防泄露不会发送 Key。"
+  "speechInsecure": "服务地址非 HTTPS，为防泄露不会发送 Key。",
+  "speechCallType": "打字发送",
+  "speechShowInput": "显示语音输入按钮",
+  "speechShowCall": "显示语音通话入口"
 }

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../remote/ssh/ssh_link.dart';
 import '../../state/android_features.dart';
@@ -21,6 +20,7 @@ import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'host_key_dialog.dart';
+import 'host_removal.dart';
 import 'link_progress.dart';
 import '../common/discard_guard.dart';
 import '../common/smooth_size.dart';
@@ -228,8 +228,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
       if (port == null || port <= 0 || port > 65535) _F.port: '1–65535',
       if (_auth == SshAuthMethod.password && _effectivePassword.isEmpty)
         _F.password: context.l10n.remoteSshPasswordRequired,
-      if (_auth == SshAuthMethod.privateKey && _effectivePrivateKey.isEmpty)
-        _F.key: context.l10n.remoteSshKeyRequired,
+      if (_auth == SshAuthMethod.privateKey && _effectivePrivateKey.isEmpty) _F.key: context.l10n.remoteSshKeyRequired,
       if (remotePort == null) _F.remotePort: '1–65535',
       if (_dshMode == SshDshMode.attachOnly && _useTokenFile && _tokenFile.text.trim().isEmpty)
         _F.attachToken: context.l10n.remoteTokenFileRequired,
@@ -448,34 +447,33 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
   }
 
   Future<void> _delete() async {
-    final name = widget.existing!.name;
-    final ok = await showAppDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(context.l10n.remoteDeleteHostTitle(name)),
-        content: Text(context.l10n.remoteDeleteHostBody),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.l10n.commonCancel)),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: DshColors.of(dialog).danger,
-              foregroundColor: DshColors.of(dialog).onDanger,
-            ),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(context.l10n.commonDelete),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    Feel.thud();
-    final removed = await ref.read(hostsProvider.notifier).removeSsh(_id);
-    if (!mounted) return;
+    final removed = await removeSshHost(context, ref, widget.existing!);
+    if (removed == null || !mounted) return;
     if (!removed) {
       setState(() => _formError = context.l10n.featuresDeleteFailed);
       return;
     }
     Navigator.of(context).pop();
+  }
+
+  Future<void> _pasteAddress() async {
+    final text = await readClipboard();
+    if (text == null || !mounted) return;
+    final address = parseSshDestination(text);
+    if (address == null) {
+      setState(() => _errors = {..._errors, _F.host: context.l10n.remoteSshPasteFormat});
+      return;
+    }
+    _host.text = address.host;
+    if (address.user.isNotEmpty) _user.text = address.user;
+    _port.text = address.port.toString();
+    setState(() {
+      _testStatus = null;
+      _errors = {..._errors}
+        ..remove(_F.host)
+        ..remove(_F.port);
+      if (address.user.isNotEmpty) _errors.remove(_F.user);
+    });
   }
 
   Future<void> _pasteKey() async {
@@ -553,6 +551,9 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
                       key: _fieldKeys[_F.host],
                       error: _errors[_F.host],
                       label: l10n.remoteHost,
+                      trailing: _editing
+                          ? null
+                          : _SmallTextButton(label: l10n.remotePasteSsh, onPressed: _pasteAddress),
                       child: TextField(
                         controller: _host,
                         keyboardType: TextInputType.url,
@@ -819,8 +820,8 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
                         helper: _useTokenFile
                             ? l10n.remoteTokenFileHelp
                             : _hasSavedAttachToken && _attachToken.text.trim().isEmpty
-                                ? l10n.remoteAttachTokenSavedKeep
-                                : l10n.remoteDshTokenHelp,
+                            ? l10n.remoteAttachTokenSavedKeep
+                            : l10n.remoteDshTokenHelp,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

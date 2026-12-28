@@ -38,8 +38,17 @@ class ArtifactError implements Exception {
   String toString() => 'ArtifactError($code)';
 }
 
+/// Only the Host can tell whether a denied path is outside the workspace.
+String? workspaceFileDenial(Object? error) => switch (error) {
+  DshRemoteException(code: 'WORKSPACE_PATH_DENIED', details: {'reason': 'outside-root'}) =>
+    appL10n.stateFileOutsideWorkspace,
+  DshRemoteException(code: 'WORKSPACE_PATH_DENIED' || 'workspace-file/not-allowed') => appL10n.stateFileAccessDenied,
+  _ => null,
+};
+
 /// A sentence for a failed artifact action.
 String artifactErrorText(Object error) {
+  if (workspaceFileDenial(error) case final message?) return message;
   final code = switch (error) {
     ImageSnapshotMissing() => 'missing',
     ImageSnapshotTooLarge() => 'workspace-file/too-large',

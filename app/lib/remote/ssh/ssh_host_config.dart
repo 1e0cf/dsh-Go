@@ -233,3 +233,28 @@ class SshSecrets {
 
   bool get isEmpty => (password == null || password!.isEmpty) && (privateKey == null || privateKey!.trim().isEmpty);
 }
+
+/// Clipboard shortcuts for the add-host form. Parse only an address and port,
+/// never run a pasted command or put credentials in a host field.
+({String host, String user, int port})? parseSshDestination(String input) {
+  final text = input.trim();
+  final command = RegExp(r'^ssh\s+(?:-p\s*(\d+)\s+)?(\S+)$').firstMatch(text);
+  final address = command?[2] ?? text;
+  if (address.startsWith('-') || address.contains(RegExp(r'\s'))) return null;
+  final uri = Uri.tryParse(address.startsWith('ssh://') ? address : 'ssh://$address');
+  if (uri == null || uri.host.isEmpty || (uri.path.isNotEmpty && uri.path != '/') || uri.hasQuery || uri.hasFragment) {
+    return null;
+  }
+  // Uri drops explicit port zero for schemes without a default port.
+  final suffix = RegExp(r':([+-]?\d*)/?$').firstMatch(address)?[1];
+  if (command?[1] != null && suffix != null) return null;
+  final port = int.tryParse(command?[1] ?? suffix ?? '22');
+  if (port == null || port < 1 || port > 65535) return null;
+  try {
+    final user = Uri.decodeComponent(uri.userInfo);
+    if (user.contains(RegExp(r'[:\x00-\x1f]'))) return null;
+    return (host: uri.host, user: user, port: port);
+  } on FormatException {
+    return null;
+  }
+}

@@ -865,5 +865,6 @@
   "activityTipIosPhoneControl": "手机操控支持本机开发者连接",
   "activityTipOhosSystemActions": "开启系统操作，可帮开应用设日程",
   "activityTipOhosLinux": "设置可开 Linux 环境，跑命令行",
-  "activityTipOhosWidget": "加伙伴小屋桌面卡片，一键进小屋"
+  "activityTipOhosWidget": "加伙伴小屋桌面卡片，一键进小屋",
+  "activityChannelQuotaUnsupported": "此渠道暂不支持查询余额"
 }

@@ -296,6 +296,53 @@ void main() {
     expect(container.read(drawerViewProvider).folderOf, {'s1': folder});
   });
 
+  testWidgets('swipe shortcuts disappear when another host shows the same session id', (tester) async {
+    final fixture = await _start(tester);
+    await tester.drag(_tile('A first'), const Offset(100, 0));
+    await _settle(tester);
+    final delete = find.byKey(const ValueKey('swipe-delete'));
+    expect(delete, findsOneWidget);
+    await _switchToB(tester, fixture.container, fixture.backend);
+    expect(_tile('B first'), findsOneWidget);
+    expect(delete, findsNothing);
+    expect(fixture.backend.calls, isEmpty);
+  });
+
+  testWidgets('swiping a session exposes actions without deleting until confirmed', (tester) async {
+    final fixture = await _start(tester);
+    final delete = find.byKey(const ValueKey('swipe-delete'));
+    await tester.drag(_tile('A first'), const Offset(100, 0));
+    await _settle(tester);
+    expect(delete.hitTestable(), findsOneWidget);
+    expect(fixture.backend.calls, isEmpty);
+    await tester.dragFrom(tester.getCenter(_tile('A first')), const Offset(-96, 0));
+    await _settle(tester);
+    expect(delete, findsNothing);
+    await tester.drag(_tile('A first'), const Offset(100, 0));
+    await _settle(tester);
+    await tester.tap(delete);
+    await _settle(tester);
+    expect(_confirmation, findsOneWidget);
+    expect(fixture.backend.calls, isEmpty);
+    await tester.tap(_confirm);
+    await _settle(tester);
+    expect(fixture.backend.calls.map((call) => call.id), ['s1']);
+    expect(_tile('A second'), findsOneWidget);
+    expect(fixture.host.argsOf('workspace/archiveSession'), isEmpty);
+  });
+
+  for (final running in [true, false]) {
+    testWidgets('swipe delete respects running sessions and host capability (running=$running)', (tester) async {
+      final fixture = await _start(tester, backend: _DeletionBackend()..available = running);
+      await tester.drag(_tile(running ? 'A running' : 'A first'), const Offset(100, 0));
+      await _settle(tester);
+      final button = tester.widget<IconButton>(find.byKey(const ValueKey('swipe-delete')));
+      expect(button.onPressed, isNull);
+      expect(button.tooltip, contains(running ? '停掉' : '不支持'));
+      expect(fixture.backend.calls, isEmpty);
+    });
+  }
+
   testWidgets('long press keeps archive, names chat, warns about retained data, and cancel sends nothing', (
     tester,
   ) async {

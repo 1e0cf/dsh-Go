@@ -39,7 +39,7 @@ import 'stream_row.dart';
 ///
 /// 流式思考时下面是一段**最多三行的连续文字**:跟着最新写出来的字走,写满
 /// 一行就轻轻往上滑一行,高度固定,列表不会因为思考长了几行而跳。点这一行
-/// 展开全文,再点收回三行;一轮结束后自动收起，正在看的译文除外。
+/// 展开全文,再点收回三行。点行尾箭头直接折成一行。结束后自动收起，正在看的译文除外。
 ///
 /// 实时窗口和全文**共用同一个槽**:同一时刻只有一块内容,切换时不会一段
 /// 淡出、一段淡入地叠在一起。
@@ -94,12 +94,25 @@ String _firstLine(String text) {
   return newline == -1 ? trimmed : trimmed.substring(0, newline);
 }
 
-class _ThinkingPillState extends State<ThinkingPill> {
+class _ThinkingPillState extends State<ThinkingPill> with AutomaticKeepAliveClientMixin {
   bool? _toggled;
   bool get _expanded => _toggled ?? widget.expandByDefault;
+  bool get _open => _toggled ?? (widget.active || widget.expandByDefault);
 
-  /// Reasoning can grow while all four inputs to the header stay the same.
-  (bool, bool, String, Widget?)? _headerInputs;
+  @override
+  bool get wantKeepAlive => widget.active && _toggled != null;
+
+  void _setExpanded(bool? value) {
+    setState(() => _toggled = value);
+    updateKeepAlive();
+  }
+
+  // Tapping the text returns to the live window. Its arrow folds the
+  // window itself, so a stream can stay on one line even after scrolling.
+  void _closeFullText() => _setExpanded(widget.active && !widget.expandByDefault ? null : false);
+
+  /// Reasoning can grow while the inputs to the header stay the same.
+  (bool, bool, bool, String, Widget?)? _headerInputs;
   late Widget _header;
 
   /// 收起动画期间还要画的那块内容:收起时它已经不该在树上了,但高度收回
@@ -127,6 +140,7 @@ class _ThinkingPillState extends State<ThinkingPill> {
     if (oldWidget.streaming && !widget.streaming && !widget.expandByDefault && !_translation.showTranslation) {
       _toggled = null;
     }
+    if (oldWidget.active != widget.active) updateKeepAlive();
   }
 
   @override
@@ -181,7 +195,24 @@ class _ThinkingPillState extends State<ThinkingPill> {
         ] else
           const Spacer(),
         const SizedBox(width: 4),
-        StreamChevron(open: _expanded),
+        if (active && _open)
+          Semantics(
+            label: l10n.commonCollapse,
+            button: true,
+            child: InkWell(
+              onTap: () {
+                Feel.tick();
+                _setExpanded(false);
+              },
+              child: const SizedBox(
+                width: 40,
+                height: StreamRow.lead,
+                child: Align(alignment: AlignmentDirectional.centerEnd, child: StreamChevron(open: true)),
+              ),
+            ),
+          )
+        else
+          StreamChevron(open: _expanded),
       ],
     );
 
@@ -191,7 +222,11 @@ class _ThinkingPillState extends State<ThinkingPill> {
       child: StreamRowFrame(
         onTap: () {
           Feel.tick();
-          setState(() => _toggled = !_expanded);
+          if (_expanded) {
+            _closeFullText();
+          } else {
+            _setExpanded(true);
+          }
         },
         child: header,
       ),
@@ -200,10 +235,11 @@ class _ThinkingPillState extends State<ThinkingPill> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final active = widget.active;
-    final open = active || _expanded;
-    final preview = open ? '' : thinkingPreview(widget.reasoning);
-    final heading = (active, _expanded, preview, widget.meta);
+    final open = _open;
+    final preview = open || active ? '' : thinkingPreview(widget.reasoning);
+    final heading = (active, open, _expanded, preview, widget.meta);
     if (heading != _headerInputs) {
       _headerInputs = heading;
       _header = Builder(builder: (context) => _buildHeader(context, preview));
@@ -213,7 +249,6 @@ class _ThinkingPillState extends State<ThinkingPill> {
       if (!_expanded) return ThinkingTicker(text: widget.reasoning);
       // 展开后,点正文本身和点头部一样收起。只在展开态挂这层手势:实时窗口
       // 还要能长按选字/随列表滚动,不该多一个点击目标。
-      void collapse() => setState(() => _toggled = false);
       final automatic = _toggled == null && widget.expandByDefault;
       return _hasProviderScope(context)
           ? _TranslatableReasoning(
@@ -221,10 +256,10 @@ class _ThinkingPillState extends State<ThinkingPill> {
               active: active,
               holder: _translation,
               automatic: automatic,
-              onBodyTap: collapse,
+              onBodyTap: _closeFullText,
             )
           : _CollapsibleReasoningBody(
-              onCollapse: collapse,
+              onCollapse: _closeFullText,
               child: _reasoningText(context, widget.reasoning.trim(), active, automatic),
             );
     }

@@ -38,6 +38,8 @@ Flutter 的 `MethodChannel` 即使 iOS 未注册同名通道也能编译通过�
 
 `dsh/app` 的 `recentsPreviewHidden` 仅用于 Android 最近任务预览。iOS 不调用此方法，设置与搜索均不展示该项。
 
+`dsh/files` 的 `pasteImage` 仅用于 iOS 聊天输入框。点按「粘贴图片」后才读取系统剪贴板的首张图片，按分享入口的规则缩放并返回字节，未读取到图片时返回空值。Flutter 侧核对草稿归属后加入附件。系统粘贴授权和照片应用的实际交接须用真机核验。
+
 ## 内核特化与 guest 的验证范围
 
 共享内核升级时，`specialize-runtime.py` 对图片、HOME、诊断文案、活动时钟和 guest 输入的每处精确替换都须重新匹配。`guest-runtime-fixture.py` 从组合配置读取版本，并要求独立前缀的 `target-report.json` 来自实际补丁流程。`guest-tests/runtime.test.mjs` 使用当前内核的工具注册表、SessionData 和 SessionStore，执行原有审批、单次票据、暂停恢复、Node Worker 与文件系统行为断言；Linux 通道由记录边界替代，因此通过并不证明 iSH 已执行命令。

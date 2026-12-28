@@ -120,5 +120,8 @@
   "speechCallVisualRing": "リング",
   "speechCallVisualMono": "ライン",
   "speechCallVisualGlass": "オーブ",
-  "speechInsecure": "サービスURLがHTTPSではないため、漏えい防止のためキーを送信しません。"
+  "speechInsecure": "サービスURLがHTTPSではないため、漏えい防止のためキーを送信しません。",
+  "speechCallType": "文字で送信",
+  "speechShowInput": "音声入力ボタンを表示",
+  "speechShowCall": "音声通話ボタンを表示"
 }

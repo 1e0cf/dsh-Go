@@ -36,9 +36,8 @@ ChatError chatError(Object error, {required String action}) {
       'subagent/model-unavailable' => appL10n.stateChatModelUnavailable,
       'subagent/model-selection-unavailable' => appL10n.stateChatSubagentModelUnavailable,
       'subagent/model-selection-unconfirmed' => appL10n.stateChatSubagentModelUnconfirmed,
-      'session/attachment-invalid' when attachmentUnavailable(details['reason'], message: message) =>
-        appL10n.chatErrAttachmentGone,
-      'session/attachment-invalid' => appL10n.stateChatAttachmentInvalid,
+      'session/attachment-invalid' =>
+        attachmentFailureText(details['reason'], message: message) ?? appL10n.stateChatAttachmentInvalid,
       'session/fork-unavailable' => appL10n.stateChatForkUnavailable,
       // The session's preset could not be composed: a plugin in it failed to
       // mount (the detail lists which), or the preset is gone — with the

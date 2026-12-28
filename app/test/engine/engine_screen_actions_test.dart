@@ -1,9 +1,11 @@
 import 'package:dsh_app/runtime/runtime_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
+import 'package:dsh_app/state/update_state.dart';
 import 'package:dsh_app/ui/engine/engine_screen.dart';
 import 'package:dsh_app/ui/engine/log_view.dart';
 import 'package:dsh_app/ui/shell/page_frame.dart';
+import 'package:dsh_app/update/version.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,6 +17,25 @@ class _Runtime extends RecordingRuntime {
   final resets = <ResetKeep>[];
   @override
   Future<void> resetKeeping(ResetKeep keep) async => resets.add(keep);
+}
+
+class _Updates extends AppUpdateController {
+  _Updates({required this.available});
+  final bool available;
+  int checks = 0;
+
+  @override
+  AppUpdateState build() =>
+      AppUpdateState(loaded: true, current: AppVersion.tryParse('1.0.0+1')!, installable: available);
+
+  @override
+  Future<void> get ready async {}
+
+  @override
+  Future<UpdateCheckPhase> check() async {
+    checks++;
+    return UpdateCheckPhase.upToDate;
+  }
 }
 
 class _Logs extends LocalRuntimeLogsController {
@@ -42,6 +63,48 @@ void main() {
     );
     await tester.pump();
     return runtime;
+  }
+
+  for (final checkable in [true, false]) {
+    testWidgets('runtime versions and update check use the app update capability ($checkable)', (tester) async {
+      final updates = _Updates(available: checkable);
+      usePhoneSurface(tester);
+      const status = RuntimeStatus(
+        phase: RuntimePhase.installed,
+        installedVersion: 'r12-dsh0.2.2-rc.1-node24.22.1-abcdef123456',
+        bundledVersion: 'r17-dsh0.3.0-rc.2-node24.22.3-123456abcdef',
+        dshVersion: '0.3.0-rc.2',
+      );
+      await tester.pumpWidget(
+        goldenApp(
+          home: const EngineScreen(),
+          brightness: Brightness.light,
+          overrides: [
+            localRuntimeProvider.overrideWith(() => FakeRuntime(const LocalRuntimeState(loaded: true, status: status))),
+            appUpdateProvider.overrideWith(() => updates),
+            runtimeBridgeProvider.overrideWithValue(FakeBridge()),
+            settingsProvider.overrideWith(() => FakeSettings(const AppSettings(loaded: true))),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.scrollUntilVisible(find.text('应用内置版本'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(find.text('r12 · abcdef12'), findsOneWidget);
+      expect(find.text('r17 · 123456ab'), findsOneWidget);
+      expect(find.text('自动检查更新'), findsNothing);
+      expect(updates.checks, 0);
+      final check = find.text('检查更新');
+      expect(check, checkable ? findsOneWidget : findsNothing);
+      if (checkable) {
+        expect(find.textContaining('本机 DSH 随应用更新'), findsOneWidget);
+        await tester.ensureVisible(check);
+        await tester.pumpAndSettle();
+        await tester.tap(check);
+        await tester.pumpAndSettle();
+        expect(updates.checks, 1);
+      }
+    });
   }
 
   testWidgets('log batches update the terminal without rebuilding the engine page', (tester) async {

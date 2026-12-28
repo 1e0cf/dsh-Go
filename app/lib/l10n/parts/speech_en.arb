@@ -148,5 +148,8 @@
   "speechCallVisualRing": "Ring",
   "speechCallVisualMono": "Line",
   "speechCallVisualGlass": "Orb",
-  "speechInsecure": "Service URL isn't HTTPS—won't send your key."
+  "speechInsecure": "Service URL isn't HTTPS—won't send your key.",
+  "speechCallType": "Type a message",
+  "speechShowInput": "Show voice input button",
+  "speechShowCall": "Show voice call buttons"
 }

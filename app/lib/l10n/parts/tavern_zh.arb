@@ -2275,5 +2275,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "tavernEditReasoning": "编辑思考",
+  "tavernBackgroundBlur": "模糊背景图"
 }

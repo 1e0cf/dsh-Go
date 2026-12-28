@@ -16,6 +16,8 @@ Adjust light and dark, colors, icons, the launch screen, wallpaper, theme packs 
 
 ## Theme packs and Theme Studio
 
+After choosing a reply font in Theme Studio, tap **Also use this font for the interface and Tavern**. Code keeps its own font, and a character card’s own font still takes precedence.
+
 At the bottom of Theme settings under "Theme Packs & Workshop", switch between built-in presets, import or export `.zip` theme packs, or open Theme Studio to build your own:
 
 - Customize backdrop gradients and patterns, elevated surfaces, gradient user bubbles, glass assistant cards, fade dividers and max bubble width, with undo, templates, randomizer and harmonize tools.

@@ -33,8 +33,24 @@ void main() {
       ('gateway/method-not-found', '当前引擎版本不支持'),
     ])
       (DshRemoteException(code, 'Exception(raw): boom'), reason),
-    for (final reason in ['ATTACHMENT_NOT_FOUND', 'ATTACHMENT_CORRUPT'])
+    for (final reason in ['ATTACHMENT_NOT_FOUND', 'ATTACHMENT_CORRUPT', 'FILE_NOT_STAGED'])
       (DshRemoteException('session/attachment-invalid', 'boom', {'reason': reason}), '原附件已失效，请重新添加'),
+    for (final (code, reason) in [
+      ('ATTACHMENT_WRITE_FAILED', '引擎未能保存附件，请检查主机的可用空间和写入权限'),
+      ('ATTACHMENT_READ_FAILED', '无法读取文件'),
+      ('OHOS_IMAGE_CODEC_UNAVAILABLE', '引擎的图片编解码器不可用'),
+      ('IMAGE_TOO_LARGE', '图片过大'),
+      ('IMAGE_TOO_MANY_PIXELS', '图片过大'),
+      ('IMAGE_DIMENSION_TOO_LARGE', '图片过大'),
+      ('IMAGE_REQUEST_TOO_LARGE', '图片太大，少选几张再发'),
+      ('IMAGES_TOO_LARGE', '图片太大，少选几张再发'),
+      ('TOO_MANY_IMAGES', '图片太大，少选几张再发'),
+      ('INVALID_IMAGE', '没能读取图片'),
+      ('UNSUPPORTED_IMAGE_TYPE', '没能读取图片'),
+      ('IMAGE_TYPE_MISMATCH', '没能读取图片'),
+      ('UNKNOWN', '这个附件发不了'),
+    ])
+      (DshRemoteException('session/attachment-invalid', 'boom', {'reason': code}), reason),
     (const DshRemoteException('gateway/internal', 'boom'), ''),
     (const DshRemoteException('x', 'boom'), ''),
     (StateError('Exception(raw): boom'), ''),

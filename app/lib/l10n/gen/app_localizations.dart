@@ -3325,6 +3325,12 @@ abstract class L10n {
   /// **'加伙伴小屋桌面卡片，一键进小屋'**
   String get activityTipOhosWidget;
 
+  /// No description provided for @activityChannelQuotaUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'此渠道暂不支持查询余额'**
+  String get activityChannelQuotaUnsupported;
+
   /// No description provided for @agentApiKeyUseAccount.
   ///
   /// In zh, this message translates to:
@@ -14430,6 +14436,36 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'网页「{title}」运行出错：\n{errors}\n请修复后重新给出完整的 HTML。'**
   String chatHtmlFixMessage(String title, String errors);
+
+  /// No description provided for @chatPasteImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴图片'**
+  String get chatPasteImage;
+
+  /// No description provided for @chatMarkRegion.
+  ///
+  /// In zh, this message translates to:
+  /// **'框选重点'**
+  String get chatMarkRegion;
+
+  /// No description provided for @chatMarkRegionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动角点或边线调整红框。发送时保留整张图。'**
+  String get chatMarkRegionHint;
+
+  /// No description provided for @chatPreviousPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳到上一条提问'**
+  String get chatPreviousPrompt;
+
+  /// No description provided for @chatIncompleteToolCall.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型只返回了不完整的工具调用标记。可以重新生成回复。'**
+  String get chatIncompleteToolCall;
 
   /// No description provided for @commonCancel.
   ///
@@ -27422,7 +27458,7 @@ abstract class L10n {
   /// No description provided for @fileUploadToHostHint.
   ///
   /// In zh, this message translates to:
-  /// **'放进这个对话在电脑上的工作区，原文件不压缩'**
+  /// **'原文件不压缩，放进这个对话在电脑上的工作区根目录'**
   String get fileUploadToHostHint;
 
   /// No description provided for @fileUploadProgress.
@@ -31732,6 +31768,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'茶凉了一半，\n花还在落。'**
   String get whaleIslandCardVerseSakuraLoft;
+
+  /// No description provided for @themeApplyFontToUiAndTavern.
+  ///
+  /// In zh, this message translates to:
+  /// **'界面和酒馆也用此字体'**
+  String get themeApplyFontToUiAndTavern;
 
   /// No description provided for @iosSaveToFiles.
   ///
@@ -40438,6 +40480,24 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'运行器未就绪，请检查本机引擎和开发者环境配置。'**
   String get phoneIosNeedsSetup;
+
+  /// No description provided for @phoneRuntimeUpgradeObservationFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法确认旧引擎是否已经退出，更新已暂停。请重启手机后再试，仍失败可导出诊断。请勿重置环境或卸载应用。'**
+  String get phoneRuntimeUpgradeObservationFailed;
+
+  /// No description provided for @phoneEngineUpdateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机 DSH 随应用更新。查看新版本的更新说明，了解内置引擎的变化。'**
+  String get phoneEngineUpdateHint;
+
+  /// No description provided for @phoneEngineBundledVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用内置版本'**
+  String get phoneEngineBundledVersion;
 
   /// No description provided for @phoneTaskResultReady.
   ///
@@ -49439,6 +49499,30 @@ abstract class L10n {
   /// **'网页控制台'**
   String get remoteOpenConsoleShort;
 
+  /// No description provided for @remotePasteSsh.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴 SSH 地址'**
+  String get remotePasteSsh;
+
+  /// No description provided for @remoteSshPasteFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'请粘贴 user@host:2222 或 ssh -p 2222 user@host，不含密码'**
+  String get remoteSshPasteFormat;
+
+  /// No description provided for @remoteTransportSkipTurn.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳过 TURN'**
+  String get remoteTransportSkipTurn;
+
+  /// No description provided for @remoteTransportSkipTurnHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次连接先尝试局域网或 P2P 直连，失败直接使用 Relay。'**
+  String get remoteTransportSkipTurnHint;
+
   /// No description provided for @remotePairEntry.
   ///
   /// In zh, this message translates to:
@@ -56123,6 +56207,24 @@ abstract class L10n {
   /// **'服务地址非 HTTPS，为防泄露不会发送 Key。'**
   String get speechInsecure;
 
+  /// No description provided for @speechCallType.
+  ///
+  /// In zh, this message translates to:
+  /// **'打字发送'**
+  String get speechCallType;
+
+  /// No description provided for @speechShowInput.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示语音输入按钮'**
+  String get speechShowInput;
+
+  /// No description provided for @speechShowCall.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示语音通话入口'**
+  String get speechShowCall;
+
   /// The star prompt's first line. hours is the whole hours of use so far, rounded down; 0 is half an hour (the first ask comes after 30 minutes). The word joiner keeps the ~ on the line of the word before it.
   ///
   /// In zh, this message translates to:
@@ -58642,6 +58744,48 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'读不到剪贴板，请重试或手动输入'**
   String get statePasteFailed;
+
+  /// No description provided for @stateFileOutsideWorkspace.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件在会话工作区外，无法读取'**
+  String get stateFileOutsideWorkspace;
+
+  /// No description provided for @stateFileAccessDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'主机不允许读取这个文件'**
+  String get stateFileAccessDenied;
+
+  /// No description provided for @stateAttachmentWriteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'引擎未能保存附件，请检查主机的可用空间和写入权限'**
+  String get stateAttachmentWriteFailed;
+
+  /// No description provided for @stateAttachmentCodecUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'引擎的图片编解码器不可用'**
+  String get stateAttachmentCodecUnavailable;
+
+  /// No description provided for @stateForumRefused.
+  ///
+  /// In zh, this message translates to:
+  /// **'论坛连接被拒绝，稍后再试或切换网络'**
+  String get stateForumRefused;
+
+  /// No description provided for @stateForumTimedOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'论坛响应超时，稍后再试或切换网络'**
+  String get stateForumTimedOut;
+
+  /// No description provided for @stateForumTlsFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法与论坛建立安全连接'**
+  String get stateForumTlsFailed;
 
   /// No description provided for @systemActionsTitle.
   ///
@@ -65429,6 +65573,18 @@ abstract class L10n {
   /// **'本条消息的数据读取失败：{reason}'**
   String tavernIslandStoryFailed(String reason);
 
+  /// No description provided for @tavernEditReasoning.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑思考'**
+  String get tavernEditReasoning;
+
+  /// No description provided for @tavernBackgroundBlur.
+  ///
+  /// In zh, this message translates to:
+  /// **'模糊背景图'**
+  String get tavernBackgroundBlur;
+
   /// No description provided for @tavernPacks.
   ///
   /// In zh, this message translates to:
@@ -71442,6 +71598,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'没找到这个标签页，可能它的插件没开'**
   String get webTargetTabMissing;
+
+  /// No description provided for @webSshUnauthorized.
+  ///
+  /// In zh, this message translates to:
+  /// **'SSH 已连接，但网页版未能登录。请核对同一实例的 DSH Web 登录令牌。桌面端的 SSH 令牌可能只适用于原生界面。'**
+  String get webSshUnauthorized;
 
   /// No description provided for @workshopTitle.
   ///

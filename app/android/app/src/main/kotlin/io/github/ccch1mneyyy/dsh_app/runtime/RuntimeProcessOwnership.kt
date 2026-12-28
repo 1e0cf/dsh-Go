@@ -64,28 +64,31 @@ object RuntimeProcessOwnership {
         val records = mutableListOf<RuntimeProcessRecord>()
         val uncertain = mutableSetOf<Int>()
         val retired = mutableSetOf<Int>()
+        // A failed proc read can race process exit. Only retire the captured PID
+        // when its directory is gone or now belongs to another uid.
+        fun retiredAfterReadFailure(pid: Int): Boolean {
+            val gone = runCatching { reader.uid(pid) != uid }.getOrDefault(false)
+            if (gone) retired += pid else uncertain += pid
+            return gone
+        }
         for (pid in (enumeration.getOrDefault(emptyList()) + known).toSet()) {
             if (pid == appPid) continue
             val owner = runCatching { reader.uid(pid) }
             if (owner.isFailure) { uncertain += pid; continue }
             if (owner.getOrNull() != uid) { retired += pid; continue }
             val text = runCatching { reader.stat(pid) }
-            if (text.isFailure) {
-                // A missing stat file alone is not proof of process exit: its
-                // directory must also be absent (or now belong to another uid).
-                val after = runCatching { reader.uid(pid) }
-                if (after.isSuccess && after.getOrNull() != uid) retired += pid else uncertain += pid
-                continue
-            }
+            if (text.isFailure) { retiredAfterReadFailure(pid); continue }
             val value = text.getOrThrow()
             if (value.substringAfterLast(") ", "").firstOrNull() in setOf('Z', 'X')) { retired += pid; continue }
             val identity = stat(value)
-            if (identity == null) { uncertain += pid; continue }
-            fun field(read: () -> String): String? = try { read() } catch (_: Exception) { uncertain += pid; null }
+            if (identity == null) { retiredAfterReadFailure(pid); continue }
+            var partial = false
+            fun field(read: () -> String): String? = try { read() } catch (_: Exception) { partial = true; null }
             val command = field { reader.command(pid) }?.split('\u0000')?.filter { it.isNotEmpty() }.orEmpty()
             val marker = field { reader.environment(pid) }?.split('\u0000')
                 ?.firstOrNull { it.startsWith("DSH_GO_RUNTIME_ROOT=") }?.substringAfter('=')
             val cwd = field { reader.cwd(pid) }
+            if (partial && retiredAfterReadFailure(pid)) continue
             records += RuntimeProcessRecord(pid, identity.first, identity.second, command, marker, cwd)
         }
         return RuntimeProcessSnapshot(records, uncertain, retired, enumeration.isFailure)

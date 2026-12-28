@@ -449,5 +449,6 @@
   "activityTipIosPhoneControl": "Управление телефоном работает через локальную связь разработчика",
   "activityTipOhosSystemActions": "Системные действия помогут открыть приложения и дела",
   "activityTipOhosLinux": "Включите Linux в настройках для работы в CLI",
-  "activityTipOhosWidget": "Добавьте виджет Комнаты компаньона на рабочий стол"
+  "activityTipOhosWidget": "Добавьте виджет Комнаты компаньона на рабочий стол",
+  "activityChannelQuotaUnsupported": "Проверка баланса для этого провайдера недоступна."
 }

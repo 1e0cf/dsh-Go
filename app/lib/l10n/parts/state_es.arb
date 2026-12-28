@@ -392,5 +392,12 @@
   "statePasteEmpty": "No hay texto en el portapapeles para pegar",
   "statePasteDenied": "No se permitió pegar. Toca Pegar de nuevo.",
   "statePasteBusy": "El aviso de pegado aún se está cerrando. Complétalo o cancélalo y vuelve a intentarlo.",
-  "statePasteFailed": "No se pudo leer el portapapeles. Inténtalo de nuevo o escríbelo."
+  "statePasteFailed": "No se pudo leer el portapapeles. Inténtalo de nuevo o escríbelo.",
+  "stateFileOutsideWorkspace": "No se puede leer el archivo porque está fuera del espacio de trabajo de la conversación.",
+  "stateFileAccessDenied": "El host denegó el acceso a este archivo.",
+  "stateAttachmentWriteFailed": "El motor no pudo guardar el archivo adjunto. Comprueba el espacio libre y los permisos de escritura del host.",
+  "stateAttachmentCodecUnavailable": "El códec de imágenes del motor no está disponible.",
+  "stateForumRefused": "Se rechazó la conexión al foro. Inténtalo más tarde o cambia de red.",
+  "stateForumTimedOut": "El foro tardó demasiado en responder. Inténtalo más tarde o cambia de red.",
+  "stateForumTlsFailed": "No se pudo establecer una conexión segura con el foro."
 }

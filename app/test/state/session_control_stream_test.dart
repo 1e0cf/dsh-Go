@@ -127,6 +127,19 @@ void main() {
         'all 3 updated from shared live delta',
       );
 
+      expect(c.read(sessionUsageProvider('S')).contextFraction, 0.025);
+      streams.single.socket.item(streams.single.id, {
+        'type': 'projection',
+        'sessionId': 'S',
+        'key': 'contextPressure',
+        'value': {'pressureTokens': 25, 'projectedTokens': 740, 'contextWindow': 1000},
+        'seq': 26,
+      });
+      await waitSync(
+        () => c.read(sessionUsageProvider('S')).contextFraction == .74,
+        'a context-only delta refreshes the ring without a reconnect',
+      );
+      expect(c.read(sessionUsageProvider('S')).output, 25);
       expect(
         c.read(sessionPanelsProvider('S')).timeline,
         same(timeline),

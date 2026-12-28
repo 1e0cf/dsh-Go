@@ -449,5 +449,6 @@
   "activityTipIosPhoneControl": "휴대폰 제어는 로컬 개발자 연결을 지원해요",
   "activityTipOhosSystemActions": "시스템 작업을 켜면 앱 열기와 일정 설정을 도와줘요",
   "activityTipOhosLinux": "설정에서 Linux 환경을 켜고 명령줄을 실행해 보세요",
-  "activityTipOhosWidget": "컴패니언 하우스 홈 화면 카드를 추가해 한 번에 들어가요"
+  "activityTipOhosWidget": "컴패니언 하우스 홈 화면 카드를 추가해 한 번에 들어가요",
+  "activityChannelQuotaUnsupported": "이 채널에서는 잔액 조회를 지원하지 않습니다."
 }

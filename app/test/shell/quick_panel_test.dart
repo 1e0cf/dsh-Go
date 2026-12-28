@@ -273,6 +273,22 @@ void main() {
       expect(_panel, findsNothing);
     });
 
+    testWidgets('a second pointer cannot strand the drag and leave a partial drawer blocking chat', (tester) async {
+      await _pump(tester);
+      await tester.tap(find.byKey(const ValueKey('chat-menu')));
+      await pumpFrames(tester, 8);
+      final first = await tester.startGesture(const Offset(370, 420));
+      await _move(tester, first, const Offset(-8, 0), steps: 29);
+      final second = await tester.startGesture(const Offset(370, 530));
+      await _move(tester, second, const Offset(0, 12), steps: 4);
+      await second.up();
+      await tester.pump(const Duration(milliseconds: 400));
+      await first.up();
+      await pumpFrames(tester, 8);
+      expect(_drawer, findsNothing);
+      expect(find.byKey(const ValueKey('chat-menu')).hitTestable(), findsOneWidget);
+    });
+
     testWidgets('with the drawer open a left swipe closes it and goes no further', (tester) async {
       await _pump(tester);
       await tester.tap(find.byKey(const ValueKey('chat-menu')));
@@ -342,6 +358,13 @@ void main() {
         await finger.up();
         await pumpFrames(tester, 8);
         expect(_panel, findsNothing);
+
+        // A fresh drag starts a new gesture arena with the left drawer.
+        code.jumpTo(94);
+        await tester.pump();
+        await _swipe(tester, from, Offset(android ? 8 : 6, 0), steps: 24);
+        expect(code.pixels, closeTo(0, 1));
+        expect(_drawer, findsNothing);
       });
 
       if (android) {

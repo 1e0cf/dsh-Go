@@ -1825,6 +1825,9 @@ class L10nEn extends L10n {
   String get activityTipOhosWidget => 'Pin Companion card to home screen';
 
   @override
+  String get activityChannelQuotaUnsupported => 'Balance lookup is unavailable for this provider.';
+
+  @override
   String get agentApiKeyUseAccount => 'Sign in with an account';
 
   @override
@@ -8273,6 +8276,22 @@ class L10nEn extends L10n {
   String chatHtmlFixMessage(String title, String errors) {
     return 'The page “$title” hit errors:\n$errors\nPlease fix them and give the complete HTML again.';
   }
+
+  @override
+  String get chatPasteImage => 'Paste image';
+
+  @override
+  String get chatMarkRegion => 'Highlight area';
+
+  @override
+  String get chatMarkRegionHint => 'Drag an edge or corner of the red box. The whole image will be sent.';
+
+  @override
+  String get chatPreviousPrompt => 'Jump to previous prompt';
+
+  @override
+  String get chatIncompleteToolCall =>
+      'The model returned only incomplete tool call markers. You can regenerate the reply.';
 
   @override
   String get commonCancel => 'Cancel';
@@ -15586,7 +15605,8 @@ class L10nEn extends L10n {
   String get fileUploadToHost => 'Send files to the computer';
 
   @override
-  String get fileUploadToHostHint => 'Into this conversation’s workspace on the computer, uncompressed';
+  String get fileUploadToHostHint =>
+      'Save the original files uncompressed at the root of this chat’s workspace on the computer';
 
   @override
   String fileUploadProgress(int done, int total, String name) {
@@ -18107,6 +18127,9 @@ class L10nEn extends L10n {
 
   @override
   String get whaleIslandCardVerseSakuraLoft => 'The tea half cold,\nthe blossoms still falling.';
+
+  @override
+  String get themeApplyFontToUiAndTavern => 'Also use this font for the interface and Tavern';
 
   @override
   String get iosSaveToFiles => 'Save to Files';
@@ -23013,6 +23036,17 @@ class L10nEn extends L10n {
 
   @override
   String get phoneIosNeedsSetup => 'Runner not ready. Verify the local engine and developer setup.';
+
+  @override
+  String get phoneRuntimeUpgradeObservationFailed =>
+      'Could not verify that the old engine has stopped. The update is paused. Restart your phone and try again. If it still fails, export diagnostics. Do not reset the environment or uninstall the app.';
+
+  @override
+  String get phoneEngineUpdateHint =>
+      'Local DSH updates with the app. Check the release notes for changes to the bundled engine.';
+
+  @override
+  String get phoneEngineBundledVersion => 'Bundled version';
 
   @override
   String get phoneTaskResultReady => 'Task complete · View result';
@@ -28313,6 +28347,18 @@ class L10nEn extends L10n {
   String get remoteOpenConsoleShort => 'Web console';
 
   @override
+  String get remotePasteSsh => 'Paste SSH address';
+
+  @override
+  String get remoteSshPasteFormat => 'Paste user@host:2222 or ssh -p 2222 user@host without a password.';
+
+  @override
+  String get remoteTransportSkipTurn => 'Skip TURN';
+
+  @override
+  String get remoteTransportSkipTurnHint => 'Try LAN or P2P first on the next connection, then fall back to Relay.';
+
+  @override
   String get remotePairEntry => 'Pair a computer by scanning';
 
   @override
@@ -32126,6 +32172,15 @@ class L10nEn extends L10n {
   String get speechInsecure => 'Service URL isn\'t HTTPS—won\'t send your key.';
 
   @override
+  String get speechCallType => 'Type a message';
+
+  @override
+  String get speechShowInput => 'Show voice input button';
+
+  @override
+  String get speechShowCall => 'Show voice call buttons';
+
+  @override
   String starPromptTitle(int hours) {
     String _temp0 = intl.Intl.pluralLogic(
       hours,
@@ -33587,6 +33642,28 @@ class L10nEn extends L10n {
 
   @override
   String get statePasteFailed => 'Couldn’t read clipboard. Retry or type it in.';
+
+  @override
+  String get stateFileOutsideWorkspace => 'This file is outside the conversation’s workspace.';
+
+  @override
+  String get stateFileAccessDenied => 'The host denied access to this file.';
+
+  @override
+  String get stateAttachmentWriteFailed =>
+      'The engine couldn’t save the attachment. Check free space and write permissions on the host.';
+
+  @override
+  String get stateAttachmentCodecUnavailable => 'The engine’s image codec is unavailable.';
+
+  @override
+  String get stateForumRefused => 'The forum refused the connection. Try again later or switch networks.';
+
+  @override
+  String get stateForumTimedOut => 'The forum timed out. Try again later or switch networks.';
+
+  @override
+  String get stateForumTlsFailed => 'Couldn’t establish a secure connection to the forum.';
 
   @override
   String get systemActionsTitle => 'System actions';
@@ -37472,6 +37549,12 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get tavernEditReasoning => 'Edit reasoning';
+
+  @override
+  String get tavernBackgroundBlur => 'Blur background image';
+
+  @override
   String get tavernPacks => 'Gameplay packs';
 
   @override
@@ -41174,6 +41257,10 @@ class L10nEn extends L10n {
 
   @override
   String get webTargetTabMissing => 'Couldn’t find this tab. Its plugin may be off.';
+
+  @override
+  String get webSshUnauthorized =>
+      'SSH is connected, but web sign-in failed. Check the DSH Web token for this instance. A desktop SSH token may work only in the native app.';
 
   @override
   String get workshopTitle => 'Workshop';

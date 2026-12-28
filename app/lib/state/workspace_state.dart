@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'chat_state.dart';
 import 'connection_state.dart';
+import 'hosts_state.dart' show HostKind;
 import 'sessions_state.dart';
 
 /// The Host calls behind the 文件 page and the file previews. [path] is
@@ -225,6 +226,27 @@ class WorkspaceDir {
 
 /// (conversation, folder relative to the workspace root).
 typedef WorkspaceDirKey = (String sessionId, String rel);
+
+/// Creation uses the Host's directory picker, which takes an absolute
+/// parent. Only offer it in a directory the workspace service could list.
+typedef WorkspaceFolderTarget = ({DshClient client, String path});
+
+final workspaceFolderTargetProvider = FutureProvider.autoDispose.family<WorkspaceFolderTarget?, WorkspaceDirKey>((
+  ref,
+  key,
+) async {
+  final (sessionId, rel) = key;
+  final root = ref.watch(workspaceRootProvider(sessionId));
+  final host = ref.watch(activeConnectionProvider).asData?.value;
+  if (root == null || host == null || !host.client.canCreateDirectories) return null;
+  if (!ref.watch(workspaceDirProvider(key).select((dir) => dir.loaded && dir.error == null))) return null;
+  final path = workspaceHostPath(root, rel);
+  if (host.kind == HostKind.relay) {
+    final level = await host.client.browseDirectory(path);
+    if (!level.canCreateDirectory) return null;
+  }
+  return (client: host.client, path: path);
+});
 
 /// Files whose times are looked up per listing (the rest show size only).
 const workspaceTimedFiles = 120;

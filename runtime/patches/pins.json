@@ -640,6 +640,14 @@
         }
       }
     },
+    "dsh-experimental-session-search.diff": {
+      "0.3.0-rc.2": {
+        "node_modules/@deepseek-ai/dsh-experimental-session-search/cordis.patch.yml": {
+          "after": "12a87fb12a40169481c062d60dac9df963803e8b48e9e8e33e966c131746eb75",
+          "before": "a6eb3a40b4319396403e9cdbe503401b3785c5d3c066e58b4a931c0027dc7f35"
+        }
+      }
+    },
     "dsh-file-reference-local.diff": {
       "0.3.0-rc.2": {
         "node_modules/@deepseek-ai/dsh-file-reference-local/lib/index.js": {
@@ -1327,7 +1335,7 @@
     "ohos/dsh-attachment-local.diff": {
       "0.3.0-rc.2": {
         "node_modules/@deepseek-ai/dsh-attachment-local/lib/index.js": {
-          "after": "93b29cf3b533095817bb87b4ce8c57414af7cc954225c601dfca907fd61642cc",
+          "after": "f4296d6ec80e27aee8d23e18dd58636c366abaf463df21546843b98f83efd6ff",
           "before": "a83222ab7b4bdcefd89ea4cd0bbebf0f9ed1aaa5bcf655e794e008e3c0a52864"
         }
       }
@@ -1668,6 +1676,7 @@
       "dsh-session-auto-resume.diff",
       "dsh-session-persistence-jsonl.diff",
       "dsh-session-query-sqlite.diff",
+      "dsh-experimental-session-search.diff",
       "dsh-session-query.diff",
       "dsh-session.diff",
       "dsh-workspace.diff",
@@ -1789,6 +1798,7 @@
       "dsh-session-auto-resume.diff",
       "dsh-session-persistence-jsonl.diff",
       "dsh-session-query-sqlite.diff",
+      "dsh-experimental-session-search.diff",
       "dsh-session-query.diff",
       "dsh-session.diff",
       "dsh-workspace.diff",

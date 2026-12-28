@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
+import '../../../l10n/l10n.dart';
 import '../../common/app_sheet.dart';
 import '../../common/capsule_chip.dart';
 import '../../theme/app_icons.dart';
@@ -692,6 +693,16 @@ class StudioTypographyGroup extends _Group {
           role: ThemeFontRole.reading,
           label: _t('回复字体（.ttf / .otf 也可以）', 'Reply font (.ttf / .otf work too)'),
         ),
+        if (ThemeTypographySpec.isCustomFontAsset(t.readingFont) && t.uiFont != t.readingFont)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('theme-studio-apply-font'),
+              icon: const Icon(AppIcons.selectText, size: 18),
+              label: Text(context.l10n.themeApplyFontToUiAndTavern),
+              onPressed: () => c.chooseFont(ThemeFontRole.ui, t.readingFont),
+            ),
+          ),
         StudioChoice<double>(
           label: _t('回复行距', 'Reply line spacing'),
           items: [(1.45, _t('紧凑', 'Compact')), (1.55, _t('标准', 'Standard')), (1.68, _t('舒展', 'Open'))],

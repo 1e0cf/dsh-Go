@@ -416,5 +416,12 @@
   "statePasteEmpty": "No text on the clipboard to paste",
   "statePasteDenied": "Paste wasn’t allowed. Tap Paste again.",
   "statePasteBusy": "The paste prompt is still closing. Finish or cancel it, then retry.",
-  "statePasteFailed": "Couldn’t read clipboard. Retry or type it in."
+  "statePasteFailed": "Couldn’t read clipboard. Retry or type it in.",
+  "stateFileOutsideWorkspace": "This file is outside the conversation’s workspace.",
+  "stateFileAccessDenied": "The host denied access to this file.",
+  "stateAttachmentWriteFailed": "The engine couldn’t save the attachment. Check free space and write permissions on the host.",
+  "stateAttachmentCodecUnavailable": "The engine’s image codec is unavailable.",
+  "stateForumRefused": "The forum refused the connection. Try again later or switch networks.",
+  "stateForumTimedOut": "The forum timed out. Try again later or switch networks.",
+  "stateForumTlsFailed": "Couldn’t establish a secure connection to the forum."
 }

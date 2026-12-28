@@ -1058,5 +1058,7 @@
   "tavernDeepSeekFailed": "Не удалось перенести; попробуйте снова",
   "tavernDeepSeekTaken": "Перенесено чатов: {count}; остальные в списке чатов",
   "tavernIslandStoryWaiting": "Загрузка данных этого сообщения…",
-  "tavernIslandStoryFailed": "Не удалось загрузить данные сообщения: {reason}"
+  "tavernIslandStoryFailed": "Не удалось загрузить данные сообщения: {reason}",
+  "tavernEditReasoning": "Изменить рассуждение",
+  "tavernBackgroundBlur": "Размыть фоновое изображение"
 }

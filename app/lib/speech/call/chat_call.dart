@@ -16,9 +16,10 @@ import 'voice_call.dart';
 
 class ChatCallConversation implements CallConversation {
   /// [session] gives the conversation's id, creating it for a new chat.
-  ChatCallConversation(this._container, this._session);
+  ChatCallConversation(this._container, this._session) : _host = _container.read(activeHostProvider);
 
   final ProviderContainer _container;
+  final HostRef _host;
   final Future<String?> Function() _session;
   final _replies = StreamController<CallReply>.broadcast();
   ProviderSubscription<ChatState>? _sub;
@@ -37,16 +38,19 @@ class ChatCallConversation implements CallConversation {
   @override
   Stream<CallReply> get replies => _replies.stream;
 
+  // An in-app host switch can reuse a session id while the minimized call is closing.
+  bool get _ownsChat => !_disposed && _container.read(activeHostProvider) == _host;
+
   @override
   bool get waiting {
-    final id = _id;
+    final id = sessionId;
     if (id == null) return false;
     final s = _container.read(chatProvider(id));
     return s.openApproval != null || s.questions.isNotEmpty;
   }
 
   /// The conversation the call is in, once it has one.
-  String? get sessionId => _id;
+  String? get sessionId => _ownsChat ? _id : null;
 
   void _follow(String id) {
     if (_id == id && _sub != null) return;
@@ -54,14 +58,15 @@ class ChatCallConversation implements CallConversation {
     _id = id;
     _sub = _container.listen<ChatState>(chatProvider(id), (_, next) => _changed(next));
     // Its replies are heard here: no banner for them while the call is up.
-    _container.read(callChatProvider.notifier).set((host: _container.read(activeHostProvider), sessionId: id));
+    _container.read(callChatProvider.notifier).set((host: _host, sessionId: id));
   }
 
   @override
   Future<bool> send(String text) async {
+    if (!_ownsChat) return false;
     // A new utterance owns the reply, even if opening its chat or syncing takes time.
     final turn = ++_utterance;
-    bool current() => !_disposed && _utterance == turn;
+    bool current() => _ownsChat && _utterance == turn;
     _idle?.cancel();
     _idle = null;
     _tracking = null;
@@ -104,7 +109,7 @@ class ChatCallConversation implements CallConversation {
     } else {
       ok = await chat.send(text);
     }
-    if (_tracking != turn) return ok;
+    if (_tracking != turn || !_ownsChat) return ok;
     if (!ok) {
       _tracking = null;
       return false;
@@ -125,7 +130,7 @@ class ChatCallConversation implements CallConversation {
 
   void _changed(ChatState state) {
     // A partial follow snapshot is not evidence that the turn has finished.
-    if (_tracking == null || !state.controlReady) return;
+    if (_tracking == null || !state.controlReady || !_ownsChat) return;
     Iterable<ChatItem> items = state.items;
     var queuedDone = false;
     if (_queuedRequest case final id?) {
@@ -174,7 +179,7 @@ class ChatCallConversation implements CallConversation {
   @override
   Future<void> interrupt() async {
     _utterance++;
-    final id = _id;
+    final id = sessionId;
     _tracking = null;
     _idle?.cancel();
     if (id == null) return;
@@ -190,7 +195,7 @@ class ChatCallConversation implements CallConversation {
     _sub = null;
     if (_id case final id?) {
       final active = _container.read(callChatProvider);
-      if (active != null && active.sessionId == id) {
+      if (active?.host == _host && active?.sessionId == id) {
         _container.read(callChatProvider.notifier).set(null);
       }
     }

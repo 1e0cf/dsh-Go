@@ -1058,5 +1058,7 @@
   "tavernDeepSeekFailed": "가져오지 못했어요. 다시 시도해 주세요",
   "tavernDeepSeekTaken": "대화 {count}개를 가져왔어요. 나머지는 대화 목록에서 볼 수 있어요",
   "tavernIslandStoryWaiting": "이 메시지의 데이터를 불러오는 중…",
-  "tavernIslandStoryFailed": "이 메시지의 데이터를 읽지 못했어요: {reason}"
+  "tavernIslandStoryFailed": "이 메시지의 데이터를 읽지 못했어요: {reason}",
+  "tavernEditReasoning": "추론 수정",
+  "tavernBackgroundBlur": "배경 이미지 흐리게"
 }

@@ -351,12 +351,14 @@ AppErrorRecord _failure(
   String host = 'ssh',
   required String category,
   bool unknown = false,
+  String? code,
 }) {
   final records = _added(before);
   expect(records, hasLength(1));
   final record = records.single;
   expect(record.source, AppErrorSource.session);
-  expect(record.message, 'chat_send_failure stage=$stage host=$host category=$category outcome_unknown=$unknown');
+  final suffix = code == null ? '' : ' code=$code';
+  expect(record.message, 'chat_send_failure stage=$stage host=$host category=$category outcome_unknown=$unknown$suffix');
   expect(record.stack, isEmpty);
   expect(record.message, isNot(contains('SYNTHETIC_')));
   return record;
@@ -517,6 +519,25 @@ void main() {
       h.dispose();
     });
   }
+
+  testWidgets('an attachment write refusal reaches the banner without leaking a private path', (tester) async {
+    final h = await _Harness.start(tester);
+    h.peer.carrier.uploadError = const DshRemoteException('session/attachment-invalid', 'SYNTHETIC_PATH_PRIVATE', {
+      'reason': 'ATTACHMENT_WRITE_FAILED',
+    });
+    final before = _before();
+    expect(await h.chat.send(_text, attachments: [_file()]), isFalse);
+    expect(h.peer.carrier.prompts, isEmpty);
+    expect(
+      h.state.error,
+      appL10n.stateActionReason(appL10n.stateAttachmentUploadFailed, appL10n.stateAttachmentWriteFailed),
+    );
+    _failure(before, stage: 'attachment_upload', category: 'remote_other', code: 'session/attachment-invalid');
+    h.peer.carrier.uploadError = null;
+    expect(await h.chat.send(_text, attachments: [_file()]), isTrue);
+    expect(h.peer.carrier.prompts, hasLength(1));
+    h.dispose();
+  });
 
   testWidgets('initial attachment upload failure is not a prompt failure', (tester) async {
     final h = await _Harness.start(tester);

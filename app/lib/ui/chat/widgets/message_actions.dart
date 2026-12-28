@@ -239,13 +239,14 @@ class _ReplyActionRowState extends State<ReplyActionRow> {
       padding: const EdgeInsets.only(top: 4),
       child: Bleed(
         horizontal: 8,
-        child: onPause == null
-            ? row
-            : LayoutBuilder(
-                builder: (_, size) => size.maxWidth < icons.children.length * _button + 8
-                    ? Wrap(children: [...icons.children, ?trailing])
-                    : row,
-              ),
+        child: LayoutBuilder(
+          // Keep a readable width for metrics and plugin notes. On a narrow
+          // phone the footer can use the full line below the actions instead.
+          builder: (_, size) =>
+              size.maxWidth < icons.children.length * _button + (trailing == null ? 0 : 8 + 3 * _button)
+              ? Wrap(children: [...icons.children, ?trailing])
+              : row,
+        ),
       ),
     );
   }

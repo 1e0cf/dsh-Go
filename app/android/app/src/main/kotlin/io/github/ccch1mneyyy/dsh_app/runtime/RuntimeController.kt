@@ -447,9 +447,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             try {
                 log("[dsh-app] unpacking runtime ${manifest.runtimeVersion} (${manifest.abi})", "system")
                 val started = System.currentTimeMillis()
-                if (installer.rootfs.exists() &&
-                    !DshProcess(app, manifest, installer.rootfs, this).killStrays()) {
-                    throw RuntimeUpgradeBlocked("running")
+                if (installer.rootfs.exists()) {
+                    DshProcess(app, manifest, installer.rootfs, this).reapStrays().requireStoppedForUpgrade()
                 }
                 if (dropKept) log("[dsh-app] installing without what could not be kept", "system")
                 safShare.withRootMutation {

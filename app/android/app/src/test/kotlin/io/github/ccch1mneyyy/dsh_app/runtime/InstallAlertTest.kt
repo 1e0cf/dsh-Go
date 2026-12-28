@@ -19,6 +19,16 @@ class InstallAlertTest {
         assertThrows(RuntimeUpgradeBlocked::class.java) { Phase.INSTALLED.needsUnpack(true, false, true) }
     }
 
+    @Test fun anIncompleteProcessScanIsNotReportedAsALiveEngine() {
+        DshProcess.CleanupResult(complete = true, ownedRemaining = false).requireStoppedForUpgrade()
+        for ((owned, reason) in listOf(true to "running", false to "observation_failed")) {
+            val error = assertThrows(RuntimeUpgradeBlocked::class.java) {
+                DshProcess.CleanupResult(complete = false, ownedRemaining = owned).requireStoppedForUpgrade()
+            }
+            assertEquals("runtime_upgrade_blocked:$reason", error.message)
+        }
+    }
+
     @Test fun saysReadyOrStoppedToSomeoneWhoLeft() {
         assertEquals(InstallAlert.READY, InstallAlert.choose(ok = true, inForeground = false, notificationsEnabled = true))
         assertEquals(InstallAlert.FAILED, InstallAlert.choose(ok = false, inForeground = false, notificationsEnabled = true))

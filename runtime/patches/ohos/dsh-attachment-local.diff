@@ -227,8 +227,7 @@
 +	}
  	return {
  		variantId,
-@@ -1086,4 +1186,12 @@
- 		this.imageCompressionConcurrency = compressionConcurrency;
+@@ -1087,3 +1187,15 @@
  		this.compression = new CompressionLimiter(compressionConcurrency);
 +		if (useOhosImageCodec) {
 +			const owner = { active: true };
@@ -239,8 +238,12 @@
 +			});
 +		}
  	}
++	isAttachmentError(error) {
++		if (useOhosImageCodec && error instanceof AttachmentError && error.code === "OHOS_IMAGE_CODEC_UNAVAILABLE") return true;
++		return super.isAttachmentError(error);
++	}
  	async validateImage(input) {
-@@ -1124,6 +1232,10 @@
+@@ -1124,6 +1236,10 @@
  	requestVersion(ref, target, stored, signal) {
  		signal?.throwIfAborted();
 -		const variantId = requestImageVariantId(ref, target, this.requestImageResizePolicy);
@@ -253,7 +256,7 @@
 +		}) : String(requestImageVariantId(ref, target, this.requestImageResizePolicy));
  		let operation = this.requestInflight.get(key);
  		if (operation?.controller.signal.aborted) {
-@@ -1133,5 +1245,7 @@
+@@ -1133,5 +1249,7 @@
  		if (operation === void 0) {
  			const shared = new SharedRequest((sharedSignal) => this.compression.run(async () => {
 -				return await readRequestImageFile(this.cacheRoot, stored ?? await this.readImage(ref, sharedSignal), target, this.requestImageResizePolicy, sharedSignal);

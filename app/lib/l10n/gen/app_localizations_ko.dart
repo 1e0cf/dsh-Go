@@ -1745,6 +1745,9 @@ class L10nKo extends L10n {
   String get activityTipOhosWidget => '컴패니언 하우스 홈 화면 카드를 추가해 한 번에 들어가요';
 
   @override
+  String get activityChannelQuotaUnsupported => '이 채널에서는 잔액 조회를 지원하지 않습니다.';
+
+  @override
   String get agentApiKeyUseAccount => '계정으로 로그인';
 
   @override
@@ -7908,6 +7911,21 @@ class L10nKo extends L10n {
   String chatHtmlFixMessage(String title, String errors) {
     return '웹페이지 \'$title\' 실행 중 오류가 발생했어요:\n$errors\n오류를 수정한 뒤 전체 HTML을 다시 보내 주세요.';
   }
+
+  @override
+  String get chatPasteImage => '이미지 붙여넣기';
+
+  @override
+  String get chatMarkRegion => '영역 강조';
+
+  @override
+  String get chatMarkRegionHint => '빨간 상자의 모서리나 가장자리를 드래그하세요. 전체 이미지가 전송됩니다.';
+
+  @override
+  String get chatPreviousPrompt => '이전 질문으로 이동';
+
+  @override
+  String get chatIncompleteToolCall => '모델이 불완전한 도구 호출 표시만 반환했습니다. 답변을 다시 생성할 수 있습니다.';
 
   @override
   String get commonCancel => '취소';
@@ -14933,7 +14951,7 @@ class L10nKo extends L10n {
   String get fileUploadToHost => '컴퓨터로 파일 전송';
 
   @override
-  String get fileUploadToHostHint => '컴퓨터의 이 채팅 워크스페이스로 압축 없이 원본 그대로 보내요';
+  String get fileUploadToHostHint => '원본 파일을 압축하지 않고 컴퓨터의 이 채팅 워크스페이스 최상위 폴더에 저장해요';
 
   @override
   String fileUploadProgress(int done, int total, String name) {
@@ -17351,6 +17369,9 @@ class L10nKo extends L10n {
 
   @override
   String get whaleIslandCardVerseSakuraLoft => '차가 반쯤 식어 가는 동안에도\n꽃잎은 계속 흩날려요.';
+
+  @override
+  String get themeApplyFontToUiAndTavern => '화면과 태번에도 이 글꼴 사용';
 
   @override
   String get iosSaveToFiles => '\'파일\'에 저장';
@@ -22085,6 +22106,16 @@ class L10nKo extends L10n {
 
   @override
   String get phoneIosNeedsSetup => '러너가 준비되지 않았어요. 로컬 엔진과 개발자 환경 설정을 확인해 주세요.';
+
+  @override
+  String get phoneRuntimeUpgradeObservationFailed =>
+      '기존 엔진이 종료되었는지 확인할 수 없어 업데이트를 일시 중지했습니다. 휴대폰을 재시작한 후 다시 시도하세요. 계속 실패하면 진단 정보를 내보내세요. 환경을 초기화하거나 앱을 삭제하지 마세요.';
+
+  @override
+  String get phoneEngineUpdateHint => '로컬 DSH는 앱과 함께 업데이트돼요. 내장 엔진의 변경 사항은 릴리스 노트에서 확인하세요.';
+
+  @override
+  String get phoneEngineBundledVersion => '내장 버전';
 
   @override
   String get phoneTaskResultReady => '작업 완료 · 결과 보기';
@@ -27144,6 +27175,18 @@ class L10nKo extends L10n {
   String get remoteOpenConsoleShort => '웹 콘솔';
 
   @override
+  String get remotePasteSsh => 'SSH 주소 붙여넣기';
+
+  @override
+  String get remoteSshPasteFormat => '비밀번호 없이 user@host:2222 또는 ssh -p 2222 user@host를 붙여넣으세요.';
+
+  @override
+  String get remoteTransportSkipTurn => 'TURN 제외';
+
+  @override
+  String get remoteTransportSkipTurnHint => '다음 연결에서는 LAN이나 P2P로 직접 연결을 시도하고 실패하면 Relay를 사용해요.';
+
+  @override
   String get remotePairEntry => 'QR 코드로 컴퓨터 페어링';
 
   @override
@@ -30773,6 +30816,15 @@ class L10nKo extends L10n {
   String get speechInsecure => '서비스 URL이 HTTPS가 아니라 유출 방지를 위해 키를 전송하지 않아요.';
 
   @override
+  String get speechCallType => '메시지 입력';
+
+  @override
+  String get speechShowInput => '음성 입력 버튼 표시';
+
+  @override
+  String get speechShowCall => '음성 통화 버튼 표시';
+
+  @override
   String starPromptTitle(int hours) {
     String _temp0 = intl.Intl.pluralLogic(
       hours,
@@ -32159,6 +32211,27 @@ class L10nKo extends L10n {
 
   @override
   String get statePasteFailed => '클립보드를 읽지 못했어요. 다시 시도하거나 직접 입력해 주세요';
+
+  @override
+  String get stateFileOutsideWorkspace => '대화 작업 공간 밖에 있는 파일은 읽을 수 없습니다';
+
+  @override
+  String get stateFileAccessDenied => '호스트가 이 파일에 대한 접근을 거부했습니다';
+
+  @override
+  String get stateAttachmentWriteFailed => '엔진에서 첨부 파일을 저장하지 못했습니다. 호스트의 여유 공간과 쓰기 권한을 확인하세요.';
+
+  @override
+  String get stateAttachmentCodecUnavailable => '엔진의 이미지 코덱을 사용할 수 없습니다';
+
+  @override
+  String get stateForumRefused => '포럼 연결이 거부됐어요. 잠시 후 다시 시도하거나 네트워크를 바꿔 보세요.';
+
+  @override
+  String get stateForumTimedOut => '포럼 응답 시간이 초과됐어요. 잠시 후 다시 시도하거나 네트워크를 바꿔 보세요.';
+
+  @override
+  String get stateForumTlsFailed => '포럼에 보안 연결을 설정할 수 없어요.';
 
   @override
   String get systemActionsTitle => '시스템 작업';
@@ -35909,6 +35982,12 @@ class L10nKo extends L10n {
   }
 
   @override
+  String get tavernEditReasoning => '추론 수정';
+
+  @override
+  String get tavernBackgroundBlur => '배경 이미지 흐리게';
+
+  @override
   String get tavernPacks => '플레이 팩';
 
   @override
@@ -39421,6 +39500,10 @@ class L10nKo extends L10n {
 
   @override
   String get webTargetTabMissing => '이 탭을 찾지 못했어요. 관련 플러그인이 꺼져 있을 수 있어요';
+
+  @override
+  String get webSshUnauthorized =>
+      'SSH에 연결했지만 웹 로그인에 실패했어요. 같은 인스턴스의 DSH Web 토큰을 확인하세요. 데스크톱 SSH 토큰은 기본 앱에서만 작동할 수 있어요.';
 
   @override
   String get workshopTitle => '워크숍';

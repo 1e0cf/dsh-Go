@@ -4785,6 +4785,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     final padding = MediaQuery.paddingOf(context);
     final store = _store;
     final showStage = _phase == _Phase.stage && store != null;
+    final voiceEntries = ref.watch(voiceEntriesProvider);
     if (showStage && _stageReady) _queueReplyPresentation();
     final name = _name(l10n);
     // Her conversation on the host, when there is one: a key to it on the bar.
@@ -5191,10 +5192,10 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
                               running: _running,
                               busy: _sending,
                               listening: _voice.active,
-                              voiceAvailable: _voice.available,
+                              voiceAvailable: voiceEntries.input && _voice.available,
                               onSend: _send,
                               onStop: _stop,
-                              onCall: _openCall,
+                              onCall: voiceEntries.call ? _openCall : null,
                               onVoice: () {
                                 // Reaching for the microphone is already doing something.
                                 _acted();

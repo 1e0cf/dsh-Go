@@ -22,6 +22,11 @@ void main() {
     final routes = backend.account.preferredTransports!;
     expect(await c.read(remoteTransportProvider.future), RemoteTransportPreference.automatic);
     final settings = c.read(remoteTransportProvider.notifier);
+    await settings.set(RemoteTransportPreference.skipTurn);
+    expect(await routes(), [RemoteTransportMode.lan, RemoteTransportMode.p2p, RemoteTransportMode.relay]);
+    final reopened = ProviderContainer();
+    addTearDown(reopened.dispose);
+    expect(await reopened.read(remoteTransportProvider.future), RemoteTransportPreference.skipTurn);
     await settings.set(RemoteTransportPreference.turnFirst);
     expect(await routes(), [RemoteTransportMode.turn, RemoteTransportMode.relay]);
     await settings.set(RemoteTransportPreference.relayOnly);

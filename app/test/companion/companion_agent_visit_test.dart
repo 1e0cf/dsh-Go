@@ -11994,6 +11994,33 @@ void main() {
   );
 
   test(
+    'full mode sends an edited persona with the next user message on the same live session',
+    () => HttpOverrides.runWithHttpOverrides(() async {
+      final fixture = await _FirstScreenVisit.open();
+      final visit = fixture.visit;
+      final persona = visit.container.read(companionPersonaProvider.notifier);
+      await persona.ready;
+      await persona.set(const CompanionPersonaSettings(custom: '你喜欢看海。', callMe: '小舟'));
+      await visit.attachment.submit('我们聊聊。');
+      expect((fixture.preparations.single['profile'] as Map)['persona'], contains('你喜欢看海。'));
+      await persona.set(const CompanionPersonaSettings(custom: '你喜欢看星星。', callMe: '小光'));
+      await visit.attachment.submit('继续。');
+      final update = fixture.preparations.last;
+      expect(fixture.peer.prompts.map((p) => p.session).toSet(), hasLength(1));
+      expect(fixture.peer.prompts.map((p) => p.text), ['我们聊聊。', '继续。']);
+      expect(update['requestId'], fixture.peer.prompts.last.requestId);
+      expect(update['expectedProfileRevision'], 1);
+      final profile = update['profile'] as Map;
+      expect(profile['persona'], contains('你喜欢看星星。'));
+      expect(profile['persona'], isNot(contains('你喜欢看海。')));
+      expect(profile['callMe'], '小光');
+      await visit.attachment.submit('还有呢？');
+      expect(fixture.preparations.last.containsKey('profile'), isFalse);
+      expect(visit.ui.failures, isEmpty);
+    }, _Loopback()),
+  );
+
+  test(
     'failed phone preparation leaves first-binding screen history unsent and is not replayed on retry',
     () => HttpOverrides.runWithHttpOverrides(() async {
       var preparations = 0;

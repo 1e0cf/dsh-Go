@@ -652,5 +652,10 @@
         "type": "String"
       }
     }
-  }
+  },
+  "chatPasteImage": "Paste image",
+  "chatMarkRegion": "Highlight area",
+  "chatMarkRegionHint": "Drag an edge or corner of the red box. The whole image will be sent.",
+  "chatPreviousPrompt": "Jump to previous prompt",
+  "chatIncompleteToolCall": "The model returned only incomplete tool call markers. You can regenerate the reply."
 }

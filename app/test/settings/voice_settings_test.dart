@@ -92,6 +92,25 @@ void main() {
       expect((await container.read(callSettingsProvider.notifier).ready()).idleMinutes, 10);
     });
 
+    testWidgets('the input and call buttons can be hidden independently without losing voice settings', (tester) async {
+      await page(tester, 'android', height: 2400);
+      final prefs = await SharedPreferences.getInstance();
+      final input = find.byKey(const ValueKey('speech-show-input'));
+      final calls = find.byKey(const ValueKey('speech-show-call'));
+      await tester.tap(input);
+      await tester.pumpAndSettle();
+      expect(find.text(zh.voiceHoldEmptyField), findsNothing);
+      expect(find.byKey(const ValueKey('speech-call-background')), findsOneWidget);
+      await tester.tap(calls);
+      await tester.pumpAndSettle();
+      expect(prefs.getString('speech_call_v1'), contains('"showInput":false'));
+      expect(prefs.getString('speech_call_v1'), contains('"showCall":false'));
+      await tester.tap(input);
+      await tester.pumpAndSettle();
+      expect(find.text(zh.voiceHoldEmptyField), findsOneWidget);
+      expect(prefs.getString('speech_call_v1'), contains('"showCall":false'));
+    });
+
     testWidgets('long press on an empty draft can be disabled independently of recognition', (tester) async {
       await page(tester, 'android');
       final container = ProviderScope.containerOf(tester.element(find.byType(VoiceSettingsPage)));

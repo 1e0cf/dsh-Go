@@ -54,6 +54,14 @@ class SpeechChannelContract(unittest.TestCase):
         self.assertTrue({'open', 'write', 'callStart'} <= dart_methods)
         self.assertFalse(dart_methods - ios_methods, sorted(dart_methods - ios_methods))
 
+    def test_image_paste_uses_the_ios_files_channel(self):
+        dart = (ROOT / 'app/lib/state/artifacts.dart').read_text()
+        swift = (ROOT / 'app/ios/Runner/DshPlugin.swift').read_text()
+        self.assertIn("invokeMethod<Uint8List>('pasteImage'", dart)
+        native = swift.split('private final class FilesChannel:', 1)[1].split('private final class MediaChannel', 1)[0]
+        self.assertIn('case "pasteImage":', native)
+        self.assertIn('ShareChannel.pasteImage(from: UIPasteboard.general.itemProviders', native)
+
     def test_gallery_video_save_has_a_native_handler(self):
         dart = (ROOT / 'app/lib/media/gallery.dart').read_text()
         swift = (ROOT / 'app/ios/Runner/DshPlugin.swift').read_text()

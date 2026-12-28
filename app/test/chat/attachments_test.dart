@@ -125,6 +125,43 @@ void main() {
       expect(harness.controllers['s1']!.sent, isEmpty);
     });
 
+    testWidgets('highlighting keeps the whole image and only marks the draft copy', (tester) async {
+      final bytes = img.encodePng(img.Image(width: 120, height: 80, numChannels: 4));
+      final original = DraftAttachment.sniff('page.png', bytes);
+      final harness = ChatHarness(session: 's1')..picker.images = [original];
+      await pumpScreen(tester, harness);
+      await attachFrom(tester, '相册');
+      await tester.tap(find.bySemanticsLabel('图片').first);
+      await pumpFrames(tester);
+      await tester.tap(find.text('裁剪'));
+      await pumpFrames(tester);
+      final box = find.byKey(const ValueKey('draft-crop'));
+      for (var i = 0; i < 30 && box.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump();
+      }
+      final rect = tester.getRect(box);
+      await tester.dragFrom(rect.centerRight - const Offset(2, 0), Offset(-rect.width / 2, 0));
+      await tester.pump();
+      await tester.tap(find.text('框选重点'));
+      await tester.pump();
+      await tester.tap(find.text('完成'));
+      for (var i = 0; i < 30 && box.evaluate().isNotEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await pumpFrames(tester);
+      }
+      await pumpFrames(tester);
+      final edited = img.decodePng(tester.widget<ComposerTray>(find.byType(ComposerTray)).items.single.bytes)!;
+      expect((edited.width, edited.height), (120, 80));
+      expect(
+        [for (var x = 57; x <= 63; x++) edited.getPixel(x, 40)].any((p) => p.r > 180 && p.g < 100 && p.a > 0),
+        isTrue,
+      );
+      expect(edited.getPixel(90, 40).a, 0);
+      expect(img.decodePng(original.bytes)!.getPixel(60, 40).a, 0);
+      expect(harness.controllers['s1']!.sent, isEmpty);
+    });
+
     testWidgets('an attachment alone can be sent, and the tray empties', (tester) async {
       final harness = ChatHarness(session: 's1')..picker.images = [DraftAttachment.sniff('cat.png', tinyPng)];
       await pumpScreen(tester, harness);
@@ -189,6 +226,19 @@ void main() {
       await attachFrom(tester, '拍照');
       expect(harness.picker.calls, ['camera']);
       expect(find.byType(ComposerTray), findsNothing);
+    });
+
+    testWidgets('cold start advertises image insertion before the engine connects', (tester) async {
+      final harness = ChatHarness(connected: false);
+      await pumpScreen(tester, harness);
+      final field = find.byType(TextField);
+      await tester.showKeyboard(field);
+      expect(tester.testTextInput.setClientArgs?['contentCommitMimeTypes'], contains('image/png'));
+      final editable = tester.state<EditableTextState>(find.byType(EditableText));
+      editable.insertContent(KeyboardInsertedContent(mimeType: 'image/png', uri: 'content://clip', data: tinyPng));
+      await tester.pump();
+      final tray = tester.widget<ComposerTray>(find.byType(ComposerTray));
+      expect(tray.items.single.bytes, tinyPng);
     });
 
     testWidgets('disconnected: the ＋ is disabled', (tester) async {

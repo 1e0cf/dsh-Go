@@ -52,5 +52,6 @@
       }
     }
   },
-  "webTargetTabMissing": "没找到这个标签页，可能它的插件没开"
+  "webTargetTabMissing": "没找到这个标签页，可能它的插件没开",
+  "webSshUnauthorized": "SSH 已连接，但网页版未能登录。请核对同一实例的 DSH Web 登录令牌。桌面端的 SSH 令牌可能只适用于原生界面。"
 }

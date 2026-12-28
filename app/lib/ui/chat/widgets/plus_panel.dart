@@ -30,6 +30,7 @@ import '../../../plugins/seams/seat_state.dart' show webBootProvider;
 import '../../../runtime/runtime_state.dart';
 import '../../../state/agents_state.dart';
 import '../../../state/android_features.dart';
+import '../../../state/artifacts.dart' show FilesChannel;
 import '../../../state/attachments.dart';
 import '../../../state/chat_state.dart';
 import '../../../state/commands_state.dart';
@@ -55,7 +56,7 @@ import '../../theme/theme.dart';
 import '../new_chat_options.dart' show newChatPermissionProvider;
 
 /// Where a picked attachment comes from.
-enum AttachSource { gallery, camera, files }
+enum AttachSource { gallery, camera, files, clipboard }
 
 /// Android's photo picker can return a URI the provider then refuses to
 /// open (#3300). Offer the independent Files picker for a fresh selection.
@@ -67,6 +68,21 @@ Future<PickedAttachments> pickChatAttachments(
   required int heldBytes,
   required bool Function() current,
 }) async {
+  if (source == AttachSource.clipboard) {
+    try {
+      final picture = pastedPicture(await const FilesChannel().pasteImage(maxImageBytes));
+      return picture == null
+          ? PickedAttachments(const [], problem: appL10n.chatReadImageFailed)
+          : PickedAttachments([picture]);
+    } on PlatformException catch (e) {
+      return PickedAttachments(
+        const [],
+        problem: e.code == 'too_large'
+            ? appL10n.stateAttachmentImageLimit(appL10n.fileImageName)
+            : appL10n.statePasteFailed,
+      );
+    }
+  }
   if (source == AttachSource.camera) return PickedAttachments([?await picker.takePhoto()]);
   if (source == AttachSource.gallery) {
     try {
@@ -293,26 +309,34 @@ class _PlusRoot extends ConsumerWidget {
       children: [
         plusSourceTiles(context, files: files, generate: generate, call: call),
         _PluginTools(dsh: dsh, backend: backend),
-        if (commands case final commands?)
+        if (wordsForIos || commands != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(PlusPanelMetrics.side, 12, PlusPanelMetrics.side, 0),
             child: Wrap(
               spacing: PlusPanelMetrics.gap,
               children: [
-                ActionChip(
-                  label: Text('/ ${l10n.activitySlashCommands}'),
-                  onPressed: () => Navigator.pop(context, const SlashChoice('/')),
-                ),
-                for (final name in [
-                  for (final c in commands)
-                    if (c.kind == SlashCommandKind.host && (c.name == 'plan' || c.name == 'goal')) c.name,
-                  ?compactCommandName(commands),
-                ])
+                if (wordsForIos)
                   ActionChip(
-                    key: ValueKey('plus-slash-$name'),
-                    label: Text('/$name'),
-                    onPressed: () => Navigator.pop(context, SlashChoice('/$name ')),
+                    avatar: const Icon(AppIcons.paste, size: 18),
+                    label: Text(l10n.chatPasteImage),
+                    onPressed: () => Navigator.pop(context, const AttachChoice(AttachSource.clipboard)),
                   ),
+                if (commands case final commands?) ...[
+                  ActionChip(
+                    label: Text('/ ${l10n.activitySlashCommands}'),
+                    onPressed: () => Navigator.pop(context, const SlashChoice('/')),
+                  ),
+                  for (final name in [
+                    for (final c in commands)
+                      if (c.kind == SlashCommandKind.host && (c.name == 'plan' || c.name == 'goal')) c.name,
+                    ?compactCommandName(commands),
+                  ])
+                    ActionChip(
+                      key: ValueKey('plus-slash-$name'),
+                      label: Text('/$name'),
+                      onPressed: () => Navigator.pop(context, SlashChoice('/$name ')),
+                    ),
+                ],
               ],
             ),
           ),

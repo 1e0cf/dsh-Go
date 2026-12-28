@@ -18,6 +18,7 @@ import '../common/brief_notice.dart';
 String speechErrorText(L10n l10n, Object error, {bool listening = false}) => switch (error) {
   ReadAloudNotSetUp() => l10n.speechNotSetUp,
   CallSendFailed() => l10n.speechCallSendFailed,
+  CallNotHeard() => l10n.speechNotHeard,
   DeepSeekSpeechError(:final failure) => switch (failure) {
     DeepSeekSpeechFailure.noCredential => l10n.speechNoCredential,
     DeepSeekSpeechFailure.accountUnusable => l10n.speechAccountUnusable,

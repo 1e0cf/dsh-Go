@@ -102,7 +102,7 @@ const _sections = {
 /// than one way in; the name is the same).
 const _aliases = {
   SettingsPageId.phone: {'page:background'},
-  SettingsPageId.engine: {'page:background', 'page:diagnostics'},
+  SettingsPageId.engine: {'page:background', 'page:diagnostics', 'update-check'},
 };
 
 /// Pumps the page in Chinese, checks it, then again in English.
