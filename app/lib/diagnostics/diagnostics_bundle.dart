@@ -281,6 +281,8 @@ Future<DiagnosticsSnapshot> collectDiagnostics(
       ? await attempt(channel.appProcessMemory, const <String, int>{})
       : const <String, int>{};
   final native = await attempt(channel.info, const NativeDiagnostics());
+  final ios = native.device['platform'] == 'ios';
+  final protection = ios ? await attempt(bridge.backgroundProtection, null) : null;
   final phone = await attempt(() => ref.read(phoneChannelProvider).status(), const PhoneStatus.notReady());
   // The log file outlives the app process; the in-memory log is the
   // fallback (and what tests see).
@@ -290,7 +292,8 @@ Future<DiagnosticsSnapshot> collectDiagnostics(
   }
   if (engineLog.isEmpty) engineLog = logs;
   final status = runtime.status;
-  final failureLog = status.failure != null || status.mainFailure != null
+  // iOS saves the last failed run's tail, but has no Android failure card.
+  final failureLog = ios || status.failure != null || status.mainFailure != null
       ? await attempt(bridge.failureLog, const <String>[])
       : const <String>[];
 
@@ -303,7 +306,16 @@ Future<DiagnosticsSnapshot> collectDiagnostics(
     appProcessMemory: memory,
     phone: phone,
     connection: ref.read(connectionDiagnosticsProvider).snapshot,
-    performance: performanceDiagnostics(ref),
+    performance: {
+      ...performanceDiagnostics(ref),
+      if (protection != null && protection.supported)
+        'iosBackgroundProtection': {
+          'audioEnabled': protection.audioEnabled,
+          'audioActive': protection.audioActive,
+          'locationEnabled': protection.locationEnabled,
+          'locationActive': protection.locationActive,
+        },
+    },
     voiceMode: await attempt(() => ref.read(voiceSettingsProvider.notifier).ready(), VoiceMode.auto),
     engineLog: engineLog,
     failureLog: failureLog,

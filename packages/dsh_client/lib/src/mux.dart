@@ -163,6 +163,9 @@ class DshMux {
   DshConnectionState get state => _state;
   Stream<DshConnectionState> get states => _states.stream;
 
+  /// A reconnect can also be opening the socket or waiting for the host's ready frame.
+  bool get waitingToRetry => _link == null && (_backoffTimer?.isActive ?? false);
+
   /// Parsed `$events` items after `ready` (broadcast; not replayed).
   Stream<HostEvent> get hostEvents => _hostEvents.stream;
   Stream<MuxEventReceipt> get hostEventReceipts => _hostReceipts.stream;
@@ -349,7 +352,7 @@ class DshMux {
 
   void _ensureConnecting() {
     if (_closed || _connecting != null || _link != null) return;
-    if (_backoffTimer?.isActive ?? false) return;
+    if (waitingToRetry) return;
     _connecting = _connectOnce().whenComplete(() => _connecting = null);
   }
 
