@@ -3,6 +3,8 @@
 // composer, a working capsule keeps its size; the status line's mark is
 // concentric with its left end; a panel card keeps the page's gutters.
 
+import 'dart:ui' show SemanticsAction;
+
 import 'package:dsh_app/plugins/native/native_model.dart';
 import 'package:dsh_app/ui/plugins/native/composer_capsules.dart';
 import 'package:dsh_app/ui/plugins/native/composer_strip.dart';
@@ -49,6 +51,56 @@ void expectClose(double actual, double expected, String what) =>
 void main() {
   setUpAll(loadTestFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('usage updates replace digits in place without fading the status line', (tester) async {
+    usePhoneView(tester);
+    final bridge = FakeBridge(contributions([usagePlugin()]));
+    await tester.pumpWidget(bed(bridge));
+    await pumpFrames(tester);
+    final sub = bridge.socket.subOf('cost')!['sub'];
+    var rev = 0;
+    for (final value in ['20.7M', '21M', '21.1M']) {
+      final text = '本对话 $value · 今日 489M';
+      bridge.socket.push({
+        't': 'data',
+        'sub': sub,
+        'rev': '${++rev}',
+        'data': {'text': text},
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      final line = find.descendant(of: find.byType(ComposerStrip), matching: find.textContaining('本对话'));
+      expect(line, findsOneWidget);
+      expect(tester.widget<Text>(line).data, text);
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+  });
+
+  testWidgets('the strip and capsule expose the same tap to screen readers', (tester) async {
+    final taps = <String>[];
+    await tester.pumpWidget(
+      testApp(
+        Scaffold(
+          body: Column(
+            children: [
+              ComposerStrip(package: 'usage', title: '用量', text: '今日 21M', onTap: () => taps.add('strip')),
+              ComposerCapsule(
+                item: CapsuleItem(id: 'q', label: '打开', onTap: () => taps.add('item')),
+                onTap: () => taps.add('override'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    for (final label in ['用量 今日 21M', '打开']) {
+      final node = tester.getSemantics(find.bySemanticsLabel(label));
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pump();
+    }
+    expect(taps, ['strip', 'override']);
+  });
 
   for (final scale in [1.0, 1.3]) {
     testWidgets('capsules: equal insets, centred content, aligned row (text ×$scale)', (tester) async {

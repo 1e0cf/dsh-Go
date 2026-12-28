@@ -95,6 +95,11 @@ sealed class PlusChoice {
   const PlusChoice();
 }
 
+final class AutoReadChoice extends PlusChoice {
+  const AutoReadChoice(this.enabled);
+  final bool enabled;
+}
+
 /// A tile that picks an attachment.
 final class AttachChoice extends PlusChoice {
   const AttachChoice(this.source);
@@ -153,6 +158,7 @@ Future<PlusChoice?> showPlusPanel(
   bool files = true,
   bool generate = false,
   bool call = false,
+  bool? autoRead,
   String? sessionId,
   ContextUse contextUse = (fraction: null, used: null, window: null),
   bool dsh = true,
@@ -169,6 +175,7 @@ Future<PlusChoice?> showPlusPanel(
             files: files,
             generate: generate,
             call: call,
+            autoRead: autoRead,
             sessionId: sessionId,
             contextUse: contextUse,
             dsh: dsh,
@@ -199,6 +206,7 @@ class _PlusRoot extends ConsumerWidget {
     required this.files,
     required this.generate,
     required this.call,
+    this.autoRead,
     required this.sessionId,
     required this.contextUse,
     this.dsh = true,
@@ -208,6 +216,7 @@ class _PlusRoot extends ConsumerWidget {
   final bool files;
   final bool generate;
   final bool call;
+  final bool? autoRead;
   final String? sessionId;
   final ContextUse contextUse;
   final bool dsh;
@@ -270,7 +279,7 @@ class _PlusRoot extends ConsumerWidget {
         _PluginTools(dsh: dsh, backend: backend),
         if (sessionId != null || contextUse.fraction != null || team) ...[
           const SizedBox(height: 16),
-          _ThisChatCard(sessionId: dsh ? sessionId : null, contextUse: contextUse, team: team),
+          _ThisChatCard(sessionId: dsh ? sessionId : null, contextUse: contextUse, team: team, autoRead: autoRead),
         ],
         if (phoneOn) ...[const SizedBox(height: 24), const _PhoneCard()],
         if (dsh &&
@@ -377,7 +386,9 @@ class PlusTile extends StatelessWidget {
 
 /// 本对话: context usage, and for DSH the preset, plan mode and team.
 class _ThisChatCard extends ConsumerWidget {
-  const _ThisChatCard({required this.sessionId, required this.contextUse, required this.team});
+  const _ThisChatCard({required this.sessionId, required this.contextUse, required this.team, this.autoRead});
+
+  final bool? autoRead;
 
   final String? sessionId;
   final ContextUse contextUse;
@@ -412,6 +423,18 @@ class _ThisChatCard extends ConsumerWidget {
             onTap: () => SheetNavigator.of(context).push((_) => SessionPermissionPage(sessionId: sessionId)),
           ),
           PlanModeRow(sessionId: sessionId),
+          if (autoRead case final enabled?)
+            ListPageRow(
+              title: l10n.speechAutoRead,
+              subtitle: l10n.speechAutoReadHint,
+              subtitleMaxLines: 4,
+              onTap: () => Navigator.pop(context, AutoReadChoice(!enabled)),
+              trailing: Switch.adaptive(
+                value: enabled,
+                onChanged: (value) => Navigator.pop(context, AutoReadChoice(value)),
+              ),
+              chevron: false,
+            ),
         ],
         if (team)
           ListPageRow(

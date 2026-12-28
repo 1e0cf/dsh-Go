@@ -12,6 +12,7 @@
 //   播放声音 (a clip with sound only)          ◉     │
 //   更换图片或视频                         ›     ┘
 //   预览                                     ›
+//   启动时播放                               ◉
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -142,6 +143,12 @@ class _LaunchScreenSectionState extends ConsumerState<LaunchScreenSection> {
         SettingsTile(
           title: l10n.launchPreview,
           onTap: () => unawaited(showLaunchPreview(context, custom: on ? custom : null)),
+        ),
+        SettingsSwitchTile(
+          key: const ValueKey('launch-play-on-startup'),
+          title: l10n.launchPlayOnStartup,
+          value: ref.watch(launchPlaybackProvider).value ?? true,
+          onChanged: (play) => unawaited(ref.read(launchPlaybackProvider.notifier).setEnabled(play)),
         ),
       ],
     );

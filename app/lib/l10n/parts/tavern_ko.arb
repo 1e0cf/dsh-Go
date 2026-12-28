@@ -362,6 +362,8 @@
   "tavernTextNormal": "보통",
   "tavernTextFast": "빠르게",
   "tavernTextInstant": "즉시",
+  "tavernVnHoldPage": "비주얼 노벨에서 전송 후 현재 페이지 유지",
+  "tavernVnHoldPageHint": "페이지를 넘겨 계속 읽거나 건너뛰기를 눌러 최신 메시지로 이동하세요.",
   "tavernVnAuto": "자동",
   "tavernVnSkip": "건너뛰기",
   "tavernStage": "무대",

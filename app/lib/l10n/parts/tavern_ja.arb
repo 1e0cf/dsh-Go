@@ -362,6 +362,8 @@
   "tavernTextNormal": "標準",
   "tavernTextFast": "速い",
   "tavernTextInstant": "即時",
+  "tavernVnHoldPage": "ビジュアルノベルで送信後も今のページに留まる",
+  "tavernVnHoldPageHint": "ページをめくって読み進めるか、「スキップ」で最新のメッセージへ移動します。",
   "tavernVnAuto": "オート",
   "tavernVnSkip": "スキップ",
   "tavernStage": "ステージ",

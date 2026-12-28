@@ -577,10 +577,30 @@ internal object ScreenWindow {
     /** Height ÷ width of a background screen whose shape isn't known yet (a 9 : 20 phone). */
     const val DEFAULT_ASPECT = 20f / 9f
 
+    /** Two 40dp controls and the footer insets remain available at the smallest size. */
+    const val MIN_DP = 96
+
+    class Pinch(val startWidth: Int, private val startSpan: Float) {
+        var width = startWidth
+            private set
+
+        fun move(span: Float) {
+            width = (startWidth * (span / startSpan)).roundToInt().coerceAtLeast(1)
+        }
+    }
+
+    private fun ratio(aspect: Float): Float =
+        if (aspect.isFinite() && aspect > 0.5f && aspect < 4f) aspect else DEFAULT_ASPECT
+
+    /** Fit a user-selected picture in the safe rectangle left after the frame and controls. */
+    fun fitWidth(width: Int, minWidth: Int, roomW: Int, roomH: Int, aspect: Float): Int {
+        val limit = minOf(roomW, (roomH / ratio(aspect)).roundToInt())
+        return width.coerceIn(minWidth, maxOf(minWidth, limit))
+    }
+
     /** The view's height for [widthPx] at the frame's [aspect] (height ÷ width), within [maxPx]. */
     fun viewHeight(widthPx: Int, aspect: Float, maxPx: Int): Int {
-        val a = if (aspect.isFinite() && aspect > 0.5f && aspect < 4f) aspect else DEFAULT_ASPECT
-        return (widthPx * a).roundToInt().coerceAtMost(maxPx).coerceAtLeast(widthPx / 2)
+        return (widthPx * ratio(aspect)).roundToInt().coerceAtMost(maxPx).coerceAtLeast(widthPx / 2)
     }
 
     /** The window's left: against [side] of the safe area, [edge] px in. */

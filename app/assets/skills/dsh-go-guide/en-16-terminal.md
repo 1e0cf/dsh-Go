@@ -22,6 +22,10 @@ The key row above the keyboard sends the terminal's common control keys, such as
 
 Tap the terminal to reopen the on-screen keyboard, or choose **More**, then **Show keyboard**. Long-press and drag on terminal text to select a range, then tap **Copy**. To paste clipboard text into the current terminal without selecting any text, choose **More**, then **Paste**.
 
+To copy across screens, choose **More**, then **Select text** on the current terminal. Scroll to select text or tap **Copy all**. This view keeps a snapshot of the available scrollback, so new output in the terminal leaves your selection intact.
+
+To copy across screens, choose **More**, then **Select text** on the current terminal. Scroll to select text or tap **Copy all**. This view keeps a snapshot of the available scrollback, so new output in the terminal leaves your selection intact.
+
 ## Notes
 
 - Commands run as the host's user and can read and write files there; the app doesn't ask you to confirm each command.

@@ -13,10 +13,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/app_mode_state.dart';
+import '../../state/companion_appearance_state.dart';
 import '../../state/slim_mode_state.dart';
 import '../../state/ui_mode_state.dart';
 import '../common/app_sheet.dart';
 import '../common/sheet_title_bar.dart';
+import '../companion/companion_backdrop.dart';
 import '../companion/companion_page.dart';
 import '../settings/settings_widgets.dart';
 import '../shell/page_frame.dart';
@@ -39,13 +41,18 @@ const _modeRoutePrefix = 'mode:';
 void openAppMode(BuildContext context, AppMode mode) {
   final navigator = Navigator.of(context);
   final closing = navigator.canPop();
+  final openingColor = mode == AppMode.companion
+      ? companionRoomThemeOf(context, ProviderScope.containerOf(context, listen: false).read(companionAppearanceProvider))
+            .extension<DshSurfaces>()!
+            .backdropBottom
+      : null;
   navigator.popUntil((route) => route.isFirst);
   if (mode == AppMode.work) {
     feelAppMode(mode);
     return;
   }
-  // The wave pictures the page under it as it starts: let the sheet and any page leave first.
-  final settle = closing ? AppMotion.of(context, AppMotion.emphasized) : Duration.zero;
+  // Only a wave that captures the page below needs to wait for the sheet to leave.
+  final settle = closing && openingColor == null ? AppMotion.of(context, AppMotion.emphasized) : Duration.zero;
   unawaited(
     Future<void>.delayed(settle, () {
       if (!navigator.mounted) return;
@@ -54,6 +61,7 @@ void openAppMode(BuildContext context, AppMode mode) {
       unawaited(
         navigator.push(
           DistortionWaveRoute<void>(
+            openingColor: openingColor,
             settings: RouteSettings(name: '$_modeRoutePrefix${mode.name}'),
             // Quieter colour fringes than the author's 0.78: the words behind the front stay legible.
             style: DistortionWaveStyle.vertical.copyWith(aberration: 0.35),

@@ -178,6 +178,7 @@
   "phoneDndWirelessDebuggingStep": "Conéctate a Wi-Fi y activa \"Depuración inalámbrica\" en Opciones de desarrollador (normalmente en \"Sistema\" o \"Ajustes adicionales\").",
   "phoneDndStartPairingStep": "Vuelve aquí y toca \"Iniciar emparejamiento\"; DSH enviará una notificación.",
   "phoneDndGetPairingCodeStep": "En \"Depuración inalámbrica\", toca \"Emparejar dispositivo con código de emparejamiento\" y anota el código de 6 dígitos.",
+  "phoneAdbMissingCodeHint": "Si el sistema no ofrece un código de emparejamiento, este método no está disponible. El puerto de conexión de la pantalla de depuración inalámbrica no sustituye al código.",
   "phoneDndEnterPairingCodeStep": "Despliega la barra de notificaciones, escribe el código en la notificación de DSH y toca \"Conectar\" al completarse el emparejamiento.",
   "phoneDndStartPairing": "Iniciar emparejamiento",
   "phoneDndPairingNotificationSent": "Notificación enviada; obtén el código en \"Depuración inalámbrica\"",

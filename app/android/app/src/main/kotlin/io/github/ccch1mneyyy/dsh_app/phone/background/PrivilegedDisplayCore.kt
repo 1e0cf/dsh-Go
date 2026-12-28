@@ -20,6 +20,7 @@ import io.github.ccch1mneyyy.dsh_app.phone.a11y.ImageGeometry
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.ImageObservation
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.VisualFrame
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.ScreenFormat
+import io.github.ccch1mneyyy.dsh_app.phone.a11y.hasInputError
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.Box
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.NativeReadObservation
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.SubtreeRead
@@ -600,9 +601,17 @@ class PrivilegedDisplayCore internal constructor(
 
     private fun handoffRoot(id: Int): OwnedTaskHandoff.Root? {
         val rows = rootTaskInfos(id, allowRemoved = false)
-        val row = rows.singleOrNull { rootTaskInfoType.getField("isFocused").getBoolean(it) } ?: return null
-        if (rootTaskInfoType.getField("displayId").getInt(row) != id ||
-            !rootTaskInfoType.getField("isVisible").getBoolean(row)) return null
+        val row = OwnedTaskHandoff.source(rows,
+            focused = { rootTaskInfoType.getField("isFocused").getBoolean(it) },
+            visible = { rootTaskInfoType.getField("isVisible").getBoolean(it) }) { candidate ->
+            // A visible leaf alone is not evidence of being on top. Cross-check this display's
+            // running task before using the no-focus fallback.
+            val top = foregroundTask() ?: return@source false
+            top.taskId == rootTaskInfoType.getField("taskId").getInt(candidate) &&
+                top.topActivity == rootTaskInfoType.getField("topActivity").get(candidate) &&
+                top.javaClass.getField("token").get(top) == rootTaskInfoType.getField("token").get(candidate)
+        } ?: return null
+        if (rootTaskInfoType.getField("displayId").getInt(row) != id) return null
         val task = rootTaskInfoType.getField("taskId").getInt(row)
         val user = rootTaskInfoType.getField("userId").getInt(row)
         val pkg = (rootTaskInfoType.getField("topActivity").get(row) as? ComponentName)?.packageName
@@ -2048,6 +2057,7 @@ class PrivilegedDisplayCore internal constructor(
         val states = ArrayList<String>()
         // l10n:keep privileged screen protocol
         if (node.isFocused) states.add("已聚焦")
+        if (!password && !secret && node.hasInputError()) states.add(ScreenFormat.INVALID_FIELD)
         // l10n:keep privileged screen protocol
         if (node.isSelected) states.add("已选")
         // l10n:keep privileged screen protocol

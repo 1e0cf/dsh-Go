@@ -6966,6 +6966,15 @@ class L10nJa extends L10n {
   String get chatTakePhoto => '写真を撮る';
 
   @override
+  String get chatCrop => '切り抜き';
+
+  @override
+  String get chatCropHint => '辺や角をドラッグしてサイズを変更し、内側をドラッグして移動します。';
+
+  @override
+  String get chatCropStaticOnly => '静止画のみ切り抜けます';
+
+  @override
   String get chatAddAttachment => '画像またはファイルを追加';
 
   @override
@@ -7233,6 +7242,9 @@ class L10nJa extends L10n {
   String get chatMovedToDeepSeekAccount => 'APIキーがないため、DeepSeekアカウントに切り替えました';
 
   @override
+  String get chatReasoningOnly => 'モデルは思考内容だけを返し、回答本文はありませんでした。';
+
+  @override
   String get chatOutputLimitReached => '1回あたりの出力上限に達しました';
 
   @override
@@ -7402,6 +7414,9 @@ class L10nJa extends L10n {
   String get chatErrModelConnection => 'モデルサービスに接続できませんでした';
 
   @override
+  String get chatErrTooManyTools => 'ツール数が接続先の上限を超えました。MCP ツールを「必要なときに読み込む」にするか、不要なツールを無効にしてください。';
+
+  @override
   String get chatErrModelEmpty => 'モデルから内容が返りませんでした';
 
   @override
@@ -7412,6 +7427,9 @@ class L10nJa extends L10n {
 
   @override
   String get chatSwitchModel => 'モデルを変更';
+
+  @override
+  String get chatErrAttachmentGone => '元の添付ファイルが使えません。もう一度添付してください。';
 
   @override
   String get chatErrTurn => 'このターンでエラーが発生しました';
@@ -8679,6 +8697,10 @@ class L10nJa extends L10n {
 
   @override
   String get companionHostModelUnavailable => 'パソコン側でまだモデルが選ばれていません。モデルを選んでから話すか、「チャット方式」でライトモードに切り替えてください。';
+
+  @override
+  String get companionHostPresetUnavailable =>
+      'ホストで dsh-go-companion-full プリセットを有効にできませんでした。ホストのパートナープラグインを確認するか、軽量モードに切り替えてください。';
 
   @override
   String get companionHostUnavailable => '今はパソコン経由でこのチャットを始められません。接続と更新を確認して再試行するか、「チャット方式」でライトモードに切り替えてください。';
@@ -16255,6 +16277,9 @@ class L10nJa extends L10n {
   String get hubSessionTrajectoryHint => '各ターンのステップと所要時間がここに表示されます';
 
   @override
+  String get hubSessionJumpByDate => '日付で読み込み済みのターンに移動';
+
+  @override
   String get hubSessionLoadEarlier => '以前のターンを読み込む';
 
   @override
@@ -16830,6 +16855,12 @@ class L10nJa extends L10n {
   String get hubPermissionPhoneConfirm => 'スマホ操作の確認';
 
   @override
+  String get hubQueueDuringTurn => '生成中は送信をキューに追加';
+
+  @override
+  String get hubQueueDuringTurnHint => 'DSH では現在の応答が終わってから送信します。オフの場合は割り込みます。送信ボタンの長押しで今回だけ変更できます。';
+
+  @override
   String get hubHardwareEnterSends => '外付けキーボードの Enter で送信';
 
   @override
@@ -17117,6 +17148,15 @@ class L10nJa extends L10n {
 
   @override
   String get whaleIslandStaticPreview => 'このバージョンでは3D表示に対応していないため、静止画でプレビューします。';
+
+  @override
+  String get whaleIslandStageWebView => '3D クジラ島に必要な機能が不足しています。システムの WebView または OS を更新してください。';
+
+  @override
+  String get whaleIslandStageWebGl => 'この WebView は 3D クジラ島の表示に必要な WebGL 2 に対応していません。';
+
+  @override
+  String get whaleIslandStageTimeout => '3D クジラ島の読み込みがタイムアウトしました。もう一度お試しください。';
 
   @override
   String get whaleIslandStageUnavailable => '現在 3D クジラ島を読み込めません。しばらくしてからお試しください。';
@@ -17614,6 +17654,12 @@ class L10nJa extends L10n {
 
   @override
   String get launchScreenTitle => '起動画面';
+
+  @override
+  String get launchPlayOnStartup => '起動時に再生';
+
+  @override
+  String get launchPlaybackOff => '次回からアプリを直接開きます。選択した起動画面は保持されます。';
 
   @override
   String get launchDefault => 'デフォルト';
@@ -18254,6 +18300,18 @@ class L10nJa extends L10n {
 
   @override
   String get marketDisclaimerAccept => '内容を確認してマーケットへ進む';
+
+  @override
+  String get marketBookmarks => 'お気に入り';
+
+  @override
+  String get marketBookmarkDefault => '既定のフォルダ';
+
+  @override
+  String get marketBookmarkNew => '新しいフォルダ';
+
+  @override
+  String get marketBookmarkRemove => 'お気に入りから削除';
 
   @override
   String get marketSectionOfficial => '公式';
@@ -20458,6 +20516,9 @@ class L10nJa extends L10n {
 
   @override
   String get phoneDndGetPairingCodeStep => '「ワイヤレスデバッグ」で「ペアリングコードによるデバイスのペアリング」をタップし、6桁のコードを控えます。';
+
+  @override
+  String get phoneAdbMissingCodeHint => 'システムにペア設定コードが表示されない場合、この方法ではペア設定できません。ワイヤレスデバッグ画面の接続ポートはコードの代わりにはなりません。';
 
   @override
   String get phoneDndEnterPairingCodeStep => '通知パネルを開いて DSH の通知にペアリングコードを入力し、ペアリング完了後に「接続」をタップします。';
@@ -24985,6 +25046,21 @@ class L10nJa extends L10n {
 
   @override
   String get remoteDshToken => 'DSH ログイントークン';
+
+  @override
+  String get remoteTokenManual => '手動入力';
+
+  @override
+  String get remoteTokenFile => 'リモートファイル';
+
+  @override
+  String get remoteTokenFileRequired => 'リモートのトークンファイルのパスを入力してください。';
+
+  @override
+  String get remoteTokenFileHelp => 'SSH ホスト上のパスを入力します。接続時に SFTP でトークンを 1 行読み、端末にはパスだけを保存します。ファイルはホスト側で更新してください。';
+
+  @override
+  String get remoteErrAttachTokenFile => 'リモートのログイントークンを読み取れません。SFTP、ファイルパス、読み取り権限を確認し、トークンだけを 1 行で保存してください。';
 
   @override
   String get remoteDshTokenHelp => '既存インスタンスの起動リンクに含まれる token を入力してください。この端末の安全な領域にのみ保存されます。';
@@ -30118,6 +30194,12 @@ class L10nJa extends L10n {
   String get speechReadAloud => '読み上げ';
 
   @override
+  String get speechAutoRead => '返信を自動で読み上げる';
+
+  @override
+  String get speechAutoReadHint => 'このチャットを開いている間だけ、新しい返信をシステム音声で読み上げます。手動では設定した音声を使います。';
+
+  @override
   String get speechReadAloudPause => '現在の区切りで読み上げを一時停止';
 
   @override
@@ -33257,6 +33339,12 @@ class L10nJa extends L10n {
 
   @override
   String get tavernTextInstant => '即時';
+
+  @override
+  String get tavernVnHoldPage => 'ビジュアルノベルで送信後も今のページに留まる';
+
+  @override
+  String get tavernVnHoldPageHint => 'ページをめくって読み進めるか、「スキップ」で最新のメッセージへ移動します。';
 
   @override
   String get tavernVnAuto => 'オート';

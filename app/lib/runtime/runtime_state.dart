@@ -65,7 +65,7 @@ class LocalRuntimeState {
     this.progress,
     this.loaded = false,
     this.notice,
-    this.available = true,
+    this._available = true,
     this.relocation = const {},
   });
 
@@ -80,7 +80,8 @@ class LocalRuntimeState {
 
   /// False when this build has no native runtime at all (no `dsh/runtime`
   /// handler, e.g. HarmonyOS before its engine host lands): only remote hosts.
-  final bool available;
+  bool get available => _available && !status.remoteOnly;
+  final bool _available;
 
   /// What this start of the engine reported; cleared when the next one begins.
   final Set<RelocationIssue> relocation;
@@ -98,7 +99,7 @@ class LocalRuntimeState {
     progress: clearProgress ? null : (progress ?? this.progress),
     loaded: loaded ?? this.loaded,
     notice: notice ?? this.notice,
-    available: available ?? this.available,
+    available: available ?? _available,
     relocation: relocation ?? this.relocation,
   );
 }

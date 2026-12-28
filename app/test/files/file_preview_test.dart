@@ -10,6 +10,7 @@ import 'package:dsh_app/state/artifact_files.dart';
 import 'package:dsh_app/state/artifacts.dart';
 import 'package:dsh_app/ui/chat/artifact_preview.dart';
 import 'package:dsh_app/ui/chat/render/code_block.dart';
+import 'package:dsh_app/ui/files/files_page.dart';
 import 'package:dsh_app/ui/files/table_view.dart';
 import 'package:dsh_app/ui/session/workspace_files.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -63,6 +64,38 @@ String _lines(int n) => [for (var i = 1; i <= n; i++) 'line $i'].join('\n');
 
 void main() {
   setUpAll(loadTestFonts);
+
+  testWidgets('a linked workspace directory hands off to the native file browser at that folder', (tester) async {
+    final ws = sampleWorkspace();
+    ws.failures['read lib'] = const DshRemoteException('workspace-file/not-regular-file', 'not a file', {
+      'kind': 'directory',
+    });
+    await _open(tester, 'lib', workspace: ws);
+    expect(tester.widget<WorkspaceFilesPage>(find.byType(WorkspaceFilesPage)).initialPath, 'lib');
+    expect(_count(ws, 'list lib'), 1);
+    expect(_count(ws, 'read lib'), 1);
+    expect(_text('main.dart'), findsOneWidget);
+    expect(_count(ws, 'list '), 0);
+  });
+
+  for (final (path, kind) in [
+    ('/root/work/lib', 'symlink'),
+    ('/root/work/lib', 'other'),
+    ('/root/work-not-here/lib', 'directory'),
+    ('/root/work/../other', 'directory'),
+  ]) {
+    testWidgets('no directory browsing from a $kind response for $path', (tester) async {
+      usePhoneView(tester);
+      final ws = sampleWorkspace();
+      ws.failures['read ${ws.rel(path)}'] = DshRemoteException('workspace-file/not-regular-file', 'not a file', {
+        'kind': kind,
+      });
+      await tester.pumpWidget(filesApp(FilePreviewPage(sessionId: 's1', path: path), ws));
+      await pumpFrames(tester, 8);
+      expect(find.byType(WorkspaceFilesPage), findsNothing);
+      expect(ws.calls.any((c) => c.startsWith('list ')), isFalse);
+    });
+  }
 
   testWidgets('desktop opens the previewed file in its default app only on an explicit click', (tester) async {
     final wasDesktop = debugDesktop;

@@ -29,6 +29,7 @@ import '../../companion/companion_hive.dart';
 import '../../companion/companion_initiative.dart';
 import '../../companion/companion_initiative_owner.dart';
 import '../../companion/companion_memory.dart';
+import '../../companion/companion_host_memory_transport.dart';
 import '../../companion/companion_host_tasks.dart';
 import '../../companion/companion_maps.dart';
 import '../../companion/companion_late_use.dart';
@@ -1584,8 +1585,13 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
   Future<void> _autoAdapt(CompanionProbe probe) async {
     final store = _store;
     if (store == null || !await companionAdaptAuto()) return;
-    // Nothing to ask with: the menu says how to get it.
-    if (!ref.read(settingsProvider).companionMind.configured) return;
+    if (!mounted || _probe != probe) return;
+    // Look up an existing binding locally. No Host request before consent.
+    if (!ref.read(settingsProvider).companionMind.configured) {
+      if (_light || ref.read(activeConnectionProvider).value == null) return;
+      final sessions = ref.read(companionSessionsProvider.notifier);
+      if (await sessions.existingForCharacter(ref.read(activeHostProvider), _characterSourceKey) == null) return;
+    }
     final fingerprint = await companionMocFingerprint(store.pack, probe) ?? probe.moc;
     if (await companionAdaptTried(fingerprint)) return;
     // Nothing goes out on its own until the person has said yes once.
@@ -1633,21 +1639,25 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
     if (store == null || probe == null || _adapting) return;
     final l10n = context.l10n;
     final mind = ref.read(settingsProvider).companionMind;
-    if (!mind.configured) {
-      _say(l10n.companionAdaptNoKey);
-      return;
-    }
     setState(() => _adapting = true);
-    _say(l10n.companionAdaptStart);
-    _stage.command('mood', {'mood': 'thinking'});
     final client = ref.read(companionLightClientProvider)();
     try {
+      final current = probe.adapted ? await companionAdapterRead(store.pack) : null;
+      final route = await _agent.auxiliaryRoute();
+      if (!mounted || _probe != probe) return;
+      if (route is! CompanionHostMemoryTransport && !mind.configured) {
+        _say(l10n.companionAdaptNoKey);
+        return;
+      }
+      _say(l10n.companionAdaptStart);
+      _stage.command('mood', {'mood': 'thinking'});
       final adapter = await companionAdaptAsk(
         client: client,
         mind: mind,
+        host: route is CompanionHostMemoryTransport ? route : null,
         probe: probe,
         note: note,
-        current: probe.adapted ? await companionAdapterRead(store.pack) : null,
+        current: current,
         onUsage: (usage) {
           final input = usage.reportedInputTokens;
           if (mounted && (input != null || usage.outputTokens != null)) {
@@ -1662,6 +1672,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
           }
         },
       );
+      if (!mounted || _probe != probe) return;
       await companionAdapterWrite(store.pack, probe, adapter);
       if (!mounted) return;
       _stage.command('adapter');
@@ -1674,6 +1685,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       if (!mounted) return;
       _stage.command('mood', {'mood': 'idle'});
       _say(switch (error) {
+        CompanionHostError() => _failureText(error),
         CompanionLightError(:final failure) =>
           companionLightFailureText(l10n, failure, mind) ?? l10n.companionAdaptFailed(l10n.companionAdaptNetwork),
         CompanionAdaptError(reason: 'empty') => l10n.companionAdaptFailed(l10n.companionAdaptEmpty),
@@ -2926,6 +2938,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       CompanionHostError(hostFailure: CompanionHostFailure.retryClosed) => l10n.companionAgentRetryClosed,
       CompanionHostError(hostFailure: CompanionHostFailure.unconfirmed) => l10n.companionSendUnconfirmed,
       CompanionHostError(hostFailure: CompanionHostFailure.selectionChanged) => l10n.companionHostSelectionChanged,
+      CompanionHostError(detail: 'companion/full-preset-unavailable') => l10n.companionHostPresetUnavailable,
       CompanionHostError(hostFailure: CompanionHostFailure.disconnected) when local => l10n.companionLocalDisconnected,
       CompanionHostError(hostFailure: CompanionHostFailure.unavailable) when local => l10n.companionLocalUnavailable,
       CompanionHostError(hostFailure: CompanionHostFailure.modelUnavailable) when local =>
@@ -4015,12 +4028,13 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
                             ),
                           ),
                         if (enabled && !canSee) ...[
-                          SettingsTile(
-                            tinted: false,
-                            title: l10n.companionScreenOpenAccessibility,
-                            subtitle: l10n.companionScreenOpenAccessibilityHint,
-                            onTap: () => unawaited(ref.read(phoneProvider.notifier).openAccessibilitySettings()),
-                          ),
+                          if (state['accessibility_capture_os'] != false)
+                            SettingsTile(
+                              tinted: false,
+                              title: l10n.companionScreenOpenAccessibility,
+                              subtitle: l10n.companionScreenOpenAccessibilityHint,
+                              onTap: () => unawaited(ref.read(phoneProvider.notifier).openAccessibilitySettings()),
+                            ),
                           SettingsTile(
                             tinted: false,
                             title: l10n.companionScreenAllowProjection,
@@ -4723,15 +4737,7 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       });
     });
     _queueObserve();
-    final surfaces = DshSurfaces.of(context);
-    final appearance = ref.watch(companionAppearanceProvider);
-    final roomTheme = companionRoomTheme(
-      appearance: appearance,
-      appAccent: surfaces.accent,
-      platformBrightness: MediaQuery.platformBrightnessOf(context),
-      blur: surfaces.blurEnabled,
-      fluid: AppMotion.fluid(context),
-    );
+    final roomTheme = companionRoomThemeOf(context, ref.watch(companionAppearanceProvider));
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dshSystemOverlay(roomTheme.brightness),
       child: Theme(

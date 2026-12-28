@@ -71,6 +71,26 @@ void main() {
     expect(sends, 1);
   });
 
+  testWidgets('Android keyboard Enter without a scan code is not an external key', (tester) async {
+    var sends = 0;
+    final (_, node) = await pump(tester, text: '草稿', enterSends: true, send: () => sends++);
+    final focus = tester.widget<Focus>(
+      find.byWidgetPredicate((w) => w is Focus && !w.canRequestFocus && w.skipTraversal && w.onKeyEvent != null).first,
+    );
+    // Flutter's test scan-code map cannot synthesize a key with no scan code.
+    for (final keyCode in [0, 66, 160]) {
+      final event = KeyDownEvent(
+        logicalKey: keyCode == 160 ? LogicalKeyboardKey.numpadEnter : LogicalKeyboardKey.enter,
+        physicalKey: PhysicalKeyboardKey(LogicalKeyboardKey.androidPlane + keyCode),
+        timeStamp: Duration.zero,
+      );
+      expect(focus.onKeyEvent!(node, event), KeyEventResult.ignored);
+      expect(sends, 0);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(sends, 1);
+  });
+
   testWidgets('holding Enter does not send repeatedly or insert repeat newlines', (tester) async {
     var sends = 0;
     final (_, node) = await pump(tester, text: '草稿', enterSends: true, send: () => sends++);

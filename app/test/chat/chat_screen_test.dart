@@ -55,6 +55,17 @@ class _RemoteHost extends ActiveHostController {
   HostRef build() => host;
 }
 
+class _RetryRemote extends RemoteConnectionController {
+  _RetryRemote() : super(_RemoteHost.host);
+  int retries = 0;
+
+  @override
+  Future<HostConnection?> build() async => null;
+
+  @override
+  void retry() => retries++;
+}
+
 class _StartingRuntime extends LocalRuntimeController {
   @override
   LocalRuntimeState build() => const LocalRuntimeState(status: RuntimeStatus(phase: RuntimePhase.starting));
@@ -176,6 +187,35 @@ void main() {
       expect(find.text('连接已断开'), state == DshConnectionState.connected ? findsNothing : findsOneWidget);
     }
   });
+
+  for (final connected in [false, true]) {
+    testWidgets('chat can retry the host before conversation sync (retained client: $connected)', (tester) async {
+      final changes = StreamController<HostLinkStatus>.broadcast(sync: true);
+      addTearDown(changes.close);
+      final link = _RetryRemote();
+      final harness = ChatHarness(
+        session: 's1',
+        connected: connected,
+        states: {'s1': const ChatState(loading: false, syncing: true, streamLost: true)},
+        extra: [
+          activeHostProvider.overrideWith(_RemoteHost.new),
+          remoteConnectionProvider(_RemoteHost.host).overrideWith(() => link),
+          hostLinkStatusProvider(_RemoteHost.host).overrideWith((ref) => changes.stream),
+          hostNameProvider.overrideWith((ref, host) => 'Workstation'),
+        ],
+      );
+      await pumpScreen(tester, harness);
+      changes.add(const HostLinkStatus(HostLinkPhase.reconnecting));
+      await pumpFrames(tester);
+      expect(find.text(appL10n.stateChatSyncRetry), findsNothing);
+      await tester.tap(find.text(appL10n.remoteReconnect));
+      expect(link.retries, 1);
+      changes.add(const HostLinkStatus(HostLinkPhase.connected));
+      await pumpFrames(tester);
+      expect(find.text(appL10n.remoteReconnect), findsNothing);
+      if (connected) expect(find.text(appL10n.stateChatSyncRetry), findsOneWidget);
+    });
+  }
 
   testWidgets('header and drawer recover the same remote host independently of chat sync', (tester) async {
     final changes = StreamController<HostLinkStatus>.broadcast(sync: true);

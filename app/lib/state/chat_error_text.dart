@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../l10n/l10n.dart';
 import 'engine_error_text.dart';
+import 'turn_failure_text.dart';
 
 /// A failed action as a chat banner shows it: [text] is 「[action]：原因」, or
 /// just the action when the reason means nothing to a person; [detail] is
@@ -35,6 +36,8 @@ ChatError chatError(Object error, {required String action}) {
       'subagent/model-unavailable' => appL10n.stateChatModelUnavailable,
       'subagent/model-selection-unavailable' => appL10n.stateChatSubagentModelUnavailable,
       'subagent/model-selection-unconfirmed' => appL10n.stateChatSubagentModelUnconfirmed,
+      'session/attachment-invalid' when attachmentUnavailable(details['reason'], message: message) =>
+        appL10n.chatErrAttachmentGone,
       'session/attachment-invalid' => appL10n.stateChatAttachmentInvalid,
       'session/fork-unavailable' => appL10n.stateChatForkUnavailable,
       // The session's preset could not be composed: a plugin in it failed to

@@ -175,6 +175,7 @@ class RuntimeBackgroundTask {
 class RuntimeStatus {
   const RuntimeStatus({
     required this.phase,
+    this.remoteOnly = false,
     this.abi,
     this.bundledVersion,
     this.installedVersion,
@@ -230,6 +231,9 @@ class RuntimeStatus {
   /// device builds have the permission, store builds don't). The system can still
   /// say no, or take it back.
   final bool longTaskEligible;
+  /// An intentional build without an on-device engine, independent of
+  /// whether a previous full build installed one.
+  final bool remoteOnly;
   final String? abi;
   final String? bundledVersion;
   final String? installedVersion;
@@ -353,6 +357,7 @@ class RuntimeStatus {
 
   factory RuntimeStatus.fromMap(Map<Object?, Object?> map) => RuntimeStatus(
     phase: RuntimePhase.parse(map['phase']),
+    remoteOnly: map['remoteOnly'] == true,
     backgroundTask: RuntimeBackgroundTask.fromMap(map['transientTask']),
     longTaskEligible: map['longTaskEligible'] == true,
     abi: map['abi'] as String?,

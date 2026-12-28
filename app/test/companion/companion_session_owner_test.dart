@@ -1146,6 +1146,25 @@ void main() {
       expect(((cached['local:local'] as Map)['model'] as Map)['model'], 'chosen-meanwhile');
     });
 
+    for (final (status, code) in [(503, 'companion/unavailable'), (200, 'missing-receipt')]) {
+      test('an inconclusive rebind ($status) keeps the old room for retry after a restart', () async {
+        saved('kept-room');
+        final host = await _BridgeHost.open(refuseRebind: (status, code));
+        final room = _Room(localClient: host.peer.client);
+        await room.sessions.ready;
+        await expectLater(send(room, revision: 5), throwsA(isA<DshException>()));
+        expect(host.archived, isEmpty);
+        expect(host.paths, ['/api/session/projections', rebind]);
+        final recovered = await _BridgeHost.open();
+        final restarted = _Room(localClient: recovered.peer.client);
+        await restarted.sessions.ready;
+        final back = await send(restarted, revision: 5);
+        expect(back.sessionId, 'kept-room');
+        expect(back.memoryControlRevision, 5);
+        expect(recovered.paths, ['/api/session/projections', rebind]);
+      });
+    }
+
     // 409: another phone bound this room since, or the cutoff moved there.
     // 400: an older bridge that does not know ifOwned.
     for (final (status, code) in [(409, 'companion/memory-context-stale'), (400, 'companion/invalid-request')]) {

@@ -438,6 +438,11 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
         keys.isMetaPressed ||
         (widget.hardwareEnterSends && !keys.isShiftPressed && !keys.isAltPressed);
     if (sendEnter && (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter)) {
+      // Android IMEs can synthesize an Enter key instead of committing a
+      // newline. Without a scan code Flutter uses the Android key code
+      // (66 / 160), or zero on the older raw-key path.
+      final usage = event.physicalKey.usbHidUsage - LogicalKeyboardKey.androidPlane;
+      if (usage == 0 || usage == 66 || usage == 160) return KeyEventResult.ignored;
       if (event is KeyRepeatEvent) return KeyEventResult.handled;
       final draft = widget.controller.text.trim().isNotEmpty || widget.hasAttachments || widget.sendWhenEmpty;
       final dictating = widget.voice?.active ?? false;

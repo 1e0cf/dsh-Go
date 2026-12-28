@@ -1,5 +1,7 @@
 {
   "speechReadAloud": "朗读",
+  "speechAutoRead": "自动朗读回复",
+  "speechAutoReadHint": "仅在当前对话打开时，用系统声音朗读新回复。手动朗读仍按语音设置。",
   "speechReadAloudPause": "暂停朗读（当前片段播完后生效）",
   "speechReadAloudResume": "继续朗读",
   "speechReadAloudStop": "停止朗读",

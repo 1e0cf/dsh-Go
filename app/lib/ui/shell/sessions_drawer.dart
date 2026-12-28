@@ -1292,6 +1292,14 @@ class IdentityBar extends ConsumerWidget {
               ],
             ),
           ),
+          if (watchHostRetry(ref, host)) ...[
+            const SizedBox(width: 8),
+            _RoundButton(
+              icon: AppIcons.reconnecting,
+              tooltip: l10n.remoteReconnect,
+              onTap: () => ref.read(remoteConnectionProvider(host).notifier).retry(),
+            ),
+          ],
           if (ref.watch(quickPanelProvider.select((p) => p.showFeaturesButton))) ...[
             const SizedBox(width: 8),
             _RoundButton(icon: AppIcons.allFeatures, tooltip: l10n.hubSettingsAllFeatures, onTap: onFeatures),

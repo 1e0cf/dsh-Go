@@ -1,5 +1,7 @@
 {
   "launchScreenTitle": "시작 화면",
+  "launchPlayOnStartup": "시작할 때 재생",
+  "launchPlaybackOff": "다음부터 앱이 바로 열립니다. 선택한 시작 화면은 유지됩니다.",
   "launchDefault": "기본값",
   "launchCustom": "사용자 지정",
   "launchFit": "맞춤 방식",

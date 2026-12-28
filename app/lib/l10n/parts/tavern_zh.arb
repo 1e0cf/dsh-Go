@@ -715,6 +715,8 @@
   "tavernTextNormal": "中",
   "tavernTextFast": "快",
   "tavernTextInstant": "立即",
+  "tavernVnHoldPage": "视觉小说发送后留在当前页",
+  "tavernVnHoldPageHint": "翻页继续阅读，或点「跳过」看最新消息",
   "tavernVnAuto": "自动",
   "tavernVnSkip": "跳过",
   "tavernStage": "舞台",

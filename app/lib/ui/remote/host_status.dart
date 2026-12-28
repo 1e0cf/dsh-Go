@@ -32,6 +32,13 @@ class HostStatusView {
       : HostStatusView(StatusTone.idle, appL10n.remoteOffline);
 }
 
+/// Only interrupt a pending retry or a recoverable failure. Trust and
+/// credential changes still need the host details page.
+bool watchHostRetry(WidgetRef ref, HostRef host) =>
+    !host.isLocal &&
+    !host.isThisComputer &&
+    ref.watch(hostLinkStatusProvider(host).select((status) => status.value?.canRetry == true));
+
 /// Live status of [host]: the engine for 本机, the link for remote hosts.
 HostStatusView watchHostStatus(WidgetRef ref, HostRef host, {bool showRelayPath = false}) {
   if (host.isLocal) {

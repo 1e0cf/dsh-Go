@@ -6,7 +6,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -51,6 +53,43 @@ Future<bool> openShareLink(BuildContext context, ShareLink link) async {
     if (context.mounted) messenger?.showSnackBar(SnackBar(content: Text(shareOpenError(e))));
   }
   return true;
+}
+
+Future<Stream<List<int>>?> _pickShareFile() async {
+  // Android providers may give .dshgo a generic MIME type or a content URI.
+  final picked = await FilePicker.pickFile();
+  return picked?.readAsByteStream();
+}
+
+/// Settings > Import settings accepts only a decoded profile.
+/// The existing confirmation sheet selects the target and reviews each change.
+Future<void> pickProfileShare(
+  BuildContext context, {
+  Future<Stream<List<int>>?> Function() pick = _pickShareFile,
+}) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    final input = await pick();
+    if (input == null || !context.mounted) return;
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in input) {
+      if (bytes.length + chunk.length > maxConversationFileBytes * 2) {
+        throw const ShareDecodeException('file too large');
+      }
+      bytes.add(chunk);
+    }
+    if (!context.mounted) return;
+    final profile = await compute(_decodeProfile, bytes.takeBytes());
+    if (context.mounted) await showShareImportSheet(context, profile, origin: ShareOrigin.file);
+  } catch (error) {
+    if (context.mounted) messenger?.showSnackBar(SnackBar(content: Text(shareOpenError(error))));
+  }
+}
+
+ProfileShare _decodeProfile(Uint8List bytes) {
+  final payload = decodeShareFile(utf8.decode(bytes));
+  if (payload is! ProfileShare) throw const ShareFormatException('not a profile');
+  return payload;
 }
 
 /// Opens a `.dshgo` file's confirm sheet.

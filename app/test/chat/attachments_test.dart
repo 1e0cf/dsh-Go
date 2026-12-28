@@ -8,6 +8,7 @@ import 'package:dsh_app/ui/chat/widgets/attachments.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/harness.dart';
@@ -79,6 +80,49 @@ void main() {
       expect(find.byType(ComposerTray), findsOneWidget);
       expect(find.text('notes.md'), findsOneWidget);
       expect(find.text('MD · 5 B'), findsOneWidget);
+    });
+
+    testWidgets('cropping changes only the selected draft after confirmation', (tester) async {
+      final bytes = img.encodePng(img.Image(width: 80, height: 40, numChannels: 4));
+      final a = DraftAttachment.sniff('scan.png', bytes);
+      final b = DraftAttachment.sniff('scan.png', bytes);
+      final harness = ChatHarness(session: 's1')..picker.images = [a, b];
+      await pumpScreen(tester, harness);
+      await attachFrom(tester, '相册');
+      await tester.tap(find.bySemanticsLabel('图片').at(1));
+      await pumpFrames(tester);
+      final box = find.byKey(const ValueKey('draft-crop'));
+      Future<void> edit() async {
+        await tester.tap(find.text('裁剪'));
+        await pumpFrames(tester);
+        for (var i = 0; i < 30 && box.evaluate().isEmpty; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+          await tester.pump();
+        }
+        final rect = tester.getRect(box);
+        await tester.dragFrom(rect.centerRight - const Offset(2, 0), Offset(-rect.width / 2, 0));
+        await tester.pump();
+      }
+
+      await edit();
+      await tester.tap(find.text('取消'));
+      await pumpFrames(tester);
+      expect(tester.widget<ComposerTray>(find.byType(ComposerTray, skipOffstage: false)).items, [a, b]);
+      await edit();
+      await tester.tap(find.text('完成'));
+      for (var i = 0; i < 30 && box.evaluate().isNotEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await pumpFrames(tester);
+      }
+      await pumpFrames(tester);
+      final tray = tester.widget<ComposerTray>(find.byType(ComposerTray));
+      expect(tray.items.first, same(a));
+      final edited = img.decodePng(tray.items.last.bytes)!;
+      expect(edited.width, inInclusiveRange(39, 41));
+      expect(edited.height, 40);
+      expect(edited.getPixel(1, 1).a, 0);
+      expect(img.decodePng(b.bytes)!.width, 80);
+      expect(harness.controllers['s1']!.sent, isEmpty);
     });
 
     testWidgets('an attachment alone can be sent, and the tray empties', (tester) async {

@@ -121,9 +121,13 @@ class PhoneAndroidShellTest {
     @Test fun invalidArgumentsNeverReachBackendOrConfirmation() {
         Fixture().use { f ->
             for (extra in listOf(mapOf("timeout_ms" to "100"), mapOf("timeout_ms" to null), mapOf("uid" to 0))) {
-                val out = f.call(extra = extra)
+                val out = f.call("private-command-marker", extra)
                 assertTrue(out.isError)
-                assertEquals("invalidArguments", (Json.parse(out.text) as Map<*, *>)["errorCode"])
+                val result = Json.parse(out.text) as Map<*, *>
+                assertEquals("invalidArguments", result["errorCode"])
+                val hint = result["argumentHint"] as? String
+                assertTrue(hint?.contains("command") == true && hint.contains("timeout_ms"))
+                assertFalse(out.text.contains("private-command-marker"))
             }
             assertEquals(0, f.executorCalls)
             assertTrue(f.asks.isEmpty())

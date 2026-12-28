@@ -257,6 +257,7 @@ void main() {
     await tester.longPress(find.byKey(const ValueKey('terminal-tab-b')));
     await settleTerminal(tester);
     expect(find.text('重命名'), findsOneWidget);
+    expect(find.text('选择文字'), findsNothing, reason: 'this tab is not the current terminal');
     await tester.tap(find.text('关闭终端'));
     await settleTerminal(tester);
     expect(backend.calls, contains('close:b'));
@@ -287,6 +288,39 @@ void main() {
     await tester.tap(find.text('fish'));
     await settleTerminal(tester);
     expect(backend.created.single['shellPath'], '/usr/bin/fish');
+  });
+
+  testWidgets('select text freezes the current scrollback without requiring write access', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final backend = FakeTerminalBackend(terminals: [infoJson('a'), infoJson('b')])
+      ..screens['a'] = [for (var i = 0; i < 100; i++) '跨页行 $i'].join('\r\n')
+      ..screens['b'] = 'other terminal';
+    await pumpTerminalPage(tester, backend);
+    final stream = backend.attachOf('a');
+    stream.state(infoJson('a'), writable: false);
+    await settleTerminal(tester);
+    await tester.tap(find.byKey(const ValueKey('terminal-more')));
+    await settleTerminal(tester);
+    expect(find.text('粘贴'), findsNothing);
+    await tester.tap(find.text('选择文字'));
+    await settleTerminal(tester);
+    await settleTerminal(tester);
+    expect(find.byType(SelectionArea), findsOneWidget);
+    stream.output('\r\nlate output');
+    await settleTerminal(tester);
+    expect(copied, isNull);
+    await tester.tap(find.text('全部复制'));
+    await settleTerminal(tester);
+    expect(copied, startsWith('跨页行 0\n跨页行 1\n'));
+    expect(copied, contains('跨页行 99'));
+    expect(copied, isNot(contains('late output')));
+    expect(copied, isNot(contains('other terminal')));
+    expect(stream.written, isEmpty);
   });
 
   testWidgets('long press selects; 复制 copies the selection, 粘贴 pastes', (tester) async {

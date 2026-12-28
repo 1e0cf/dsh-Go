@@ -148,7 +148,7 @@ class SettingsScreen extends ConsumerWidget {
         : (ios ? phone.status.bridgeListening : phone.status.a11y.ok)
         ? l10n.pluginsTurnedOn
         : l10n.hubValueOneStep;
-    final plugins = ref.watch(installedPluginsProvider.select((s) => s.value?.length));
+    final plugins = ref.watch(installedPluginsProvider.select((s) => s.value?.where((b) => b.installed).length));
     // Read only once the host's settings are at hand: the hub asks for nothing.
     final search = ref.exists(engineSettingsProvider) ? ref.watch(engineSettingsProvider).value : null;
     final newApi = search == null

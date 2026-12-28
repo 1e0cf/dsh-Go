@@ -192,6 +192,7 @@
   "companionLightBusy": "向こうが少し混み合っているみたい。少し待ってからまた話しかけてね。",
   "companionNotConnectedTryLight": "今はパソコン側に接続できません。接続を確認するか、「チャット方式」でライトモードに切り替えてみてください。",
   "companionHostModelUnavailable": "パソコン側でまだモデルが選ばれていません。モデルを選んでから話すか、「チャット方式」でライトモードに切り替えてください。",
+  "companionHostPresetUnavailable": "ホストで dsh-go-companion-full プリセットを有効にできませんでした。ホストのパートナープラグインを確認するか、軽量モードに切り替えてください。",
   "companionHostUnavailable": "今はパソコン経由でこのチャットを始められません。接続と更新を確認して再試行するか、「チャット方式」でライトモードに切り替えてください。",
   "companionMenuRestartLightConfirm": "記憶と以前のチャットはこの端末に残ります。「チャット履歴」では新しいチャットの始まりに区切り線が入ります。",
   "companionInviteRest": "クッションで一緒に少し休まない？",

@@ -210,14 +210,14 @@ class DeviceAttachmentPicker implements AttachmentPicker {
 
   // Phone photos are 12–50 MP; the model gains nothing past ~2.5k on the long
   // side and the upload shrinks tenfold. Re-encoding also turns HEIC into JPEG.
-  static const _maxSide = 2560.0;
+  static const maxSide = 2560.0;
   static const _quality = 88;
 
   @override
   Future<List<DraftAttachment>> pickImages({required int limit}) async {
     final picked = await ImagePicker().pickMultiImage(
-      maxWidth: _maxSide,
-      maxHeight: _maxSide,
+      maxWidth: maxSide,
+      maxHeight: maxSide,
       imageQuality: _quality,
       limit: limit,
       // No location/EXIF access needed: skips the media-location permission.
@@ -230,8 +230,8 @@ class DeviceAttachmentPicker implements AttachmentPicker {
   Future<DraftAttachment?> takePhoto() async {
     final x = await ImagePicker().pickImage(
       source: ImageSource.camera,
-      maxWidth: _maxSide,
-      maxHeight: _maxSide,
+      maxWidth: maxSide,
+      maxHeight: maxSide,
       imageQuality: _quality,
       requestFullMetadata: false,
     );
@@ -422,17 +422,13 @@ Future<PickedAttachments> readAttachmentFilePaths(
     }
     final file = File(rawPath);
     inputs.add(
-      _AttachmentFileInput(
-        name,
-        () {
-          try {
-            return file.lengthSync();
-          } on FileSystemException {
-            return null;
-          }
-        },
-        () => file.openRead().map(Uint8List.fromList),
-      ),
+      _AttachmentFileInput(name, () {
+        try {
+          return file.lengthSync();
+        } on FileSystemException {
+          return null;
+        }
+      }, () => file.openRead().map(Uint8List.fromList)),
     );
   }
   return _readAttachmentFiles(
@@ -485,22 +481,20 @@ class OhosAttachmentPicker extends DeviceAttachmentPicker {
 
   /// Open document copies for import, without inline chat image processing.
   /// The caller finishes reading before the native owner releases the batch.
-  static Future<T> useDocuments<T>(
-    Future<T> Function(List<OhosAttachmentFile>) use, {
-    int limit = maxAttachments,
-  }) => _files.consume(
-    limit: limit,
-    maxFileBytes: maxFileBytes,
-    maxTotalBytes: maxMessageBytes,
-    maxImageBytes: 0,
-    allowEmpty: false,
-    use: (entries) {
-      for (final entry in entries) {
-        if (entry.problem != null) throw FormatException(_nativeAttachmentProblem(entry));
-      }
-      return use(entries);
-    },
-  );
+  static Future<T> useDocuments<T>(Future<T> Function(List<OhosAttachmentFile>) use, {int limit = maxAttachments}) =>
+      _files.consume(
+        limit: limit,
+        maxFileBytes: maxFileBytes,
+        maxTotalBytes: maxMessageBytes,
+        maxImageBytes: 0,
+        allowEmpty: false,
+        use: (entries) {
+          for (final entry in entries) {
+            if (entry.problem != null) throw FormatException(_nativeAttachmentProblem(entry));
+          }
+          return use(entries);
+        },
+      );
 
   @override
   Future<PickedAttachments> pickFiles({int limit = maxAttachments, int heldBytes = 0}) async {

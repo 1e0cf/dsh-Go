@@ -10,6 +10,10 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
 
+/** Capture only the fact that the app marked a field invalid, not its error message. */
+internal fun AccessibilityNodeInfo.hasInputError(): Boolean =
+    isEditable && (isContentInvalid || !error.isNullOrEmpty())
+
 /** Package metadata from the same enumeration, independent of the formatted tree subset. */
 internal data class CapturedImageWindow(val id: Int, val type: Int, val packageName: String?)
 
@@ -409,6 +413,7 @@ internal object TreeCapture {
             clickable = node.isClickable,
             longClickable = node.isLongClickable,
             editable = node.isEditable,
+            contentInvalid = node.hasInputError(),
             scrollable = node.isScrollable,
             checkable = node.isCheckable,
             checked = @Suppress("DEPRECATION") node.isChecked,

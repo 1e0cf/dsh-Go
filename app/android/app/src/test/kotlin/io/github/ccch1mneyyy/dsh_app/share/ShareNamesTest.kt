@@ -6,6 +6,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ShareNamesTest {
+    @Test fun openedDocumentRequiresAnExternalContentUriAndNoConflictingType() {
+        assertTrue(openedDocumentSource("application/pdf", "content", "provider", "app"))
+        assertTrue(openedDocumentSource("application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "content", "provider", "app"))
+        assertTrue(openedDocumentSource("application/MSWORD", "content", "provider", "app"))
+        assertFalse(openedDocumentSource(ShareNames.SHARE_CODE_MIME, "content", "provider", "app"))
+        assertFalse(openedDocumentSource("application/octet-stream", "content", "provider", "app"))
+        assertTrue(openedDocumentSource(null, "content", "provider", "app"))
+        assertFalse(openedDocumentSource("text/plain", "content", "provider", "app"))
+        assertFalse(openedDocumentSource("application/pdf", "file", "provider", "app"))
+        assertFalse(openedDocumentSource("application/pdf", "content", "app.files", "app"))
+    }
+
     @Test fun safeNameDropsPathsControlsAndLeadingDots() {
         assertEquals("passwd", ShareNames.safeName("../../etc/passwd"))
         assertEquals("a_b_c.txt", ShareNames.safeName("a:b*c.txt"))

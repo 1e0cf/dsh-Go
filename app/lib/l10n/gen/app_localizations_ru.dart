@@ -7630,6 +7630,15 @@ class L10nRu extends L10n {
   String get chatTakePhoto => 'Сделать фото';
 
   @override
+  String get chatCrop => 'Обрезать';
+
+  @override
+  String get chatCropHint => 'Потяните за край или угол, чтобы изменить размер. Перетащите область для перемещения.';
+
+  @override
+  String get chatCropStaticOnly => 'Можно обрезать только статичные изображения';
+
+  @override
   String get chatAddAttachment => 'Добавить фото или файл';
 
   @override
@@ -7954,6 +7963,9 @@ class L10nRu extends L10n {
   String get chatMovedToDeepSeekAccount => 'Нет API-ключа; чат переведён на аккаунт DeepSeek';
 
   @override
+  String get chatReasoningOnly => 'Модель вернула только рассуждение без ответа.';
+
+  @override
   String get chatOutputLimitReached => 'Достигнут лимит длины ответа';
 
   @override
@@ -8154,6 +8166,10 @@ class L10nRu extends L10n {
   String get chatErrModelConnection => 'Не удалось связаться с сервисом модели';
 
   @override
+  String get chatErrTooManyTools =>
+      'Число инструментов превышает лимит провайдера. Выберите для MCP загрузку «По требованию» или отключите ненужные инструменты.';
+
+  @override
   String get chatErrModelEmpty => 'Модель вернула пустой ответ';
 
   @override
@@ -8164,6 +8180,9 @@ class L10nRu extends L10n {
 
   @override
   String get chatSwitchModel => 'Сменить модель';
+
+  @override
+  String get chatErrAttachmentGone => 'Исходное вложение недоступно. Прикрепите его заново.';
 
   @override
   String get chatErrTurn => 'На этом ходе произошла ошибка';
@@ -9564,6 +9583,10 @@ class L10nRu extends L10n {
   @override
   String get companionHostModelUnavailable =>
       'На компьютере ещё не выбрана модель. Выбери её или переключись на Лёгкий режим в «Режиме общения».';
+
+  @override
+  String get companionHostPresetUnavailable =>
+      'Хост не смог включить профиль dsh-go-companion-full. Проверьте плагин компаньона на хосте или переключитесь в лёгкий режим.';
 
   @override
   String get companionHostUnavailable =>
@@ -17665,6 +17688,9 @@ class L10nRu extends L10n {
   String get hubSessionTrajectoryHint => 'Здесь отображаются шаги и время каждого хода';
 
   @override
+  String get hubSessionJumpByDate => 'Перейти к загруженному ходу по дате';
+
+  @override
   String get hubSessionLoadEarlier => 'Загрузить более ранние ходы';
 
   @override
@@ -18329,6 +18355,13 @@ class L10nRu extends L10n {
   String get hubPermissionPhoneConfirm => 'Подтверждение управления телефоном';
 
   @override
+  String get hubQueueDuringTurn => 'Отправлять сообщения в очередь во время генерации';
+
+  @override
+  String get hubQueueDuringTurnHint =>
+      'В чатах DSH сообщение дождётся конца ответа. Если выключить, оно поступит во время ответа. Удерживайте кнопку отправки, чтобы выбрать режим на один раз.';
+
+  @override
   String get hubHardwareEnterSends => 'Отправлять по Enter с внешней клавиатуры';
 
   @override
@@ -18646,6 +18679,16 @@ class L10nRu extends L10n {
 
   @override
   String get whaleIslandStaticPreview => 'В этой версии 3D-сцена недоступна. Показано статичное изображение.';
+
+  @override
+  String get whaleIslandStageWebView =>
+      'В этом WebView нет функций, нужных для 3D-сцены Острова Китов. Обновите системный WebView или ОС.';
+
+  @override
+  String get whaleIslandStageWebGl => 'Этот WebView не поддерживает WebGL 2, необходимый для 3D-сцены Острова Китов.';
+
+  @override
+  String get whaleIslandStageTimeout => 'Время загрузки 3D-сцены Острова Китов истекло. Повторите попытку.';
 
   @override
   String get whaleIslandStageUnavailable => 'Не удалось загрузить 3D-сцену Острова Китов. Попробуйте снова.';
@@ -19166,6 +19209,12 @@ class L10nRu extends L10n {
 
   @override
   String get launchScreenTitle => 'Экран запуска';
+
+  @override
+  String get launchPlayOnStartup => 'Показывать при запуске';
+
+  @override
+  String get launchPlaybackOff => 'При следующем запуске приложение откроется сразу. Выбранная заставка сохранится.';
 
   @override
   String get launchDefault => 'По умолчанию';
@@ -19836,6 +19885,18 @@ class L10nRu extends L10n {
 
   @override
   String get marketDisclaimerAccept => 'Я прочитал, продолжить';
+
+  @override
+  String get marketBookmarks => 'Избранное';
+
+  @override
+  String get marketBookmarkDefault => 'Основная папка';
+
+  @override
+  String get marketBookmarkNew => 'Новая папка';
+
+  @override
+  String get marketBookmarkRemove => 'Удалить из избранного';
 
   @override
   String get marketSectionOfficial => 'Официальные';
@@ -22132,6 +22193,10 @@ class L10nRu extends L10n {
   @override
   String get phoneDndGetPairingCodeStep =>
       'В «Беспроводной отладке» нажмите «Подключить устройство с помощью кода подключения» и запомните 6-значный код.';
+
+  @override
+  String get phoneAdbMissingCodeHint =>
+      'Если система не выдаёт код сопряжения, этот способ недоступен. Порт подключения на главном экране беспроводной отладки не заменяет код.';
 
   @override
   String get phoneDndEnterPairingCodeStep =>
@@ -27116,6 +27181,23 @@ class L10nRu extends L10n {
 
   @override
   String get remoteDshToken => 'Токен входа DSH';
+
+  @override
+  String get remoteTokenManual => 'Вручную';
+
+  @override
+  String get remoteTokenFile => 'Файл на хосте';
+
+  @override
+  String get remoteTokenFileRequired => 'Укажите путь к файлу токена на хосте.';
+
+  @override
+  String get remoteTokenFileHelp =>
+      'Укажите путь на SSH-хосте. При каждом подключении приложение читает одну строку токена по SFTP. Телефон хранит только путь. Обновляйте файл на хосте.';
+
+  @override
+  String get remoteErrAttachTokenFile =>
+      'Не удалось прочитать токен на хосте. Проверьте SFTP, путь и права на чтение. В файле должна быть только одна строка с токеном.';
 
   @override
   String get remoteDshTokenHelp =>
@@ -32780,6 +32862,13 @@ class L10nRu extends L10n {
   String get speechReadAloud => 'Озвучить';
 
   @override
+  String get speechAutoRead => 'Озвучивать ответы автоматически';
+
+  @override
+  String get speechAutoReadHint =>
+      'Пока открыт этот чат, новые ответы озвучиваются системным голосом. Для ручного чтения используется выбранный голос.';
+
+  @override
   String get speechReadAloudPause => 'Приостановить чтение после текущего фрагмента';
 
   @override
@@ -36185,6 +36274,12 @@ class L10nRu extends L10n {
 
   @override
   String get tavernTextInstant => 'Мгновенно';
+
+  @override
+  String get tavernVnHoldPage => 'Оставаться на странице после отправки в визуальной новелле';
+
+  @override
+  String get tavernVnHoldPageHint => 'Листайте страницы или нажмите «Пропуск», чтобы перейти к последнему сообщению.';
 
   @override
   String get tavernVnAuto => 'Авто';

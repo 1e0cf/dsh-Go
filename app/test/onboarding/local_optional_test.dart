@@ -332,6 +332,28 @@ void main() {
       await _frames(tester);
     }
 
+    testWidgets('remote-only launch opens the host picker, with no local setup, even after a host is removed', (
+      tester,
+    ) async {
+      final status = RuntimeStatus.fromMap({'phase': 'notInstalled', 'remoteOnly': true});
+      final (runtime, container) = await pumpGate(tester, status: status, prefs: const OnboardingPrefs(loaded: true));
+      expect(find.byType(RemoteScreen), findsOneWidget);
+      expect(find.byType(OnboardingFlow), findsNothing);
+      expect(status.runtimeMissing, isTrue);
+      expect(container.read(localRuntimeProvider).available, isFalse);
+      final host = find.text('电脑').last;
+      await tester.scrollUntilVisible(host, 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(host);
+      await _frames(tester);
+      expect(find.text('home'), findsOneWidget);
+      expect(container.read(activeHostProvider).isLocal, isFalse);
+      container.read(activeHostProvider.notifier).select(HostRef.local);
+      await _frames(tester);
+      expect(find.byType(RemoteScreen), findsOneWidget);
+      expect(runtime.calls, isEmpty);
+      expect(container.read(onboardingPrefsProvider).localDeclined, isFalse);
+    });
+
     for (final hidden in [null, 0, 1]) {
       testWidgets('远程主机 → pick a host → slim picker ($hidden hidden) → home, nothing installed', (tester) async {
         final (runtime, container) = await pumpGate(tester);

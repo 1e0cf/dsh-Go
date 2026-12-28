@@ -29,8 +29,8 @@ NoticeChatItem notice({String kind = 'error', String code = 'TIMEOUT', String me
       failure: LlmFailure(code: code, message: message),
     );
 
-TurnTrace turn() =>
-    TurnTrace(turn: 1, startSeq: 0, start: DateTime(2026), endSeq: 10, end: DateTime(2026), spans: const []);
+TurnTrace turn({List<TraceSpan> spans = const []}) =>
+    TurnTrace(turn: 1, startSeq: 0, start: DateTime(2026), endSeq: 10, end: DateTime(2026), spans: spans);
 
 Future<ChatHarness> mount(WidgetTester tester, ChatState state, {ModelCatalog? catalog}) async {
   usePhoneView(tester);
@@ -42,6 +42,23 @@ Future<ChatHarness> mount(WidgetTester tester, ChatState state, {ModelCatalog? c
 
 void main() {
   setUpAll(loadTestFonts);
+  testWidgets('a completed reasoning-only turn explains the empty answer without a retry', (tester) async {
+    final start = DateTime(2026);
+    final trace = TurnTrace(
+      turn: 1,
+      startSeq: 1,
+      start: start,
+      endSeq: 4,
+      end: start,
+      endReason: const TurnEndReason('completed'),
+      spans: [TraceSpan(kind: TraceKind.model, step: 1, seq: 3, start: start, end: start, hasReasoning: true)],
+    );
+    final reply = assistant(3, '', reasoning: 'hidden thoughts');
+    await mount(tester, ChatState(loading: false, items: [user(2, 'q'), reply], turns: [trace]));
+    expect(find.text('模型只返回了思考内容，没有正文。'), findsOneWidget);
+    expect(find.text('重试'), findsNothing);
+    expect(reply.text, isEmpty);
+  });
   testWidgets('a text-only failed turn retries the original prompt', (tester) async {
     final harness = await mount(tester, ChatState(loading: false, items: [user(1, '原文'), notice()], turns: [turn()]));
     expect(find.text('重试'), findsOneWidget);
@@ -175,6 +192,34 @@ void main() {
       expect(harness.controllers['s1']!.sent, ['继续']);
     });
   }
+  for (final (code, message, continuation) in [
+    ('ATTACHMENT_NOT_FOUND', 'missing', 10),
+    ('ATTACHMENT_CORRUPT', 'bad image', null),
+    ('UNKNOWN', 'Attachment object is missing.', null),
+  ]) {
+    testWidgets('$code explains how to restore attachments instead of blindly sending again', (tester) async {
+      final harness = await mount(
+        tester,
+        ChatState(
+          loading: false,
+          conversationContinuation: continuation,
+          items: [
+            user(1, '再看之前的图'),
+            notice(code: code, message: message),
+          ],
+          turns: [turn()],
+        ),
+      );
+      expect(find.text('原附件已失效，请重新添加'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, '重试'), findsNothing);
+      expect(find.widgetWithText(TextButton, '继续'), findsNothing);
+      await tester.tap(find.text('原附件已失效，请重新添加'));
+      await pumpFrames(tester);
+      expect(find.textContaining(message), findsOneWidget);
+      expect(harness.controllers['s1']!.sent, isEmpty);
+    });
+  }
+
   testWidgets('a turn with attachments continues without resending attachments', (tester) async {
     final prompt = UserChatItem(
       seq: 1,
@@ -386,15 +431,16 @@ void main() {
     );
     const onAccount = ModelSelection(provider: deepSeekAccountRoute, model: 'deepseek-v4-pro', reasoningEffort: 'low');
 
-    ChatState missingKeyChat({ModelSelection? model, String message = 'missing'}) => ChatState(
-      loading: false,
-      model: model,
-      items: [
-        user(1, '原文'),
-        notice(code: 'MISSING_CREDENTIAL', message: message),
-      ],
-      turns: [turn()],
-    );
+    ChatState missingKeyChat({ModelSelection? model, String message = 'missing', List<TraceSpan> spans = const []}) =>
+        ChatState(
+          loading: false,
+          model: model,
+          items: [
+            user(1, '原文'),
+            notice(code: 'MISSING_CREDENTIAL', message: message),
+          ],
+          turns: [turn(spans: spans)],
+        );
 
     test('deepSeekKeyMissing distinguishes DeepSeek key, pi-ai routes, lapsed subscriptions, and null failure', () {
       expect(deepSeekKeyMissing(notice(code: 'MISSING_CREDENTIAL', message: 'missing')), isTrue);
@@ -502,6 +548,27 @@ void main() {
       expect(find.widgetWithText(TextButton, '去设置'), findsOneWidget);
       expect(find.widgetWithText(TextButton, '改用 DeepSeek 账号'), findsNothing);
       expect(find.text('这段对话还在走 API Key 渠道'), findsNothing);
+    });
+
+    testWidgets('a missing key on a custom route goes to channels even without the pi-ai prefix', (tester) async {
+      const custom = ModelSelection(provider: 'trae', model: 'deepseek-v4-pro');
+      await mount(tester, missingKeyChat(model: custom), catalog: testAccountCatalog);
+      expect(find.text('该渠道还没填 API Key'), findsOneWidget);
+      await tester.tap(find.text('去设置'));
+      await pumpFrames(tester, 5);
+      expect(find.byType(ProvidersPage), findsOneWidget);
+    });
+
+    testWidgets('a recorded third-party error stays on its channel after choosing DeepSeek', (tester) async {
+      final failed = missingKeyChat(
+        model: officialLow,
+        spans: [
+          TraceSpan(kind: TraceKind.model, step: 1, seq: 3, start: DateTime(2026), provider: 'trae', model: 'v4'),
+        ],
+      );
+      await mount(tester, failed, catalog: testAccountCatalog);
+      expect(find.text('该渠道还没填 API Key'), findsOneWidget);
+      expect(find.text('改用 DeepSeek 账号'), findsNothing);
     });
 
     testWidgets('double-tapping Use DeepSeek account while switching sends the turn only once', (tester) async {

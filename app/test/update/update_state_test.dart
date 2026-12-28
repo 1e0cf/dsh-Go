@@ -128,6 +128,19 @@ void main() {
       expect(state.autoCheck, isTrue);
     });
 
+    test('remote-only builds opt in to checks for full APKs and remember that choice', () async {
+      installer.app = InstalledApp.fromMap({'remoteOnly': true, 'abi': 'arm64'});
+      final c = container();
+      final controller = await ready(c);
+      expect(c.read(appUpdateProvider).autoCheck, isFalse);
+      expect(await controller.autoCheckIfDue(), isFalse);
+      expect(http.requests, isEmpty);
+      await controller.setAutoCheck(true);
+      final reopened = container();
+      await ready(reopened);
+      expect(reopened.read(appUpdateProvider).autoCheck, isTrue);
+    });
+
     test('daily auto check: offers once, then waits a day', () async {
       const m1 = 'https://mirror-one.example/$_manifest';
       http.routes[m1] = (_, _) => textResponse(jsonEncode(_release()));

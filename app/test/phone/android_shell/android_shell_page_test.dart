@@ -328,6 +328,7 @@ void main() {
     );
     await _tap(tester, 'android-shell-pair');
     final codeField = find.byKey(const ValueKey('android-shell-pair-code'));
+    expect(find.textContaining('系统未提供配对码'), findsOneWidget);
     final codeWidget = tester.widget<TextField>(codeField);
     expect(codeWidget.obscureText, isTrue);
     expect(codeWidget.enableSuggestions, isFalse);

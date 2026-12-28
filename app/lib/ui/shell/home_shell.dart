@@ -681,7 +681,23 @@ class _DrawerOverlay extends StatelessWidget {
                 ignoring: progress == 0,
                 child: GestureDetector(
                   onTap: onClose,
-                  child: ColoredBox(color: scrim.withValues(alpha: scrim.a * progress)),
+                  excludeFromSemantics: true,
+                  child: ColoredBox(
+                    color: scrim.withValues(alpha: scrim.a * progress),
+                    // Keep the dismiss action out of the gaps between items in the panel.
+                    child: progress == 0
+                        ? null
+                        : Padding(
+                            padding: fromRight ? EdgeInsets.only(right: width) : EdgeInsets.only(left: width),
+                            child: Semantics(
+                              container: true,
+                              button: true,
+                              label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+                              onTap: onClose,
+                              onDismiss: onClose,
+                            ),
+                          ),
+                  ),
                 ),
               ),
             ),

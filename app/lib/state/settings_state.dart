@@ -26,6 +26,7 @@ class AppSettings {
     this.webPhoneLayout = true,
     this.chatSuggestions = true,
     this.hardwareEnterSends = false,
+    this.queueDuringTurn = false,
     this.holdEmptyFieldToTalk = true,
     this.chatTextScale = 1.0,
     this.foldCompletedTurns = true,
@@ -71,6 +72,9 @@ class AppSettings {
   /// Hardware Enter sends; Shift+Enter and the software keyboard still insert newlines.
   final bool hardwareEnterSends;
   final bool holdEmptyFieldToTalk;
+
+  /// Ordinary composer sends in a running DSH chat wait for the next turn.
+  final bool queueDuringTurn;
 
   /// Applied after system scaling to chat content only, not the header or composer.
   final double chatTextScale;
@@ -135,6 +139,7 @@ class AppSettings {
     bool? webPhoneLayout,
     bool? chatSuggestions,
     bool? hardwareEnterSends,
+    bool? queueDuringTurn,
     bool? holdEmptyFieldToTalk,
     double? chatTextScale,
     bool? foldCompletedTurns,
@@ -160,6 +165,7 @@ class AppSettings {
     webPhoneLayout: webPhoneLayout ?? this.webPhoneLayout,
     chatSuggestions: chatSuggestions ?? this.chatSuggestions,
     hardwareEnterSends: hardwareEnterSends ?? this.hardwareEnterSends,
+    queueDuringTurn: queueDuringTurn ?? this.queueDuringTurn,
     holdEmptyFieldToTalk: holdEmptyFieldToTalk ?? this.holdEmptyFieldToTalk,
     chatTextScale: chatTextScale ?? this.chatTextScale,
     foldCompletedTurns: foldCompletedTurns ?? this.foldCompletedTurns,
@@ -204,6 +210,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _webPhoneLayoutKey = 'web_phone_layout';
   static const _chatSuggestionsKey = 'chat_suggestions';
   static const _holdEmptyFieldKey = 'hold_empty_field_to_talk';
+  static const _queueDuringTurnKey = 'queue_during_turn';
   static const _hardwareEnterKey = 'hardware_enter_sends';
   static const _chatTextScaleKey = 'chat_text_scale';
   static const _foldTurnsKey = 'fold_completed_turns';
@@ -300,6 +307,7 @@ class SettingsController extends Notifier<AppSettings> {
       webPhoneLayout: prefs?.getBool(_webPhoneLayoutKey) ?? true,
       chatSuggestions: prefs?.getBool(_chatSuggestionsKey) ?? true,
       // A computer's keyboard: Enter sends, Shift+Enter breaks the line.
+      queueDuringTurn: prefs?.getBool(_queueDuringTurnKey) ?? false,
       hardwareEnterSends: prefs?.getBool(_hardwareEnterKey) ?? isDesktop,
       holdEmptyFieldToTalk: prefs?.getBool(_holdEmptyFieldKey) ?? true,
       chatTextScale: scale is double && ChatTextSize.isValidScale(scale) ? scale : 1.0,
@@ -498,6 +506,14 @@ class SettingsController extends Notifier<AppSettings> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_webPhoneLayoutKey, value);
     state = state.copyWith(webPhoneLayout: value);
+  }
+
+  Future<void> setQueueDuringTurn(bool value) async {
+    await _loaded;
+    if (!ref.mounted) return;
+    state = state.copyWith(queueDuringTurn: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_queueDuringTurnKey, value);
   }
 
   Future<void> setHardwareEnterSends(bool value) async {

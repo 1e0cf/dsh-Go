@@ -349,6 +349,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   _ReadyApk? _apk;
   Future<String?>? _installedHash;
   bool _privilegedDispatching = false;
+  bool _openFileAfterPermission = false;
   int _reconcileRead = 0;
 
   /// Bumped per download and install attempt: a late answer from an abandoned
@@ -440,7 +441,8 @@ class AppUpdateController extends Notifier<AppUpdateState> {
       loaded: true,
       installable: installable,
       desktopInstaller: isDesktopUpdater,
-      autoCheck: prefs.getBool(_autoKey) ?? true,
+      // The public feed carries full APKs. Remote-only builds can still opt in.
+      autoCheck: prefs.getBool(_autoKey) ?? app?.remoteOnly != true,
       current: current,
       flavor: flavor,
       skippedVersion: () => prefs.getString(_skippedKey),
@@ -1012,9 +1014,8 @@ class AppUpdateController extends Notifier<AppUpdateState> {
 
   // ── Install ────────────────────────────────────────────────────────────────
 
-  /// 「用系统安装器安装」: the downloaded package, already checked by [install],
-  /// in the system's own installer. Some OEM builds stop the in-app install
-  /// before asking and it reads as cancelled. False when it couldn't open.
+  /// Open the file without starting a package-install session. On Android
+  /// this may be the first attempt, so it needs the same checks as [install].
   Future<bool> installWithSystem() async {
     if (_noticeOnly) return false;
     final apk = _apk;
@@ -1022,7 +1023,12 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     if (!ref.mounted || apk == null || state.busy || !apk.isFor(state) || !await apk.file.exists()) return false;
     // The file check can outlive this owner, package or install attempt.
     if (!ref.mounted || run != _run || state.busy || !identical(_apk, apk) || !apk.isFor(state)) return false;
-    return _installer.openWithSystemInstaller(apk.file.path);
+    if (state.desktopInstaller) return _installer.openWithSystemInstaller(apk.file.path);
+    var opened = false;
+    await _install(route: UpdateInstallRoute.system, openFile: () async {
+      opened = await _installer.openWithSystemInstaller(apk.file.path);
+    });
+    return opened;
   }
 
   /// 「导出安装包」: copies the verified download into `Download/DSH-Go`, so it can
@@ -1052,7 +1058,10 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     }
   }
 
-  Future<void> install({UpdateInstallRoute route = UpdateInstallRoute.system, int? port}) async {
+  Future<void> install({UpdateInstallRoute route = UpdateInstallRoute.system, int? port}) =>
+      _install(route: route, port: port);
+
+  Future<void> _install({required UpdateInstallRoute route, int? port, Future<void> Function()? openFile}) async {
     if (_noticeOnly) return;
     // Not only hidden in the sheet: refused here while Root is locked.
     if (route == UpdateInstallRoute.root && !ref.read(localRootUnlockedProvider)) {
@@ -1074,6 +1083,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     // clears [_apk] or deletes the file: an answer, a late exception or a
     // check that was still running all belong to the attempt that replaced it.
     final run = ++_run;
+    final previous = state;
     state = state.copyWith(
       task: UpdateTaskPhase.installing, problem: () => null, installRoute: effectiveRoute,
       selfUpdate: const SelfUpdatePending(), privilegedErrorCode: () => null,
@@ -1111,6 +1121,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
       if (!owns()) return;
       if (!bound()) return await conflict();
       if (!allowed) {
+        _openFileAfterPermission = openFile != null;
         state = state.copyWith(task: UpdateTaskPhase.needsPermission, problem: () => null);
         return;
       }
@@ -1190,6 +1201,17 @@ class AppUpdateController extends Notifier<AppUpdateState> {
           _ => UpdateProblem.installFailed,
         });
       }
+      if (openFile != null) {
+        await openFile();
+        if (!owns()) return;
+        if (!bound()) return await conflict();
+        // ACTION_VIEW reports launch, not whether the APK was installed.
+        state = state.copyWith(
+          task: previous.task == UpdateTaskPhase.failed ? UpdateTaskPhase.failed : UpdateTaskPhase.ready,
+          problem: () => previous.problem,
+        );
+        return;
+      }
       final result = await _installer.install(apk.file.path);
       if (!owns() || state.task != UpdateTaskPhase.installing) return;
       // Handed over under the offer then on screen. Another digest named since
@@ -1258,7 +1280,13 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     switch (state.task) {
       case UpdateTaskPhase.needsPermission:
         try {
-          if (await _installer.canRequestInstalls()) await install();
+          final run = _run;
+          if (!await _installer.canRequestInstalls() || !ref.mounted || run != _run) return;
+          if (_openFileAfterPermission) {
+            await installWithSystem();
+          } else {
+            await install();
+          }
         } catch (_) {}
       case UpdateTaskPhase.installing:
         final run = _run;

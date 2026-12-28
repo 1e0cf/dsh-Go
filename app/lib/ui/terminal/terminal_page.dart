@@ -8,12 +8,14 @@ import 'package:dsh_client/dsh_client.dart' show RuntimeSupport, TerminalShell;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:xterm/xterm.dart' show BufferRangeLine, CellOffset;
 
 import '../../l10n/l10n.dart';
 import '../../root/root_terminal_backend.dart' show rootTerminalOwner;
 import '../../state/android_features.dart';
 import '../../state/runtime_capabilities_state.dart';
 import '../../state/terminal_state.dart';
+import '../chat/widgets/message_menu.dart' show showSelectTextSheet;
 import '../common/app_dialog.dart';
 import '../common/app_sheet.dart';
 import '../common/empty_view.dart';
@@ -136,7 +138,8 @@ class _TerminalPageState extends ConsumerState<TerminalPage> {
 
   Future<void> _showActions(TerminalTab tab) async {
     final workspace = ref.read(_provider.notifier);
-    final canInput = ref.read(_provider).selected?.id == tab.id && tab.phase == TerminalPhase.live && tab.writable;
+    final current = identical(ref.read(_provider).selected?.terminal, tab.terminal);
+    final canInput = current && tab.phase == TerminalPhase.live && tab.writable;
     late Future<Object?> sheetClosed;
     final input = await showAppSheet<_TerminalInputAction>(
       context,
@@ -146,6 +149,7 @@ class _TerminalPageState extends ConsumerState<TerminalPage> {
         root: (_) => _TabActions(
           title: tab.title.isEmpty ? appL10n.botsTerminal : tab.title,
           onKeyboard: canInput ? () => Navigator.of(sheet).pop(_TerminalInputAction.keyboard) : null,
+          onSelect: current ? () => Navigator.of(sheet).pop(_TerminalInputAction.select) : null,
           onPaste: canInput ? () => Navigator.of(sheet).pop(_TerminalInputAction.paste) : null,
           onRename: () {
             Navigator.of(sheet).pop();
@@ -171,6 +175,12 @@ class _TerminalPageState extends ConsumerState<TerminalPage> {
         _screen.currentState?.showKeyboard();
       case _TerminalInputAction.paste:
         await _screen.currentState?.pasteClipboard();
+      case _TerminalInputAction.select:
+        // Freeze this screen and its scrollback. The end cell is exclusive in
+        // xterm, so include the last column even when a line fills the view.
+        final buffer = tab.terminal.buffer;
+        final range = BufferRangeLine(CellOffset(0, 0), CellOffset(buffer.viewWidth, buffer.height - 1));
+        await showSelectTextSheet(context, buffer.getText(range));
     }
   }
 
@@ -542,7 +552,7 @@ class _TabsRow extends StatelessWidget {
   }
 }
 
-enum _TerminalInputAction { keyboard, paste }
+enum _TerminalInputAction { keyboard, paste, select }
 
 /// 输入 · 重命名 · 新建终端(选 Shell) · 关闭终端.
 class _TabActions extends StatelessWidget {
@@ -550,6 +560,7 @@ class _TabActions extends StatelessWidget {
     required this.title,
     required this.onKeyboard,
     required this.onPaste,
+    required this.onSelect,
     required this.onRename,
     required this.loadShells,
     required this.onNew,
@@ -559,6 +570,7 @@ class _TabActions extends StatelessWidget {
   final String title;
   final VoidCallback? onKeyboard;
   final VoidCallback? onPaste;
+  final VoidCallback? onSelect;
   final VoidCallback onRename;
   final Future<List<TerminalShell>> Function() loadShells;
   final ValueChanged<TerminalShell?> onNew;
@@ -593,6 +605,8 @@ class _TabActions extends StatelessWidget {
             SheetGroup(
               margin: _margin,
               children: [
+                if (onSelect != null)
+                  ListPageRow(icon: AppIcons.selectText, title: l10n.chatSelectText, chevron: false, onTap: onSelect),
                 ListPageRow(icon: AppIcons.rename, title: l10n.commonRename, chevron: false, onTap: onRename),
                 ListPageRow(
                   icon: AppIcons.add,

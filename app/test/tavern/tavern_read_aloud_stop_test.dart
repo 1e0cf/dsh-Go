@@ -23,8 +23,10 @@ class _Speech extends ReadAloudController {
     String messageId,
     String markdown, {
     bool pausable = false,
+    Object? automaticOwner,
     void Function(Object error)? onError,
   }) async {
+    expect(automaticOwner, isNull);
     expect(pausable, isFalse);
     toggled.add(messageId);
     playing(state.id == messageId ? null : messageId);

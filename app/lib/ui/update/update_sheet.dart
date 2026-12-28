@@ -595,7 +595,7 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
       ],
     );
 
-    // The in-app install was stopped or failed with the package still here.
+    // Android can also open the verified APK with the user's installer.
     Widget withSystemInstaller(Widget buttons) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -605,7 +605,8 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
           key: const ValueKey('update-system-installer'),
           onPressed: () async {
             final messenger = ScaffoldMessenger.maybeOf(context);
-            if (!await controller.installWithSystem()) {
+            if (!await controller.installWithSystem() && mounted &&
+                ref.read(appUpdateProvider).task == update.task) {
               messenger?.showSnackBar(SnackBar(content: Text(appL10n.updateSystemInstallerFailed)));
             }
           },
@@ -746,7 +747,8 @@ class _UpdateSheetState extends ConsumerState<UpdateSheet> {
           update.loadingInstallStatus || !_validPort || unsupportedUid ? null :
             () => _submitInstall(),
         );
-        final buttons = route == UpdateInstallRoute.system && _installUnfinished.contains(update.problem)
+        final buttons = route == UpdateInstallRoute.system &&
+            (_installUnfinished.contains(update.problem) || update.apkHere && !update.desktopInstaller)
             ? withSystemInstaller(install) : install;
         return update.apkHere ? withExport(buttons) : buttons;
       case UpdateTaskPhase.needsPermission:

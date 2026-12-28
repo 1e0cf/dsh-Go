@@ -29,6 +29,7 @@ import 'package:dsh_app/ui/hive/room_side.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -108,6 +109,7 @@ class _Asked extends HiveWatch {
 
 /// What was said in a room, and how much came with it.
 class _Said extends HiveWatch {
+  List<HiveAttachment> sent = const [];
   _Said(this.said, [this.gate]) : super(AgentChannel(() => throw const DshClosedException('a test')));
 
   final List<(String, int, String)> said;
@@ -115,6 +117,7 @@ class _Said extends HiveWatch {
 
   @override
   Future<void> say(String room, String text, {String? to, List<HiveAttachment> attachments = const []}) async {
+    sent = attachments;
     said.add((room, attachments.length, text));
     await gate?.future;
   }
@@ -135,6 +138,21 @@ class _PreviewWatch extends _Watch {
   Future<HiveMadePreview> roomMadePreview(String room, String task, String path) async {
     reads++;
     return file ?? (throw const DshProtocolException('gone'));
+  }
+}
+
+class _BrokenPhoto extends _Picker {
+  final files = Completer<PickedAttachments>();
+  final calls = <(int, int)>[];
+
+  @override
+  Future<List<DraftAttachment>> pickImages({required int limit}) async =>
+      throw PlatformException(code: 'missing_valid_image_uri');
+
+  @override
+  Future<PickedAttachments> pickFiles({int limit = maxAttachments, int heldBytes = 0}) {
+    calls.add((limit, heldBytes));
+    return files.future;
   }
 }
 
@@ -611,6 +629,68 @@ void main() {
         ),
       ),
   ];
+
+  Future<void> brokenPhoto(WidgetTester tester, _BrokenPhoto picker, _Said watch) async {
+    await open(
+      tester,
+      const RoomPage(room: 'r1'),
+      sources: withFiles(watch),
+      more: [attachmentPickerProvider.overrideWithValue(picker)],
+    );
+    await tester.enterText(find.byType(TextField).last, 'first room');
+    await tester.tap(find.byTooltip('加图片或文件'));
+    await run(tester, 600);
+    await tester.tap(find.text('图片'));
+    await run(tester, 800);
+    expect(find.text('没能读取图片'), findsOneWidget);
+    expect(picker.calls, isEmpty);
+  }
+
+  testWidgets('a room can choose Files after a broken photo and sees partial pick errors', (tester) async {
+    final picker = _BrokenPhoto(), watch = _Said([]);
+    await brokenPhoto(tester, picker, watch);
+    final file = DraftAttachment(name: 'sample.txt', bytes: base64Decode('aGk='));
+    picker.files.complete(PickedAttachments([file], problem: 'other file failed'));
+    await tester.tap(find.widgetWithText(FilledButton, '文件'));
+    await run(tester, 600);
+    expect(picker.calls, [(6, 0)]);
+    expect(find.text('other file failed'), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.byType(SnackBar))).hideCurrentSnackBar();
+    await run(tester, 500);
+    expect(watch.said, isEmpty);
+    await tester.tap(find.byTooltip('发送'));
+    await run(tester, 500);
+    expect(watch.said, [('r1', 1, 'first room')]);
+    expect(watch.sent.single.name, file.name);
+    expect(watch.sent.single.bytes, file.bytes);
+  });
+
+  testWidgets('cancelling the broken photo keeps the room draft without picking files', (tester) async {
+    final picker = _BrokenPhoto(), watch = _Said([]);
+    await brokenPhoto(tester, picker, watch);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await run(tester, 500);
+    expect(picker.calls, isEmpty);
+    expect(tester.widget<TextField>(find.byType(TextField).last).controller!.text, 'first room');
+    expect(watch.said, isEmpty);
+  });
+
+  testWidgets('a late replacement for a broken photo cannot follow a room switch', (tester) async {
+    final picker = _BrokenPhoto(), watch = _Said([]);
+    await brokenPhoto(tester, picker, watch);
+    await tester.tap(find.widgetWithText(FilledButton, '文件'));
+    await run(tester, 500);
+    await tester.tap(find.byKey(const ValueKey('room-tab-r2')));
+    await run(tester, 300);
+    picker.files.complete(PickedAttachments([DraftAttachment(name: 'private.txt', bytes: base64Decode('aGk='))]));
+    await run(tester, 300);
+    expect(find.text('private.txt'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('room-tab-r1')));
+    await run(tester, 300);
+    expect(tester.widget<HiveFileTray>(find.byType(HiveFileTray)).files, isEmpty);
+    expect(tester.widget<TextField>(find.byType(TextField).last).controller!.text, 'first room');
+    expect(watch.said, isEmpty);
+  });
 
   testWidgets('pictures go with the words from the + at the composer, and alone too', (tester) async {
     final said = <(String, int, String)>[];

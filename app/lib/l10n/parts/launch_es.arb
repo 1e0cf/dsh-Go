@@ -1,5 +1,7 @@
 {
   "launchScreenTitle": "Pantalla de inicio",
+  "launchPlayOnStartup": "Reproducir al iniciar",
+  "launchPlaybackOff": "La próxima vez la aplicación se abrirá directamente. Se conservará la pantalla de inicio elegida.",
   "launchDefault": "Predeterminada",
   "launchCustom": "Personalizada",
   "launchFit": "Ajuste",

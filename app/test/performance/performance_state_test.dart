@@ -94,6 +94,16 @@ void main() {
       });
     }
 
+    test('queued sends are opt-in and persist across launches', () async {
+      start();
+      await loaded(container);
+      expect(container.read(settingsProvider).queueDuringTurn, isFalse);
+      await container.read(settingsProvider.notifier).setQueueDuringTurn(true);
+      container.invalidate(settingsProvider);
+      await loaded(container);
+      expect(container.read(settingsProvider).queueDuringTurn, isTrue);
+    });
+
     test('hardware Enter preference defaults off, persists, and reloads', () async {
       start();
       await loaded(container);

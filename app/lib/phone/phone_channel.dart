@@ -633,6 +633,7 @@ class PhoneStatus {
     this.callerCapability,
     this.tasks = const [],
     this.parkedCleanupTasks = const {},
+    this.parkedDisplayCounts,
     this.parallelLimit = 1,
     this.device = const PhoneDevice(),
     this.taskInterruption = const PhoneTaskInterruption(),
@@ -656,6 +657,7 @@ class PhoneStatus {
       callerCapability = null,
       tasks = const [],
       parkedCleanupTasks = const {},
+      parkedDisplayCounts = null,
       parallelLimit = 1,
       device = const PhoneDevice(),
       taskInterruption = const PhoneTaskInterruption();
@@ -676,6 +678,13 @@ class PhoneStatus {
     taskProtocol: m['taskProtocol'] == 1 ? 1 : 0,
     callerCapability: PhoneCallerCapability.parse(m['callerCapability']),
     tasks: _phoneTasks(m),
+    parkedDisplayCounts: switch (m['parkedBackgroundDisplays']) {
+      final List parked => (
+        total: parked.length,
+        releasing: parked.whereType<Map>().where((p) => p['releasing'] == true).length,
+      ),
+      _ => null,
+    },
     parkedCleanupTasks: {
       if (m['parkedBackgroundDisplays'] case final List parked)
         for (final item in parked)
@@ -718,6 +727,8 @@ class PhoneStatus {
   final List<PhoneTaskStatus> tasks;
   /// Failed parked screens remain addressable after their run records retire.
   final Map<int, PhoneTaskStatus> parkedCleanupTasks;
+  /// Retained displays hold a resource, not permission to act on it.
+  final ({int total, int releasing})? parkedDisplayCounts;
   final int parallelLimit;
   final PhoneDevice device;
   final PhoneTaskInterruption taskInterruption;
@@ -744,6 +755,7 @@ class PhoneStatus {
     callerCapability: callerCapability,
     tasks: tasks,
     parkedCleanupTasks: parkedCleanupTasks,
+    parkedDisplayCounts: parkedDisplayCounts,
     parallelLimit: parallelLimit,
     device: device,
     taskInterruption: taskInterruption,

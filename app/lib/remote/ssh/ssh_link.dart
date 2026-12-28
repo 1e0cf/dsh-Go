@@ -295,7 +295,10 @@ class SshHostLink implements HostLink {
     try {
       final RemoteDshEndpoint endpoint;
       if (_config.dshMode == SshDshMode.attachOnly) {
-        final token = (secrets ?? await _loadSecrets()).attachToken?.trim();
+        final file = _config.attachTokenFile;
+        final token = file == null
+            ? (secrets ?? await _loadSecrets()).attachToken?.trim()
+            : await _tokenFromFile(transport, file);
         _checkOpen();
         if (_config.remotePort < 1 || _config.remotePort > 65535 || token == null || token.isEmpty) {
           throw HostLinkError(HostLinkErrorKind.loginFailed, appL10n.remoteErrAttachSettings);
@@ -375,6 +378,18 @@ class SshHostLink implements HostLink {
     }
   }
 
+  Future<String> _tokenFromFile(SshTransport transport, String path) async {
+    if (transport is SshTokenFileTransport) {
+      try {
+        final line = (await transport.readTokenFile(path).timeout(tunnelProbeTimeout)).trim();
+        if (line.isNotEmpty && !line.contains(RegExp(r'\s'))) return line;
+      } catch (_) {
+        // Neither SFTP errors nor decoding failures should expose the path or file contents.
+      }
+    }
+    throw HostLinkError(HostLinkErrorKind.loginFailed, appL10n.remoteErrAttachTokenFile);
+  }
+
   DshClient _ensureAgentsOnlyClient() {
     final existing = _client;
     if (existing != null) return existing;
@@ -393,6 +408,9 @@ class SshHostLink implements HostLink {
       existing.mux.reconnect();
       return existing;
     }
+    // The forwarder already targets this endpoint. Until login succeeds
+    // the retained client still belongs to the previous DSH process.
+    _needsRelogin = true;
     final DshClient client;
     try {
       client = await _connectClient(

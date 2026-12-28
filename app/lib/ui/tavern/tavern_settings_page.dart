@@ -207,6 +207,14 @@ List<Widget> tavernSettingsGroups(BuildContext context, WidgetRef ref) {
         selected: settings.textSpeed,
         onChanged: (speed) => unawaited(controller.setTextSpeed(speed)),
       ),
+      SettingsSwitchTile(
+        key: const ValueKey('tavern-vn-hold-page'),
+        icon: AppIcons.bookmark,
+        title: l10n.tavernVnHoldPage,
+        subtitle: l10n.tavernVnHoldPageHint,
+        value: settings.vnHoldPage,
+        onChanged: (hold) => unawaited(controller.setVnHoldPage(hold)),
+      ),
       TavernNumberTile(
         key: const ValueKey('tavern-text-size'),
         icon: AppIcons.selectText,

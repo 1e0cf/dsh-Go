@@ -223,6 +223,47 @@ void main() {
   });
 
   group('behaviour', () {
+    testWidgets('one route split across groups has one tab and all distinct models remain selectable', (tester) async {
+      final catalog = ModelCatalog(
+        defaultSelection: testCatalog.defaultSelection,
+        routableProviders: testCatalog.routableProviders,
+        groups: [
+          ...testCatalog.groups,
+          ProviderGroup('deepseek-official', 'DeepSeek', [
+            testCatalog.groups.first.models.first,
+            const ModelInfo(provider: 'deepseek-official', id: 'extra', name: 'Extra'),
+          ]),
+        ],
+        failures: const [],
+      );
+      final harness = await _openSheet(tester, _harness(catalog));
+      expect(find.text('DeepSeek'), findsOneWidget);
+      expect(find.text('V4 Pro'), findsOneWidget);
+      await tester.tap(find.text('Extra'));
+      await pumpFrames(tester, 4);
+      expect(_picked(tester, harness)?.model, 'extra');
+      expect(catalog.groups, hasLength(2));
+    });
+
+    testWidgets('equal channel names with different route ids are distinguishable', (tester) async {
+      final catalog = ModelCatalog(
+        defaultSelection: testCatalog.defaultSelection,
+        routableProviders: const ['a', 'b'],
+        groups: [
+          for (final route in ['a', 'b'])
+            ProviderGroup(route, 'Proxy', [ModelInfo(provider: route, id: 'demo', name: 'Demo')]),
+        ],
+        failures: const [],
+      );
+      final harness = await _openSheet(tester, _harness(catalog));
+      expect(find.text('Proxy · a'), findsOneWidget);
+      await tester.tap(find.text('Proxy · b'));
+      await pumpFrames(tester, 4);
+      await tester.tap(find.text('Demo'));
+      await pumpFrames(tester, 4);
+      expect(_picked(tester, harness)?.provider, 'b');
+    });
+
     testWidgets('search spans channels, clears and returns to the browsed channel without picking', (tester) async {
       final harness = await _openSheet(tester, _harness(multiCatalog));
       await tester.tap(find.text('OpenRouter'));

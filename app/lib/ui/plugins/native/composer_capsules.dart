@@ -98,10 +98,12 @@ class ComposerCapsule extends ConsumerWidget {
     final busy = work != null;
     // At work on a deferred result: a tap drops it.
     final cancel = work?.cancel;
+    final tap = busy ? cancel : onTap ?? item.onTap;
     final duration = AppMotion.of(context, AppMotion.quick);
     final l10n = context.l10n;
     return Semantics(
       button: true,
+      onTap: tap,
       label: busy ? '${item.label} ${work.label ?? l10n.plugslotsWorking}' : item.label,
       hint: cancel != null
           ? l10n.plugslotsTapToCancel
@@ -117,7 +119,7 @@ class ComposerCapsule extends ConsumerWidget {
         style: ref.watch(operatingSystemProvider) == 'android'
             ? DshSurfaces.of(context).chrome.copyWith(blurSigma: 0)
             : null,
-        onTap: busy ? cancel : onTap ?? item.onTap,
+        onTap: tap,
         child: SizedBox(
           height: CapsuleMetrics.height,
           child: Stack(

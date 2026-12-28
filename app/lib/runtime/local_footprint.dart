@@ -7,11 +7,9 @@ import '../diagnostics/diagnostics_channel.dart';
 import 'runtime_bridge.dart';
 
 extension RuntimeMissing on RuntimeStatus {
-  /// Android reported no runtime on this phone: never installed, or
-  /// uninstalled. Every real report names the bundled runtime; a status
-  /// without one is no report at all (no native side: tests, other
-  /// platforms) and counts as unknown, not missing.
-  bool get runtimeMissing => phase == RuntimePhase.notInstalled && bundledVersion != null;
+  /// A remote-only build never offers a local install. A missing version
+  /// alone can also mean we haven't received any report yet.
+  bool get runtimeMissing => remoteOnly || (phase == RuntimePhase.notInstalled && bundledVersion != null);
 }
 
 /// The phone's memory and free storage, and the bundled runtime's unpacked

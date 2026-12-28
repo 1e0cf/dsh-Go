@@ -228,6 +228,7 @@ class _FindConnection extends Notifier<HostConnection?> {
 /// without the test standing up the Host's whole session API.
 class _BoundSessions extends CompanionSessions {
   static const id = 'companion-host-session';
+  bool inlinePersona = false;
 
   @override
   CompanionBinding? ofCharacter(HostRef host, String? sourceKey) => of(host);
@@ -241,7 +242,7 @@ class _BoundSessions extends CompanionSessions {
 
   @override
   Future<CompanionBinding> ensure({String? memoryArchiveId, int? memoryControlRevision, int? memoryHistoryAfterSeq}) async =>
-      CompanionBinding(id, memoryArchiveId: memoryArchiveId, memoryControlRevision: memoryControlRevision);
+      CompanionBinding(id, inlinePersona: inlinePersona, memoryArchiveId: memoryArchiveId, memoryControlRevision: memoryControlRevision);
 }
 
 class _LogBindings extends _BoundSessions {
@@ -854,6 +855,7 @@ void main() {
       };
       messenger.setMockMethodCallHandler(phoneEvents, (_) async => null);
       var access = false;
+      bool? accessibilityCaptureOs;
       var openedSettings = 0;
       var reads = 0;
       messenger.setMockMethodCallHandler(residency, (call) async => {'enabled': false, 'running': false});
@@ -870,6 +872,7 @@ void main() {
             'enabled': true,
             'resident_active': false,
             'accessibility': access,
+            'accessibility_capture_os': ?accessibilityCaptureOs,
             'projection_active': false,
             'usage_access': true,
             'image_capture_os': true,
@@ -974,6 +977,12 @@ void main() {
       final afterHint = reads;
       await pushStatus(true);
       expect(reads, afterHint, reason: 'unchanged service status does not trigger another read');
+      // Android 10 can authorize the projection path, but cannot capture via accessibility.
+      accessibilityCaptureOs = false;
+      await returnFromSettings(false);
+      expect(grant, findsNothing);
+      expect(projection, findsOneWidget);
+      expect(openedSettings, 1);
       showRoom.value = false; // The room's Navigator goes away with its modal route still open.
       await _settle(tester);
       expect(find.text(l10n.companionScreenSwitch), findsNothing);
@@ -9125,6 +9134,83 @@ void main() {
         ],
         'notes': notes,
       });
+
+      testWidgets('a host unable to select the full preset explains the missing capability before sending', (tester) async {
+        final peer = (await tester.runAsync(NotesPeer.open))!;
+        final host = CompanionSessionPeer(peer.connection);
+        addTearDown(() async {
+          await tester.runAsync(host.closeAll);
+          await tester.runAsync(peer.close);
+        });
+        final sessions = _BoundSessions()..inlinePersona = true;
+        await openLight(
+          tester,
+          apiKey: '',
+          connection: HostConnection(client: host, isLocal: false),
+          client: MockClient((_) async => fail('no phone model configured')),
+          extra: [
+            companionModeProvider.overrideWith(_MapsFullMode.new),
+            companionSessionsProvider.overrideWith(() => sessions),
+          ],
+        );
+        await say(tester, '在吗？');
+        await _notesVisible(tester, find.textContaining('主机未能启用伙伴预设 dsh-go-companion-full'));
+        expect(host.prompts, isEmpty);
+        expect(peer.hostModel.requests, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 16));
+      });
+
+      for (final phoneConfigured in [false, true]) {
+        testWidgets('full room fits the model on its bound Host after consent, phone key: $phoneConfigured', (
+          tester,
+        ) async {
+          final peer = (await tester.runAsync(NotesPeer.open))!;
+          final host = CompanionSessionPeer(peer.connection);
+          addTearDown(() async {
+            await tester.runAsync(host.closeAll);
+            await tester.runAsync(peer.close);
+          });
+          peer.hostModel
+            ..agent = false
+            ..model = () => MockClient.streaming((_, _) async =>
+                http.StreamedResponse(Stream.value(utf8.encode(_sse([adapterAnswer('适配完成')]))), 200));
+          late CompanionStageEvents events;
+          var phoneCalls = 0;
+          final commands = await openLight(
+            tester,
+            apiKey: phoneConfigured ? 'test-phone-key' : '',
+            connection: HostConnection(client: host, isLocal: true),
+            client: MockClient((_) async {
+              phoneCalls++;
+              return http.Response('', 500);
+            }),
+            extra: [
+              companionModeProvider.overrideWith(_MapsFullMode.new),
+              companionSessionsProvider.overrideWith(_LogBindings.new),
+            ],
+            events: (up) => events = up,
+          );
+          events.onProbe!(bareProbe);
+          for (var i = 0; i < 4; i++) {
+            await _settle(tester);
+          }
+          expect(peer.hostModel.requests, isEmpty);
+          expect(find.text('适配'), findsOneWidget);
+          await tester.tap(find.text('适配'));
+          await _until2(tester, () => commands.any((c) => c.$1 == 'adapter'));
+          final request = peer.hostModel.requests.single;
+          expect(request['sessionId'], _BoundSessions.id);
+          expect(request['kind'], 'followup');
+          expect(request['system'], companionAdaptSystem);
+          expect(request['maxTokens'], 3000);
+          expect(request['input'], contains('EyeOpenL'));
+          expect(phoneCalls, 0);
+          expect(host.prompts, isEmpty);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 16));
+        });
+      }
 
       testWidgets('a model that needs judgement: her own AI fits it once, and she wears it', (tester) async {
         final adapting = <Map<String, Object?>>[];

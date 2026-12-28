@@ -2072,6 +2072,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
         ? null
         : ref.watch(tavernLive2dProvider(characterId)).value;
     final revealRate = ref.watch(tavernSettingsProvider.select((s) => s.textSpeed.charactersPerSecond));
+    final holdPage = layout == TavernLayout.visualNovel && ref.watch(tavernSettingsProvider.select((s) => s.vnHoldPage));
     final islands = render == null
         ? ref.watch(tavernSettingsProvider.select((s) => s.islands))
         : render != TavernRender.text;
@@ -2254,6 +2255,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
                       onPage: _cue,
                       onReadingBack: _vnReadingBack,
                       followRequest: _vnFollowRequest,
+                      holdPageOnSend: holdPage,
                       revealRate: revealRate,
                       topInset: topInset,
                       onMenu: (m) => unawaited(_menu(m, last: m.nodeId == lastCharacter)),

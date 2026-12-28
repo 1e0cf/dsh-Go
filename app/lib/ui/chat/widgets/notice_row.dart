@@ -56,7 +56,14 @@ typedef NoticeAction = ({String label, VoidCallback onPressed});
 /// 出错时图形是 danger 浅底的小方块、文字 danger 色;其余只是一行三级文字,
 /// 不打断阅读。带错误详情的点一下,下面展开原始的错误码和消息。
 class NoticeRow extends StatefulWidget {
-  const NoticeRow({super.key, required this.item, this.action, this.useAccount, this.onAccount = false});
+  const NoticeRow({
+    super.key,
+    required this.item,
+    this.action,
+    this.useAccount,
+    this.onAccount = false,
+    this.channelKey = false,
+  });
 
   final NoticeChatItem item;
   final NoticeAction? action;
@@ -69,6 +76,9 @@ class NoticeRow extends StatefulWidget {
   /// account: the key is no longer wanted, so [action] (the retry) stands.
   final bool onAccount;
 
+  /// A channel's own credential, even when the Host omitted the pi-ai prefix.
+  final bool channelKey;
+
   @override
   State<NoticeRow> createState() => _NoticeRowState();
 }
@@ -76,6 +86,7 @@ class NoticeRow extends StatefulWidget {
 class _NoticeRowState extends State<NoticeRow> {
   bool _expanded = false;
   NoticeChatItem get item => widget.item;
+  bool get _deepSeekMissing => !widget.channelKey && deepSeekKeyMissing(item);
 
   static final _retryCount = RegExp(r'\((\d+)(?:/(\d+))?\)');
 
@@ -87,7 +98,7 @@ class _NoticeRowState extends State<NoticeRow> {
           return (AppIcons.noApiKey, appL10n.chatSubscriptionExpired(subscriptionLabel(lapsed)));
         }
         if (failure?.code == 'MISSING_CREDENTIAL') {
-          if (!deepSeekKeyMissing(item)) return (AppIcons.noApiKey, appL10n.chatProviderKeyMissing);
+          if (!_deepSeekMissing) return (AppIcons.noApiKey, appL10n.chatProviderKeyMissing);
           if (widget.onAccount) return (AppIcons.noApiKey, appL10n.chatMovedToDeepSeekAccount);
           if (widget.useAccount != null) return (AppIcons.noApiKey, appL10n.chatStillOnApiKeyChannel);
           return (AppIcons.noApiKey, appL10n.chatDeepSeekKeyMissing);
@@ -95,6 +106,8 @@ class _NoticeRowState extends State<NoticeRow> {
         return (AppIcons.error, turnFailureText(failure?.code, message: failure?.message));
       case 'aborted':
         return (AppIcons.stopped, appL10n.commonStopped);
+      case 'reasoning-only':
+        return (AppIcons.info, appL10n.chatReasoningOnly);
       case 'max-tokens':
         return (AppIcons.outputLimit, appL10n.chatOutputLimitReached);
       case 'blocked':
@@ -124,7 +137,7 @@ class _NoticeRowState extends State<NoticeRow> {
     final style = StreamRow.detail(context)?.copyWith(height: 1.45, color: isError ? dsh.danger : null);
 
     // 一行最多一个键:登录失效、缺 Key 有自己的去处,其余用列表给的。
-    final deepSeekMissing = deepSeekKeyMissing(item);
+    final deepSeekMissing = _deepSeekMissing;
     final useAccount = widget.useAccount;
     final NoticeAction? action;
     if (lapsed != null) {

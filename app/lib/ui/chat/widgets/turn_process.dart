@@ -17,7 +17,7 @@ import 'tool_images.dart';
 /// 工具调用和中间消息,左边一道细线表示"属于这一轮"([StreamThread])。
 ///
 /// ```
-/// ✓ 已完成 · 7 次工具调用 · 1 条消息  ⌄
+/// ✓ 这一轮已完成 · 7 次工具调用 · 1 条消息  ⌄
 /// │ ⚛ 思考 · 先看 pubspec…
 /// │ ▣ 读取 · lib/main.dart
 /// ```
@@ -52,16 +52,28 @@ class TurnProcess extends StatefulWidget {
   State<TurnProcess> createState() => _TurnProcessState();
 }
 
-/// 摘要:`已完成 · 12 次工具调用 · 2 条消息`;只有几段思考时 `已完成 · 3 段思考`。
-String turnProcessLabel(TurnProcessRow row) {
+/// The host reports how a turn ended, not whether its tools fulfilled the user's goal.
+(String, IconData) _turnSummary(TurnProcessRow row) {
+  final (status, icon) = switch (row.trace.endReason?.kind) {
+    'completed' => (appL10n.chatTurnCompleted, AppIcons.completed),
+    'aborted' => (appL10n.commonStopped, AppIcons.stopped),
+    'error' => (appL10n.commonFailed, AppIcons.error),
+    'max-tokens' => (appL10n.activityTraceOutputLimit, AppIcons.warning),
+    'interrupted' => (appL10n.activityTraceEngineRestarted, AppIcons.stopped),
+    'blocked' => (appL10n.activityTraceBlocked, AppIcons.warning),
+    _ => (appL10n.activityTraceTitle, AppIcons.trajectory),
+  };
   late final thoughts = row.rows.whereType<AssistantRow>().where((r) => r.item.reasoning.trim().isNotEmpty).length;
-  return [
-    appL10n.commonCompleted,
+  final label = [
+    status,
     if (row.toolCalls > 0) appL10n.chatTurnToolCalls(row.toolCalls),
     if (row.messages > 0) appL10n.chatTurnMessages(row.messages),
     if (row.toolCalls == 0 && row.messages == 0 && thoughts > 0) appL10n.chatTurnThoughts(thoughts),
   ].join(' · ');
+  return (label, icon);
 }
+
+String turnProcessLabel(TurnProcessRow row) => _turnSummary(row).$1;
 
 Iterable<ToolChatItem> _toolsInRows(List<ChatRow> rows) sync* {
   for (final row in rows) {
@@ -167,7 +179,7 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    final label = turnProcessLabel(widget.row);
+    final (label, icon) = _turnSummary(widget.row);
     final rows = widget.row.rows;
     final open = _open;
     final stripImages = open ? const <ToolImageRef>[] : collectToolImageRefs(_toolsInRows(rows));
@@ -185,7 +197,7 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
               onTap: _toggle,
               child: Row(
                 children: [
-                  StreamLead(child: Icon(AppIcons.completed, size: 18, color: DshColors.of(context).textTertiary)),
+                  StreamLead(child: Icon(icon, size: 18, color: DshColors.of(context).textTertiary)),
                   const SizedBox(width: StreamRow.gap),
                   Expanded(
                     child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: StreamRow.label(context)),

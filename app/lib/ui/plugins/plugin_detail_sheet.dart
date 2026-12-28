@@ -26,6 +26,7 @@ import '../theme/theme.dart';
 import 'config/plugin_config_entries.dart';
 import 'connector_accounts.dart';
 import 'engagement_widgets.dart';
+import 'market_bookmark_button.dart';
 import 'market_disclaimer.dart';
 import 'market_widgets.dart';
 import 'official_connectors.dart' show isOfficialConnectorPackage;
@@ -151,6 +152,7 @@ class MarketPluginSheet extends ConsumerWidget {
         SheetHeader(
           l10n.hubPluginDetails,
           actions: [
+            MarketBookmarkButton(package: plugin.name),
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: EngagementLikeButton(target: target, stats: itemStats, compact: true),

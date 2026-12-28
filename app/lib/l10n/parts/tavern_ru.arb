@@ -362,6 +362,8 @@
   "tavernTextNormal": "Средне",
   "tavernTextFast": "Быстро",
   "tavernTextInstant": "Мгновенно",
+  "tavernVnHoldPage": "Оставаться на странице после отправки в визуальной новелле",
+  "tavernVnHoldPageHint": "Листайте страницы или нажмите «Пропуск», чтобы перейти к последнему сообщению.",
   "tavernVnAuto": "Авто",
   "tavernVnSkip": "Пропуск",
   "tavernStage": "Сцена",

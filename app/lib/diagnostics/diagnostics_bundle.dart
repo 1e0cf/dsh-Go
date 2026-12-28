@@ -125,6 +125,19 @@ abstract final class DiagnosticsBundle {
         if (s.phone.ready) ...{
           'enabled': s.phone.enabled,
           'bridgeListening': s.phone.bridgeListening,
+          if (s.phone.parkedDisplayCounts case final parked? when s.iosLink == null)
+            'background': {
+              'mode': s.phone.background.effectiveMode.name,
+              'ready': s.phone.background.effectiveReady,
+              if (s.phone.background.parallelism case final slots?) ...{
+                'heldSlots': slots.heldSlots,
+                'effectiveLimit': slots.effectiveLimit,
+                'reason': ?slots.reason,
+              },
+              'parked': parked.total,
+              'releasing': parked.releasing,
+              'cleanupFailed': s.phone.parkedCleanupTasks.length,
+            },
           if (s.iosLink == null)
             'a11y': {'enabled': s.phone.a11y.enabled, 'serviceConnected': s.phone.a11y.serviceConnected},
         },

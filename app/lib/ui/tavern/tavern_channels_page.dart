@@ -124,6 +124,7 @@ class _TavernChannelEditPageState extends ConsumerState<TavernChannelEditPage> {
   late final _headers = TextEditingController(text: tavernHeaderLines(widget.channel?.headers ?? const {}));
   late var _deepseek = widget.channel?.deepseek ?? false;
   late final _edits = Listenable.merge([_name, _baseUrl, _key, _model, _headers]);
+  int _copyRevision = 0;
   var _obscure = true;
   var _fetching = false;
   var _saved = false;
@@ -144,6 +145,7 @@ class _TavernChannelEditPageState extends ConsumerState<TavernChannelEditPage> {
   @override
   void initState() {
     super.initState();
+    _edits.addListener(() => _copyRevision++);
     if (widget.channel case final channel?) {
       unawaited(
         ref.read(tavernChannelKeysProvider).read(channel.id).then((key) {
@@ -215,16 +217,24 @@ class _TavernChannelEditPageState extends ConsumerState<TavernChannelEditPage> {
   }
 
   /// Fills the form from one of the app's own custom providers.
-  Future<void> _copyFrom(CustomProvider provider) async {
-    final key = (await ref.read(providerKeyVaultProvider).readAll())[provider.id];
-    if (!mounted) return;
+  Future<void> _copyFrom(ProvidersSnapshot source, CustomProvider provider) async {
+    final revision = ++_copyRevision;
+    // Only the local engine's credentials are mirrored in the app. A remote
+    // provider with the same route ID can point at an entirely different URL.
+    final key = source.local && (provider.apiKeyEnv?.isNotEmpty ?? false)
+        ? (await ref.read(providerKeyVaultProvider).readAll())[provider.id]
+        : null;
+    if (!mounted || revision != _copyRevision || !identical(source, ref.read(customProvidersProvider).value)) return;
     setState(() {
       _name.text = provider.displayName;
       _baseUrl.text = provider.baseUrl;
-      if (provider.models.isNotEmpty) _model.text = provider.models.first.id;
-      if (key != null) _key.text = key;
+      _model.text = provider.models.firstOrNull?.id ?? '';
+      _key.text = key ?? '';
+      _headers.text = tavernHeaderLines(provider.headers);
       _baseUrlError = null;
       _modelError = null;
+      _headersError = null;
+      _fetchNote = null;
     });
   }
 
@@ -284,12 +294,11 @@ class _TavernChannelEditPageState extends ConsumerState<TavernChannelEditPage> {
     final quiet = Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary);
     // The app's own OpenAI-compatible providers, offered as a starting point
     // for a new channel.
-    final appProviders = widget.channel != null
-        ? const <CustomProvider>[]
-        : [
-            for (final p in ref.watch(customProvidersProvider).value?.providers ?? const <CustomProvider>[])
-              if (p.api == ProviderApi.openaiCompletions && p.baseUrl.isNotEmpty) p,
-          ];
+    final source = widget.channel == null ? ref.watch(customProvidersProvider).value : null;
+    final appProviders = [
+      for (final p in source?.providers ?? const <CustomProvider>[])
+        if (p.api == ProviderApi.openaiCompletions && p.baseUrl.isNotEmpty) p,
+    ];
     final page = AppPage.list(
       title: widget.channel == null ? l10n.tavernChannelAdd : l10n.tavernChannelEdit,
       children: [
@@ -303,7 +312,7 @@ class _TavernChannelEditPageState extends ConsumerState<TavernChannelEditPage> {
                   icon: AppIcons.providers,
                   title: p.displayName,
                   subtitle: p.host,
-                  onTap: () => unawaited(_copyFrom(p)),
+                  onTap: () => unawaited(_copyFrom(source!, p)),
                 ),
             ],
           ),

@@ -11,6 +11,20 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class CoordinateDispatchTest {
+    @Test fun ownWindowHintRequiresAnAppUnderneathTheActualTap() {
+        val small = UiWindow(1, WindowKind.APP, "own", null, Box(10, 20, 100, 120), null)
+        val app = UiWindow(2, WindowKind.APP, "other", null, Box(0, 0, 400, 800), null)
+        val unknown = UiWindow(3, WindowKind.APP, null, null, small.bounds, null)
+        fun hint(vararg windows: UiWindow, x: Int = 60) =
+            coordinateChangeMessage(windows.toList(), "own", x, 80).contains("DSH")
+        assertTrue(hint(small, app))
+        assertFalse(hint(small, app, x = 100))
+        assertFalse(hint(app, small))
+        assertFalse(hint(unknown, small, app))
+        assertFalse(hint(small, unknown))
+        assertFalse(hint(small))
+    }
+
     @Test fun queuedTimeoutSealsTheOriginalTicketAgainstLateMainAndThreadReuse() {
         val sent = AtomicInteger()
         val ticket = CoordinateDispatch(Thread.currentThread(), { true }, { it() }) { sent.incrementAndGet(); true }

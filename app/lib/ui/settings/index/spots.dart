@@ -1035,6 +1035,12 @@ abstract final class Spots {
     title: (l) => l.hubInterfaceHome,
     keywords: (l) => l.searchKwUiMode,
   );
+  static final queueDuringTurn = SettingSpot(
+    'queue-during-turn',
+    page: SettingsPageId.interface,
+    title: (l) => l.hubQueueDuringTurn,
+    keywords: (l) => l.hubQueueDuringTurnHint,
+  );
   static final hardwareEnterSends = SettingSpot(
     'hardware-enter-sends',
     page: SettingsPageId.interface,
@@ -1278,6 +1284,12 @@ abstract final class Spots {
     title: (l) => l.hubSettingsShareConfig,
     keywords: (l) => l.searchKwShareConfig,
   );
+  static final importConfig = SettingSpot(
+    'import-config',
+    page: SettingsPageId.privacy,
+    title: (l) => l.pluginsImportProfile,
+    keywords: (l) => '${l.pluginsImportProfile},dshgo',
+  );
   static final usageStats = SettingSpot(
     'usage-stats',
     page: SettingsPageId.privacy,
@@ -1507,6 +1519,7 @@ final _rows = <SettingSpot>[
   Spots.workshop,
   Spots.slimMode,
   Spots.uiMode,
+  Spots.queueDuringTurn,
   Spots.hardwareEnterSends,
   Spots.composerShortcut,
   Spots.chatSuggestions,
@@ -1543,6 +1556,7 @@ final _rows = <SettingSpot>[
   Spots.notifyLive,
   Spots.notifySystem,
   Spots.shareConfig,
+  Spots.importConfig,
   Spots.usageStats,
   Spots.chatLogUpload,
   Spots.autoStart,

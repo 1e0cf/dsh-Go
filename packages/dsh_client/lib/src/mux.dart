@@ -117,7 +117,8 @@ class MuxOptions {
   final Duration? loopbackPingInterval;
 
   /// Backoff caps per attempt (50-100 % jitter), the last one repeats; same
-  /// schedule as the official web client.
+  /// schedule as the official web client. A connection must stay ready for
+  /// the last interval before automatic retries return to the first step.
   final List<Duration> retryCaps;
   final bool autoReconnect;
 }
@@ -153,7 +154,7 @@ class DshMux {
   bool _closed = false;
   bool _everConnected = false;
   Future<void>? _connecting;
-  Timer? _retryTimer;
+  Timer? _backoffTimer;
   Timer? _readyTimer;
   Object? _lastError;
 
@@ -262,7 +263,7 @@ class DshMux {
     // An attempt still starting (reconnect() from inside link.start) cannot be
     // replaced yet, so it keeps that queued retry.
     _attempt = 0;
-    if (_connecting == null) _retryTimer?.cancel();
+    if (_connecting == null) _backoffTimer?.cancel();
     _ensureConnecting();
   }
 
@@ -299,7 +300,7 @@ class DshMux {
     _closed = true;
     _interruptedQuestions.clear();
     _running = false;
-    _retryTimer?.cancel();
+    _backoffTimer?.cancel();
     _readyTimer?.cancel();
     const error = DshClosedException('mux closed');
     for (final stream in [..._streams.values, ..._pendingOpens]) {
@@ -335,7 +336,7 @@ class DshMux {
 
   void _ensureConnecting() {
     if (_closed || _connecting != null || _link != null) return;
-    if (_retryTimer?.isActive ?? false) return;
+    if (_backoffTimer?.isActive ?? false) return;
     _connecting = _connectOnce().whenComplete(() => _connecting = null);
   }
 
@@ -442,7 +443,11 @@ class DshMux {
         return;
       }
       _readyTimer?.cancel();
-      _attempt = 0;
+      // A flapping host can send ready on every attempt. Keep its backoff
+      // until the link settles. A new loss replaces this timer with a retry.
+      if (_attempt > 0) {
+        _backoffTimer = Timer(options.retryCaps.last, () => _attempt = 0);
+      }
       _everConnected = true;
       _pendingRequests.clear();
       final generation = MuxGeneration(++_generationCounter, event.clientId, event.home);
@@ -532,9 +537,9 @@ class DshMux {
     final delay = cap * (0.5 + _random.nextDouble() * 0.5);
     _attempt++;
     _setState(_everConnected ? DshConnectionState.reconnecting : DshConnectionState.connecting);
-    _retryTimer?.cancel();
-    _retryTimer = Timer(delay, () {
-      _retryTimer = null;
+    _backoffTimer?.cancel();
+    _backoffTimer = Timer(delay, () {
+      _backoffTimer = null;
       _ensureConnecting();
     });
   }

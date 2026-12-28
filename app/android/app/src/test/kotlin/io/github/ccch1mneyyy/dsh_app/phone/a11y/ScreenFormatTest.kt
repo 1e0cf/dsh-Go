@@ -226,6 +226,20 @@ class ScreenFormatTest {
         assertEquals("sensitive:pay", changed.reason)
     }
 
+    @Test fun fieldValidationChangesTheObservationWithoutExposingSecretInputErrors() {
+        fun field(name: String, invalid: Boolean, password: Boolean = false) = UiNode(
+            className = "android.widget.EditText", hint = name, showingHint = true,
+            bounds = Box(0, 100, 300, 150), editable = true, contentInvalid = invalid, password = password)
+        val zip = field("邮政编码", invalid = true)
+        val plain = field("邮政编码", invalid = false)
+        assertTrue(format(zip).text.contains("校验失败"))
+        assertFalse(format(plain).text.contains("校验失败"))
+        assertNotEquals(ScreenFormat.observationKeys(companionInput(zip).windows),
+            ScreenFormat.observationKeys(companionInput(plain).windows))
+        assertFalse(format(field("验证码", invalid = true)).text.contains("校验失败"))
+        assertFalse(format(field("密码", invalid = true, password = true)).text.contains("校验失败"))
+    }
+
     @Test fun passwordContentsNeverAppearAndCodesAreSecret() {
         val screen = format(
             UiNode(className = "android.widget.EditText", text = "never-visible-password", hint = "密码",

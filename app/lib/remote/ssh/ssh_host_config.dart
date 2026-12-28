@@ -23,6 +23,7 @@ class SshHostConfig {
     this.launchCommand = defaultDshLaunchCommand,
     this.dshMode = SshDshMode.managed,
     this.remotePort = 3080,
+    this.attachTokenFile,
     this.compression = true,
     this.joinHive = false,
     this.workingDirectory,
@@ -43,6 +44,9 @@ class SshHostConfig {
 
   /// Fixed remote loopback port in attach-only mode.
   final int remotePort;
+
+  /// Optional SFTP path on the SSH host, never the contents of that file.
+  final String? attachTokenFile;
 
   /// Negotiate delayed SSH compression when supported by the server.
   final bool compression;
@@ -69,8 +73,10 @@ class SshHostConfig {
 
   /// Fields that require a new SSH session when they change (name and the
   /// pinned key don't).
-  String get connectionKey =>
-      [host, port, user, auth.name, dshMode.name, remotePort, compression, launchCommand.trim()].join('\u0000');
+  String get connectionKey => [
+    host, port, user, auth.name, dshMode.name, remotePort, compression, launchCommand.trim(),
+    if (dshMode == SshDshMode.attachOnly && attachTokenFile != null) attachTokenFile,
+  ].join('\u0000');
 
   /// Changing where we connect forgets the pinned key: it belonged to the old
   /// machine.
@@ -83,6 +89,7 @@ class SshHostConfig {
     String? launchCommand,
     SshDshMode? dshMode,
     int? remotePort,
+    String? Function()? attachTokenFile,
     bool? compression,
     bool? joinHive,
     String? Function()? workingDirectory,
@@ -100,6 +107,7 @@ class SshHostConfig {
       launchCommand: launchCommand ?? this.launchCommand,
       dshMode: dshMode ?? this.dshMode,
       remotePort: remotePort ?? this.remotePort,
+      attachTokenFile: attachTokenFile != null ? attachTokenFile() : this.attachTokenFile,
       compression: compression ?? this.compression,
       joinHive: joinHive ?? this.joinHive,
       workingDirectory: workingDirectory != null ? workingDirectory() : this.workingDirectory,
@@ -118,6 +126,7 @@ class SshHostConfig {
     'launchCommand': launchCommand,
     'dshMode': dshMode.name,
     'remotePort': remotePort,
+    if (attachTokenFile != null) 'attachTokenFile': attachTokenFile,
     'compression': compression,
     if (joinHive) 'joinHive': true,
     if (workingDirectory != null) 'workingDirectory': workingDirectory,
@@ -136,6 +145,7 @@ class SshHostConfig {
     final command = raw['launchCommand'];
     final cwd = raw['workingDirectory'];
     final remotePort = raw['remotePort'];
+    final tokenFile = raw['attachTokenFile'];
     if (raw['dshMode'] == 'attachOnly' && (remotePort is! int || remotePort < 1 || remotePort > 65535)) {
       return null;
     }
@@ -154,6 +164,7 @@ class SshHostConfig {
         _ => SshDshMode.managed,
       },
       remotePort: remotePort is int && remotePort > 0 && remotePort < 65536 ? remotePort : 3080,
+      attachTokenFile: tokenFile is String && tokenFile.trim().isNotEmpty ? tokenFile.trim() : null,
       compression: raw['compression'] is bool ? raw['compression'] as bool : true,
       joinHive: raw['joinHive'] == true,
       hostKeyType: raw['hostKeyType'] as String?,
@@ -179,6 +190,7 @@ class SshHostConfig {
       other.launchCommand == launchCommand &&
       other.dshMode == dshMode &&
       other.remotePort == remotePort &&
+      other.attachTokenFile == attachTokenFile &&
       other.compression == compression &&
       other.joinHive == joinHive &&
       other.workingDirectory == workingDirectory &&
@@ -187,7 +199,7 @@ class SshHostConfig {
 
   @override
   int get hashCode =>
-      Object.hash(id, name, host, port, user, auth, launchCommand, dshMode, remotePort, compression, joinHive,
+      Object.hash(id, name, host, port, user, auth, launchCommand, dshMode, remotePort, attachTokenFile, compression, joinHive,
           workingDirectory, hostKeyType, hostKeyFingerprint);
 }
 

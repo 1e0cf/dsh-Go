@@ -112,6 +112,56 @@ void main() {
     });
   }
 
+  test('#3527 reports background readiness and parked resources without exporting task identities', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return {
+        'enabled': true,
+        'bridgeListening': true,
+        'a11y': {'enabled': true, 'serviceConnected': true},
+        'background': {
+          'mode': 'off',
+          'privileged': {
+            'v': 1,
+            'mode': 'shizuku',
+            'supportedModes': ['shizuku'],
+            'ready': false,
+            'reason': 'PRIVATE_REASON',
+          },
+          'parallelism': {
+            'v': 1,
+            'configuredLimit': 3,
+            'effectiveLimit': 0,
+            'heldSlots': 3,
+            'reason': 'connectionRequired',
+          },
+        },
+        'parkedBackgroundDisplays': [
+          {'taskId': 19, 'sessionId': 'PRIVATE_SESSION', 'releasing': false, 'cleanupFailed': false},
+          {'taskId': 20, 'sessionId': 'PRIVATE_OTHER', 'releasing': true, 'cleanupFailed': false},
+          {'taskId': 21, 'sessionId': 'PRIVATE_FAILED', 'releasing': false, 'cleanupFailed': true},
+        ],
+      };
+    });
+    final snapshot = await collect();
+    expect((summary(snapshot)['phone'] as Map)['background'], {
+      'mode': 'shizuku',
+      'ready': false,
+      'heldSlots': 3,
+      'effectiveLimit': 0,
+      'reason': 'connectionRequired',
+      'parked': 3,
+      'releasing': 1,
+      'cleanupFailed': 1,
+    });
+    final markdown = diagnosticsMarkdown(snapshot);
+    expect(markdown, contains('后台屏通道：shizuku · 就绪：false'));
+    expect(markdown, contains('暂存：3 · 回收中：1 · 清理失败：1'));
+    final exported = readZip(DiagnosticsBundle.build(snapshot)).map((e) => utf8.decode(e.data)).join();
+    expect('$exported\n$markdown', isNot(contains('PRIVATE_')));
+    expect(calls, ['status']);
+  });
+
   test('a new collection reads the new status instead of retaining prior facts', () async {
     var enabled = true;
     messenger.setMockMethodCallHandler(channel, (call) async {

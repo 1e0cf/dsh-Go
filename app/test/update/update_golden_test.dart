@@ -298,6 +298,15 @@ void main() {
       expect(update.calls, ['check', 'installWithSystem']);
     });
 
+    testWidgets('a downloaded APK can open the system installer before trying an in-app install', (tester) async {
+      final update = await pump(tester, FakeUpdate(_offer(task: UpdateTaskPhase.ready, apkHere: true)));
+      await _openSheet(tester);
+      await tester.tap(find.byKey(const ValueKey('update-system-installer')));
+      await tester.pump();
+      expect(update.calls, ['check', 'installWithSystem']);
+      expect(find.text('导出安装包'), findsOneWidget);
+    });
+
     testWidgets('a stopped or failed install offers the system installer', (tester) async {
       final update = await pump(
         tester,

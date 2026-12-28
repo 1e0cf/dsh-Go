@@ -58,7 +58,12 @@ tooling/build-apk.sh                 # release arm64（真机）
 tooling/build-apk.sh -f x64          # 本地模拟器验证，不公开发布
 tooling/build-apk.sh -f all          # 双架构本地验证；正式发版不用此选项
 tooling/build-apk.sh --dry-run -f all   # 只打印要执行的命令
+tooling/build-apk.sh --remote-only --side --no-companion  # 只连远端的并行安装测试包
 ```
+
+`--remote-only` 或环境变量 `DSH_REMOTE_ONLY=1` 为可选的 Android 远程构建。脚本跳过本机运行时检查、tawcroot 和 root-pty 编译，并传递 `--dart-define=DSH_REMOTE_ONLY=true`。Gradle 按该标志省去本机镜像和辅助库。首次启动直接选择远程主机，之后沿用自动连接偏好。换回完整包后仍可访问原来的本机环境。
+
+该选项本身不改包名。与正式版并存时加 `--side`，不要把精简包放进正式更新清单。精简包沿用用户已保存的自动检查偏好，未设置时默认关闭。主动通过官方渠道更新会取得完整版。
 
 脚本把构建时间编成 versionCode，传给 `--build-number`，同时传 `--build-name` 和 `DSH_APP_VERSION`：
 

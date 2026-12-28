@@ -185,6 +185,7 @@
   "phoneDndWirelessDebuggingStep": "On Wi-Fi, turn on “Wireless debugging” in Developer options (usually under “System” or “Additional settings”).",
   "phoneDndStartPairingStep": "Return here and tap “Start pairing”. DSH sends a notification.",
   "phoneDndGetPairingCodeStep": "In “Wireless debugging”, tap “Pair device with pairing code” to get the 6-digit code.",
+  "phoneAdbMissingCodeHint": "If your system does not offer a pairing code, this method is unavailable. The connection port on the Wireless debugging screen cannot replace the code.",
   "phoneDndEnterPairingCodeStep": "Enter the code in DSH’s notification, then tap “Connect” once paired.",
   "phoneDndStartPairing": "Start pairing",
   "phoneDndPairingNotificationSent": "Notification sent. Get the code in “Wireless debugging”.",

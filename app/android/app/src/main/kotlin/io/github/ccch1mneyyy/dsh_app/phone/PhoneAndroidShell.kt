@@ -36,7 +36,11 @@ object PhoneAndroidShell {
         "started" to false, "backend" to null, "uid" to null, "exitCode" to null,
         "stdout" to "", "stderr" to "", "timedOut" to false, "cancelled" to (code == "cancelled"),
         "truncated" to false, "errorCode" to code,
-    )
+    ).apply {
+        if (code == "invalidArguments") put("argumentHint",
+            "Expected only command (nonblank string, up to $MAX_COMMAND_BYTES UTF-8 bytes, no hidden controls) " +
+                "and optional timeout_ms (integer, 100–$MAX_TIMEOUT_MS). No command was sent.")
+    }
 
     /** Shell grants are per command; unavailable or unanswered UI is not a user denial. */
     fun confirmationError(decision: Decision): String? = when (decision) {

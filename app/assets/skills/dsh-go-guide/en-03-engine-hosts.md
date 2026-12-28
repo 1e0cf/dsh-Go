@@ -113,6 +113,8 @@ Frees up storage. Chats, workspaces, plugins, settings, interface settings and s
 
 ## Switch hosts
 
+If a remote host disconnects, tap **Reconnect** in the chat or at the bottom of the sidebar. Once connected, tap **Sync again** if the conversation is still out of date. Repeated short connections gradually slow automatic retries. Manual retries start immediately.
+
 Open the chat list and tap the current host's name at the bottom to open **Switch host**, then choose **This phone** or a remote host. With no remote hosts yet, tap **Connect a computer or server**; otherwise tap **Manage remote hosts**.
 
 Tap the icon to the left of the host name for details: remote hosts show their name, connection status and current network path, with an on-demand latency measurement where supported. For this phone, it opens **Local engine**. The host name and dropdown arrow still switch hosts.
@@ -142,7 +144,9 @@ The host needs SSH enabled and DSH installed (`npm i -g @deepseek-ai/dsh`).
 5. Tap **Test connection**. The first time, **Trust this host?** appears: check the fingerprint on the host, and tap **Trust and connect** if it matches.
 6. Tap **Save**, then select the host in the list.
 
-In managed mode, testing starts or reuses DSH on the host, and it keeps running afterwards. **Existing DSH** opens an SSH tunnel to the specified port on remote `127.0.0.1`. It never discovers instances, starts, stops or restarts DSH, or reads/writes managed state files. Start the instance yourself first and keep it running. If connection fails, check the port and token; the app never restarts it as a repair. The token stays in secure storage on this phone, like the SSH password and private key.
+In managed mode, testing starts or reuses DSH on the host, and it keeps running afterwards. **Existing DSH** opens an SSH tunnel to the specified port on remote `127.0.0.1`. It never discovers instances, starts, stops or restarts DSH, or reads/writes managed state files. Start the instance yourself first and keep it running. If connection fails, check the port and token; the app never restarts it as a repair. A manually entered token stays in secure storage on this phone along with the SSH password and private key.
+
+If the token changes on restart, choose **Remote file** under **DSH launch token**. Enter the path of an existing file such as `~/.dsh/web.token` or `C:\Users\me\dsh.token`. Have your launch process keep that file up to date with a single UTF-8 line containing only the token. Limit read access to your account. Each connection or reconnection reads that file over SFTP in the verified SSH session. The phone saves only the path. The app never creates this file, searches logs, or falls back to a previously entered token if reading fails.
 
 Managed mode refuses to replace a live instance whose start command differs or launch log is missing. A rejected token or refused reused port never authorizes a restart either. Check the settings or use **Existing DSH** first. If you really intend to replace the app-recorded instance, choose **Restart managed DSH** in the connection section of Edit host and confirm. This may interrupt other clients and active chats; normal **Test connection** never performs it. Confirmed dead managed processes can still be started automatically.
 

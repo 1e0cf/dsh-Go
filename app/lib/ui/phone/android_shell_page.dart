@@ -499,6 +499,7 @@ class _AdbInputDialogState extends State<_AdbInputDialog> {
               ),
               onChanged: (_) => setState(() {}),
             ),
+            if (widget.pairing) Text(l10n.phoneAdbMissingCodeHint),
           ],
         ),
       ),

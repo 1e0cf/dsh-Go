@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
 /**
  * Text, images and files shared to the app from other apps: MethodChannel `dsh/share`.
  *
- * [ShareActivity] (the share sheet's target) forwards every ACTION_SEND / ACTION_SEND_MULTIPLE
+ * [ShareActivity] (the share sheet's target) forwards every ACTION_SEND / ACTION_SEND_MULTIPLE / ACTION_VIEW
  * to MainActivity as [ACTION_SHARE]; this plugin takes it from the launch intent (cold start) or
  * onNewIntent, copies the shared files into `cache/share/<slot>/` off the main thread (photos
  * scaled to [ShareImages.MAX_SIDE], see there) and pushes one `share` call to Dart:
@@ -91,9 +91,8 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
             }
         }
         val launch = binding.activity.intent ?: return
-        if (launch.getBooleanExtra(EXTRA_TAKEN, false)) return
         if ((launch.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
-        if (take(launch)) launch.putExtra(EXTRA_TAKEN, true)
+        take(launch)
     }
 
     override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
@@ -111,6 +110,9 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
     /** Starts reading what [intent] shares; false when it isn't a share. */
     private fun take(intent: Intent): Boolean {
         if (intent.action != ACTION_SHARE) return false
+        // A warm launch can become the next activity binding's launch intent.
+        if (intent.getBooleanExtra(EXTRA_TAKEN, false)) return true
+        intent.putExtra(EXTRA_TAKEN, true)
         val share = Received(
             text = textOf(intent),
             subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()?.takeIf { it.isNotEmpty() },
@@ -281,7 +283,7 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
         const val CHANNEL = "dsh/share"
         const val ACTION_SHARE = "io.github.ccch1mneyyy.dsh_app.action.SHARE"
 
-        /** The action the sender used (ACTION_SEND / ACTION_SEND_MULTIPLE). */
+        /** The action the sender used (ACTION_SEND / ACTION_SEND_MULTIPLE / ACTION_VIEW). */
         const val EXTRA_SENT_AS = "io.github.ccch1mneyyy.dsh_app.share.SENT_AS"
         private const val EXTRA_TAKEN = "io.github.ccch1mneyyy.dsh_app.share.TAKEN"
 

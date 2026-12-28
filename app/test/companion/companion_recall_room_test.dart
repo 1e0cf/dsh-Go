@@ -47,6 +47,7 @@ class _Bridge extends DshConnection {
   bool chatUsage = false;
   bool phoneMemory = true;
   final prepared = <Map<String, Object?>>[];
+  final rebinds = <Map<String, Object?>>[];
   final boundSessions = <String>{};
   final revokes = <Map<String, Object?>>[];
   final binds = <Map<String, Object?>>[];
@@ -149,6 +150,10 @@ class _Bridge extends DshConnection {
 
   @override
   Future<DshHttpResponse> postJson(String path, Object? body, {Duration? timeout}) async {
+    if (path.endsWith('/phone-memory/rebind')) {
+      rebinds.add(Map<String, Object?>.from(body! as Map));
+      return json(body);
+    }
     if (path.endsWith('/prompt-context')) {
       final update = Map<String, Object?>.from(body! as Map);
       prepared.add(update);
@@ -466,6 +471,40 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       final log = tester.widget<CompanionLog>(find.byType(CompanionLog));
       expect(log.entries.map((e) => e.text), ['看看文件', '找到文件了。', '里面有三行。']);
+    } finally {
+      if (!commit.isCompleted) commit.complete();
+      await room.close(tester);
+    }
+  });
+
+  testWidgets('a remember tool write during a full room turn keeps the same Host conversation', (tester) async {
+    final room = _Room(root);
+    await room.open(tester);
+    final commit = room.client.releaseCommit = Completer<void>();
+    try {
+      await room.say(tester, '请记住，我喜欢淡茶。');
+      final id = room.client.prompts.single.session;
+      final store = room.memory.store;
+      final source = store.messages().singleWhere((row) => row['role'] == 'user');
+      final turn = store.beginAgentTurn(
+        messageId: source['id']! as String,
+        expectedSourceRev: source['source_rev']! as int,
+        shownCardRevisions: const {},
+      )['id']! as String;
+      final result = store.applyAgentMemoryTool(
+        turnId: turn, callId: 'tea', toolName: 'remember',
+        input: {'text': '你喜欢淡茶。', 'keywords': ['淡茶']},
+      );
+      expect(result.applied, isTrue, reason: result.code);
+      commit.complete();
+      room.client.releaseCommit = null;
+      await room.settle(tester);
+      await room.say(tester, '想喝点淡茶。');
+      expect(room.client.prompts.map((p) => p.session), [id, id]);
+      expect(room.bridge.prepared.last['sessionId'], id);
+      expect(room.bridge.rebinds.single['ifOwned'], true);
+      expect(room.bridge.rebinds.single['sessionId'], id);
+      expect(room.asked, isEmpty);
     } finally {
       if (!commit.isCompleted) commit.complete();
       await room.close(tester);

@@ -105,7 +105,7 @@ void main() {
       expect(before.cut, 6);
       expect(before.key, 'tp0@6');
       expect(before.toolCalls, 2);
-      expect(turnProcessLabel(before), '已完成 · 2 次工具调用');
+      expect(turnProcessLabel(before), '这一轮已完成 · 2 次工具调用');
 
       final last = rows[3] as TurnProcessRow;
       expect(last.cut, isNull);
@@ -199,7 +199,7 @@ void main() {
       expect(_types(rows), [UserRow, TurnProcessRow, UserRow, TurnProcessRow, AssistantRow]);
       final before = rows[1] as TurnProcessRow;
       expect(before.messages, 1);
-      expect(turnProcessLabel(before), '已完成 · 1 次工具调用 · 1 条消息');
+      expect(turnProcessLabel(before), '这一轮已完成 · 1 次工具调用 · 1 条消息');
       _expectSane(rows);
     });
 
@@ -410,6 +410,26 @@ void main() {
       expect(_calls(rows), ['search', 'fetch', 'run']);
       expect((rows.last as AssistantRow).footnote, same(t.turns.single));
     });
+  });
+
+  test('#3035 folded tools report the turn outcome, not success of the requested task', () {
+    for (final (reason, title) in [
+      ('completed', '这一轮已完成'),
+      ('error', '失败'),
+      ('aborted', '已停止'),
+      ('interrupted', '本轮已中断'),
+      ('blocked', '已被拦截'),
+      ('max-tokens', '输出达到上限'),
+      ('unknown', '本轮轨迹'),
+    ]) {
+      final rows = deriveRows(
+        items: [user(1, '帮我看看'), _tool(2, 'apps', 'mcp__phone__apps'), assistant(3, '好。')],
+        turns: [_trace(0, 4, reason: reason)],
+        foldTurns: true,
+        compactTools: true,
+      );
+      expect(turnProcessLabel(rows.whereType<TurnProcessRow>().single), '$title · 1 次工具调用', reason: reason);
+    }
   });
 
   test('her conversation folds every call away, however the turn ended', () {

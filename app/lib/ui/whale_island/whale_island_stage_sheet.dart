@@ -781,7 +781,12 @@ class _WhaleIslandStageSheetState extends ConsumerState<WhaleIslandStageSheet> w
           )
         : _stageError != null
         ? _StageFallbackView(
-            message: l10n.whaleIslandStageUnavailable,
+            message: switch (_stageError) {
+              'missing_js_features' => l10n.whaleIslandStageWebView,
+              'missing_webgl2' => l10n.whaleIslandStageWebGl,
+              'timeout' => l10n.whaleIslandStageTimeout,
+              _ => l10n.whaleIslandStageUnavailable,
+            },
             retryLabel: l10n.commonRetry,
             onRetry: _retryStage,
           )
@@ -1667,6 +1672,22 @@ class _WhaleIslandWebViewStageState extends State<_WhaleIslandWebViewStage> {
         NavigationDelegate(
           onNavigationRequest: (req) =>
               server.ownsUrl(req.url) ? NavigationDecision.navigate : NavigationDecision.prevent,
+          onPageFinished: (url) async {
+            if (stale() || !server.ownsUrl(url) || _timeout?.isActive != true) return;
+            // Even if the bundle failed to parse, this separate script can
+            // check the primitives used by Three.js without a second canvas.
+            final missing = await web.runJavaScriptReturningResult(
+              "typeof FinalizationRegistry !== 'function' || typeof WeakRef !== 'function' ? 1 : "
+              "typeof WebGL2RenderingContext === 'undefined' ? 2 : 0",
+            ).catchError((_) => 0);
+            if (stale() || _timeout?.isActive != true) return;
+            switch (missing.toString()) {
+              case '1':
+                _fail('missing_js_features');
+              case '2':
+                _fail('missing_webgl2');
+            }
+          },
           onWebResourceError: (error) {
             if (!stale() && (error.isForMainFrame ?? false)) _fail('load_${error.errorCode}');
           },

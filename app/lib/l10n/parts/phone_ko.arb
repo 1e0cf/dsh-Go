@@ -178,6 +178,7 @@
   "phoneDndWirelessDebuggingStep": "Wi-Fi에 연결한 뒤 개발자 옵션(보통 '시스템' 또는 '추가 설정' 안)에서 '무선 디버깅'을 켜세요.",
   "phoneDndStartPairingStep": "여기로 돌아와 '페어링 시작'을 탭하면 DSH가 알림을 보내요.",
   "phoneDndGetPairingCodeStep": "'무선 디버깅'에서 '페어링 코드로 기기 페어링'을 탭하고 6자리 페어링 코드를 확인하세요.",
+  "phoneAdbMissingCodeHint": "시스템에서 페어링 코드를 제공하지 않으면 이 방법으로 페어링할 수 없습니다. 무선 디버깅 화면의 연결 포트로 코드를 대신할 수 없습니다.",
   "phoneDndEnterPairingCodeStep": "알림창을 내려 DSH 알림에 페어링 코드를 입력한 뒤, 페어링이 완료되면 '연결'을 탭하세요.",
   "phoneDndStartPairing": "페어링 시작",
   "phoneDndPairingNotificationSent": "알림을 보냈어요. '무선 디버깅'에서 페어링 코드를 확인하세요.",

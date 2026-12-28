@@ -47,7 +47,7 @@ dsh-go App 会读 `$DSH_HOME/dsh-go/ui.json`（`DSH_HOME` 默认 `~/.dsh`），�
 | `header.actions` | 只校验，尚未接线 |
 | `emptyState.suggestions` | 只校验，尚未接线 |
 | `drawer.groups` / `drawer.sort` / `drawer.filter` | 只校验，尚未接线 |
-| `density` | 只校验，尚未接线 |
+| `density` | 已接线，`compact` 缩小原生 DSH 对话的消息间距，`comfortable` 使用主题间距。伙伴与外部 Agent 不受影响 |
 | `theme.accent` / `theme.accentPreset` | 只校验，尚未接线 |
 | `pet` | 只校验，尚未接线 |
 | `shortcuts` | 只校验，尚未接线 |

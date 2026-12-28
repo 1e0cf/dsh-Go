@@ -19,6 +19,17 @@ final launchImportProvider = Provider<LaunchImport>(
 /// The stored custom launch screen (null: none chosen yet).
 final customLaunchProvider = AsyncNotifierProvider<CustomLaunchController, CustomLaunch?>(CustomLaunchController.new);
 
+final launchPlaybackProvider = AsyncNotifierProvider<LaunchPlaybackController, bool>(LaunchPlaybackController.new);
+
+class LaunchPlaybackController extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() => CustomLaunch.playOnStartup();
+
+  Future<void> setEnabled(bool enabled) async {
+    if (await CustomLaunch.setPlayOnStartup(enabled) && ref.mounted) state = AsyncData(enabled);
+  }
+}
+
 typedef _Choice<T> = ({int revision, T value});
 
 T? _changedSince<T>(_Choice<T>? choice, int revision) =>

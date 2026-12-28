@@ -25,6 +25,15 @@ void main() {
     test('${entry.key}', () => expect(turnFailureText(entry.key), entry.value));
   }
 
+  test('only a tools-array rejection points to on-demand loading', () {
+    const reason = "Invalid 'tools': array too long. Expected an array with maximum length 128";
+    for (final code in ['INVALID_REQUEST', 'HTTP_400']) {
+      expect(turnFailureText(code, message: reason), contains('用到时再加载'));
+      expect(turnFailureText(code, message: reason.replaceFirst('tools', 'messages')), turnFailureText(code));
+    }
+    expect(turnFailureText('AUTH', message: reason), turnFailureText('AUTH'));
+  });
+
   group('AUTH says which kind', () {
     for (final message in const [
       '403 {"error":{"type":"permission_denied"}}',

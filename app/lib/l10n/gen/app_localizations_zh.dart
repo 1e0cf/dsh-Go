@@ -6951,6 +6951,15 @@ class L10nZh extends L10n {
   String get chatTakePhoto => '拍照';
 
   @override
+  String get chatCrop => '裁剪';
+
+  @override
+  String get chatCropHint => '拖动边角调整范围，拖动框内移动选区';
+
+  @override
+  String get chatCropStaticOnly => '仅支持裁剪静态图片';
+
+  @override
   String get chatAddAttachment => '添加图片或文件';
 
   @override
@@ -7218,6 +7227,9 @@ class L10nZh extends L10n {
   String get chatMovedToDeepSeekAccount => '没有 API Key，已改走 DeepSeek 账号';
 
   @override
+  String get chatReasoningOnly => '模型只返回了思考内容，没有正文。';
+
+  @override
   String get chatOutputLimitReached => '已达单次输出上限';
 
   @override
@@ -7387,6 +7399,9 @@ class L10nZh extends L10n {
   String get chatErrModelConnection => '没能连上模型服务';
 
   @override
+  String get chatErrTooManyTools => '工具数量超过了渠道上限。可将 MCP 工具改为「用到时再加载」，或停用闲置工具';
+
+  @override
   String get chatErrModelEmpty => '模型没有返回内容';
 
   @override
@@ -7397,6 +7412,9 @@ class L10nZh extends L10n {
 
   @override
   String get chatSwitchModel => '换模型';
+
+  @override
+  String get chatErrAttachmentGone => '原附件已失效，请重新添加';
 
   @override
   String get chatErrTurn => '本轮出错了';
@@ -8661,6 +8679,9 @@ class L10nZh extends L10n {
 
   @override
   String get companionHostModelUnavailable => '电脑那边还没选好模型。选好后我们再聊，或在「对话方式」里换成轻量模式。';
+
+  @override
+  String get companionHostPresetUnavailable => '主机未能启用伙伴预设 dsh-go-companion-full。请检查主机上的伙伴插件，或改用轻量模式。';
 
   @override
   String get companionHostUnavailable => '电脑那边暂时接不了这次对话。检查连接和更新后再试，或在「对话方式」里换成轻量模式。';
@@ -16212,6 +16233,9 @@ class L10nZh extends L10n {
   String get hubSessionTrajectoryHint => '每一轮的步骤和用时会排在这里';
 
   @override
+  String get hubSessionJumpByDate => '按日期跳转到已加载的轮次';
+
+  @override
   String get hubSessionLoadEarlier => '加载更早的轮次';
 
   @override
@@ -16787,6 +16811,12 @@ class L10nZh extends L10n {
   String get hubPermissionPhoneConfirm => '手机操控确认';
 
   @override
+  String get hubQueueDuringTurn => '生成中默认排队发送';
+
+  @override
+  String get hubQueueDuringTurnHint => '在 DSH 对话中，等本轮结束再发。关闭时默认插话。长按发送键可临时切换。';
+
+  @override
   String get hubHardwareEnterSends => '外接键盘按 Enter 发送';
 
   @override
@@ -17073,6 +17103,15 @@ class L10nZh extends L10n {
 
   @override
   String get whaleIslandStaticPreview => '此版本不支持 3D 鲸屿，已显示静态预览。';
+
+  @override
+  String get whaleIslandStageWebView => '当前 WebView 缺少 3D 鲸屿需要的功能。请更新系统 WebView 或操作系统。';
+
+  @override
+  String get whaleIslandStageWebGl => '当前 WebView 不支持 WebGL 2，无法显示 3D 鲸屿。';
+
+  @override
+  String get whaleIslandStageTimeout => '加载 3D 鲸屿超时，请重试。';
 
   @override
   String get whaleIslandStageUnavailable => '3D 鲸屿引擎暂时无法加载，可稍后重试。';
@@ -17559,6 +17598,12 @@ class L10nZh extends L10n {
 
   @override
   String get launchScreenTitle => '启动画面';
+
+  @override
+  String get launchPlayOnStartup => '启动时播放';
+
+  @override
+  String get launchPlaybackOff => '下次启动时直接进入应用，保留已选的启动画面。';
 
   @override
   String get launchDefault => '默认';
@@ -18196,6 +18241,18 @@ class L10nZh extends L10n {
 
   @override
   String get marketDisclaimerAccept => '我已阅读，进入市场';
+
+  @override
+  String get marketBookmarks => '我的收藏';
+
+  @override
+  String get marketBookmarkDefault => '默认收藏夹';
+
+  @override
+  String get marketBookmarkNew => '新建收藏夹';
+
+  @override
+  String get marketBookmarkRemove => '取消收藏';
 
   @override
   String get marketSectionOfficial => '官方';
@@ -20395,6 +20452,9 @@ class L10nZh extends L10n {
 
   @override
   String get phoneDndGetPairingCodeStep => '在「无线调试」点「使用配对码配对设备」，记下 6 位配对码。';
+
+  @override
+  String get phoneAdbMissingCodeHint => '系统未提供配对码时，无法用此方式配对。无线调试主页的连接端口不能代替配对码。';
 
   @override
   String get phoneDndEnterPairingCodeStep => '下拉通知栏把配对码填进 DSH 通知，配对后点「连接」。';
@@ -24905,6 +24965,21 @@ class L10nZh extends L10n {
 
   @override
   String get remoteDshToken => 'DSH 登录令牌';
+
+  @override
+  String get remoteTokenManual => '手动填写';
+
+  @override
+  String get remoteTokenFile => '远端文件';
+
+  @override
+  String get remoteTokenFileRequired => '请填写远端令牌文件路径';
+
+  @override
+  String get remoteTokenFileHelp => '填写 SSH 主机上的文件路径。每次连接通过 SFTP 读取一行令牌，手机只保存路径。文件由你在远端更新。';
+
+  @override
+  String get remoteErrAttachTokenFile => '无法读取远端登录令牌。请检查 SFTP、文件路径和读取权限，文件中应只有一行令牌。';
 
   @override
   String get remoteDshTokenHelp => '填入既有实例启动链接中的 token，仅存于本机安全存储。';
@@ -30011,6 +30086,12 @@ class L10nZh extends L10n {
   String get speechReadAloud => '朗读';
 
   @override
+  String get speechAutoRead => '自动朗读回复';
+
+  @override
+  String get speechAutoReadHint => '仅在当前对话打开时，用系统声音朗读新回复。手动朗读仍按语音设置。';
+
+  @override
   String get speechReadAloudPause => '暂停朗读（当前片段播完后生效）';
 
   @override
@@ -33139,6 +33220,12 @@ class L10nZh extends L10n {
 
   @override
   String get tavernTextInstant => '立即';
+
+  @override
+  String get tavernVnHoldPage => '视觉小说发送后留在当前页';
+
+  @override
+  String get tavernVnHoldPageHint => '翻页继续阅读，或点「跳过」看最新消息';
 
   @override
   String get tavernVnAuto => '自动';

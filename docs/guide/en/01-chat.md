@@ -25,6 +25,13 @@ On a phone, tap into the composer, then tap the model under it. On a tablet or w
 
 Tap the plus button next to the composer and choose **Photos**, **Take photo** or **File**. You can attach up to 9 items per message. Under **This chat** in the same panel you can change this chat's **Permissions** and turn **Plan mode** on or off; while phone control is on, **Confirmation** is there too.
 
+Before sending, tap a still image in the draft and choose **Crop**. Drag an edge or corner and tap **Done**. Only that attachment changes. The original stays intact.
+
+On Android, choose DSH Go in “Open with” for a PDF, Word, Excel or PowerPoint file from another app. The app adds it to a new chat draft for you to review before sending.
+
+When you follow a directory link in a native chat, the file browser opens that folder if the host confirms it is a directory in the current workspace. This leaves other projects untouched.
+
+
 To use a team for the first message, open a new chat on a DSH host that supports teams. Tap the plus button and choose **Create chat and set up team**. This creates the chat and keeps your draft. Turn on team mode, then return to the composer to send your message.
 
 If the host supports teams, tap the plus button in an existing DSH conversation and choose **Agent team** under **This chat** to see members and tasks or turn on team mode. Opening the page leaves team mode unchanged.
@@ -45,6 +52,8 @@ When signed in to DeepSeek or using an API key, DeepSeek's recognizer is used by
 ## Read aloud and voice calls
 
 Tap **Read aloud** under a reply. In the main chat on Android and iOS, tap the pause button to pause after the current segment or buffered audio finishes. **Resume reading** continues from there, reusing the audio already generated. **Stop reading** clears the queue, so the next reading starts from the beginning.
+
+In an existing DSH chat on your phone, tap the plus button and turn on **Read replies automatically**. The system voice reads the final reply to each new turn you start while this chat is in the foreground. Switching chats or hosts turns this option off. History, reconnects and queued prompts do not trigger playback. Manual reading still uses your selected voice.
 
 **Read aloud** is also in the reply's long-press menu and on Tavern character messages. Code blocks, tables and raw URLs are skipped. DeepSeek's voice is used by default (billed to your signed-in DeepSeek account, or the API key in Settings when signed out). To switch to the phone's own voice or another service:
 
@@ -85,13 +94,16 @@ Type `/` in the composer for commands, or `@` to reference a file or another cha
 
 ## Steer or stop the AI while it works
 
-Sending while the AI is replying is a **Steer** (does not interrupt; the AI sees it next step). Hold the send button to choose a **Send mode**:
+<!-- nav: commonSettings,hubSettingsInterface,hubQueueDuringTurn -->
+`Settings › Interface › Queue messages while generating`
+
+In a DSH chat, sending a message during a reply defaults to **Steer**. Turn this setting on to queue it until the reply ends. Hold Send to choose how to send just this message.
 
 - **Steer**: the AI sees it next step without interrupting
 - **Interrupt and send**: stops the current task and handles this first
 - **Queue**: sends after this turn finishes
 
-Steered and queued messages sit at the bottom of the chat where you can **Send now**, **Steer instead** or **Undo** back into the composer. When the composer is empty during a reply, Send becomes Stop; stopping lets queued messages start the next turn. If a turn fails mid-way, tap **Continue** or **Retry** directly; when a file search cannot read some folders, the step notes that results may be **Incomplete**.
+Steered and queued messages sit at the bottom of the chat where you can **Send now**, **Steer instead** or **Undo** back into the composer. When the composer is empty during a reply, Send becomes Stop; stopping lets queued messages start the next turn. If a turn fails, tap **Continue** or **Retry** when available. If the original attachment is unavailable, attach it again before sending. When a file search cannot read some folders, the step notes that results may be **Incomplete**.
 
 ## Timeline (task tree and mid-run controls)
 
@@ -148,7 +160,7 @@ Swipe right to left over a chat to slide in **Shortcuts** (horizontally scrollab
 
 With a chat open, the panel shows **Info** and **Plugins** tabs, with terminal and full chat details at the top right:
 
-- **Basics**: full title (tap to rename), time, steps, changed files, output speed (tokens/sec), context use and tokens spent — each number jumps to its tab in chat details. On the Trajectory tab of **Chat details**, finished turns start collapsed with their start time; tap a turn card to jump straight back to that turn in chat, or tap the right-hand arrow to expand its steps.
+- **Basics**: full title (tap to rename), time, steps, changed files, output speed (tokens/sec), context use and tokens spent — each number jumps to its tab in chat details. On the Trajectory tab of **Chat details**, finished turns start collapsed with their start time; tap a turn card to jump straight back to that turn in chat, or tap the right-hand arrow to expand its steps. When the loaded turns span multiple days, use the calendar to jump to the first loaded prompt on a day. To reach older dates, load earlier turns at the bottom of the tab.
 - Quick controls: workspace, **Runs on** (choose whether this chat runs commands and reads/writes files on this host or a chosen folder on an SSH host), model, thinking depth, permissions, plan mode, agent preset, host and DSH version; model, thinking depth, permissions and plan mode can be changed right here.
 - GitHub PR tracking: when the workspace is a GitHub repo and its branch has a pull request, a **PR** row shows state (open/draft/closed/merged) and CI status dot. Tap for failed checks (with the rest folded up to 100), review/merge status and Open on GitHub; closed or merged PRs show only while the branch's current commit is in them. Public repos need no sign-in (60 req/hr, 5-minute refresh); private repos can sign in to GitHub (`repo` scope, token kept on device, refreshes every minute and after each turn).
 - Status cards: **Progress** (goal and open to-dos), **Background jobs** (running first; tap for output) and **Subagents** appear when present; tap a card title to open chat details.

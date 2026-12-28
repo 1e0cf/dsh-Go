@@ -1,5 +1,6 @@
 package io.github.ccch1mneyyy.dsh_app.update
 
+import io.github.ccch1mneyyy.dsh_app.BuildConfig
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -28,6 +29,7 @@ class ApkInstaller(private val context: Context) {
         val pkg = pm.getPackageInfo(context.packageName, 0)
         return mapOf(
             "versionName" to pkg.versionName,
+            "remoteOnly" to BuildConfig.DSH_REMOTE_ONLY,
             "versionCode" to versionCodeOf(pkg),
             // .../lib/arm64 or .../lib/x86_64: the ABI this APK was built for.
             "abi" to context.applicationInfo.nativeLibraryDir?.let { File(it).name },

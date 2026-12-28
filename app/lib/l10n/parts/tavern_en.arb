@@ -715,6 +715,8 @@
   "tavernTextNormal": "Medium",
   "tavernTextFast": "Fast",
   "tavernTextInstant": "Instant",
+  "tavernVnHoldPage": "Stay on this page after sending in visual novels",
+  "tavernVnHoldPageHint": "Turn the page to keep reading or tap Skip for the latest message.",
   "tavernVnAuto": "Auto",
   "tavernVnSkip": "Skip",
   "tavernStage": "Stage",

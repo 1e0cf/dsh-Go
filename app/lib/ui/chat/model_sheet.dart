@@ -508,6 +508,37 @@ class _ModelSheet extends ConsumerStatefulWidget {
   ConsumerState<_ModelSheet> createState() => _ModelSheetState();
 }
 
+/// Tabs are keyed by route, not by the name shown by a provider. Keep the
+/// first model object for each ID so a pick still agrees with findModel.
+List<ProviderGroup> _pickerGroups(List<ProviderGroup> groups) {
+  final routes = <String, ProviderGroup>{};
+  for (final group in groups) {
+    if (group.models.isEmpty) continue;
+    final previous = routes[group.id];
+    if (previous == null) {
+      routes[group.id] = group;
+    } else {
+      final seen = <String>{};
+      routes[group.id] = ProviderGroup(group.id, previous.name, [
+        for (final model in previous.models.followedBy(group.models))
+          if (seen.add(model.id)) model,
+      ]);
+    }
+  }
+  final names = <String>{};
+  final repeated = {
+    for (final group in routes.values)
+      if (!names.add(group.name)) group.name,
+  };
+  return [
+    for (final group in routes.values)
+      if (repeated.contains(group.name))
+        ProviderGroup(group.id, '${group.name} · ${group.id}', group.models)
+      else
+        group,
+  ];
+}
+
 class _ModelSheetState extends ConsumerState<_ModelSheet> {
   late ModelSelection? _selection = widget.current;
   late final Object _scope = ref.read(modelSelectionScopeProvider);
@@ -593,10 +624,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
               message: l10n.viewModelConnectHint,
             );
     } else {
-      final groups = [
-        for (final group in catalog.groups)
-          if (group.models.isNotEmpty) group,
-      ];
+      final groups = _pickerGroups(catalog.groups);
       if (groups.isEmpty) {
         body = _EmptyCatalog(
           // A failing provider counts: something is set up, just not working.

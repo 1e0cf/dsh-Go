@@ -19,6 +19,15 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import org.json.JSONObject
 
+/** The accessibility sampler always needs a screenshot, including for text-only changes. */
+internal fun companionAccessibilitySupported(sdk: Int): Boolean = sdk >= 30
+
+/** Applies to a pending system consent as well as the active projection service. */
+internal fun companionProjectionAllowed(sdk: Int, connected: Boolean, active: Boolean): Boolean =
+    active && !(connected && companionAccessibilitySupported(sdk))
+
+private fun screenReader(): PhoneA11yService? = PhoneA11yService.instance?.takeIf { companionAccessibilitySupported(Build.VERSION.SDK_INT) }
+
 private class ScreenSampleLease(val id: String, val generation: Long, val at: Long,
     val packageName: String, val accessibility: PhoneA11yService?) {
     // ScreenSettings reads and writes this under its quota lock.
@@ -67,7 +76,7 @@ class CompanionScreenBridge(context: Context, private val control: PhoneControl,
                 shared.resident(owner, args?.get("active") == true)
                 // Turned on together with 她一直在: the recording consent waited for her to be around.
                 if (shared.active(owner, shared.generation) && shared.takeCaptureWanted() &&
-                    !PhoneA11yService.isConnected()) shared.requestCapture()
+                    screenReader() == null) shared.requestCapture()
             }
             "configure" -> {
                 val was = shared.enabled
@@ -149,7 +158,7 @@ class CompanionScreenBridge(context: Context, private val control: PhoneControl,
             if (args.keys != setOf("probe")) return status("invalid_arguments")
             if (!live()) return status("inactive")
             if (control.shownControls() != null) return status("phone_busy")
-            val service = PhoneA11yService.instance
+            val service = screenReader()
             if (service == null && !CompanionScreenProjectionService.running) return status("projection_required")
             val pkg = if (service != null) service.companionForegroundPackage()
                 else CompanionScreenProjectionService.foregroundPackage(app)
@@ -168,7 +177,7 @@ class CompanionScreenBridge(context: Context, private val control: PhoneControl,
         if (!live()) return status("inactive")
         val sampleId = UUID.randomUUID().toString()
         latest = null
-        val service = PhoneA11yService.instance
+        val service = screenReader()
         val result = if (service != null) service.companionScreenSample(control, shared.excluded, ::live, sampleId, image)
             else CompanionScreenProjectionService.sample(app, control, shared.excluded, ::live, sampleId)
         if (!live()) return status("inactive")
@@ -205,7 +214,8 @@ class CompanionScreenBridge(context: Context, private val control: PhoneControl,
     }
 
     private fun snapshot(): Map<String, Any?> = shared.snapshot() + mapOf(
-        "accessibility" to PhoneA11yService.isConnected(),
+        "accessibility" to (screenReader() != null),
+        "accessibility_capture_os" to companionAccessibilitySupported(Build.VERSION.SDK_INT),
         "image_capture_supported" to (PhoneA11yService.isConnected() && Build.VERSION.SDK_INT in 34..37),
         "image_capture_os" to (Build.VERSION.SDK_INT in 34..37),
         "projection_active" to CompanionScreenProjectionService.running,
@@ -240,7 +250,8 @@ class CompanionScreenBridge(context: Context, private val control: PhoneControl,
             if (shared.active(shared.generation)) shared.requestCapture() else shared.wantCapture()
         }
         internal fun generation(context: Context): Long = settings(context).captureGeneration
-        internal fun captureAllowed(context: Context, generation: Long): Boolean = settings(context).captureActive(generation)
+        internal fun captureAllowed(context: Context, generation: Long): Boolean =
+            companionProjectionAllowed(Build.VERSION.SDK_INT, PhoneA11yService.isConnected(), settings(context).captureActive(generation))
         internal fun changed(context: Context) = settings(context).signal()
         internal fun captureEnded(context: Context, generation: Long) = settings(context).captureEnded(generation)
     }

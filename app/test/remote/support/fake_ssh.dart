@@ -81,7 +81,7 @@ class FakeChannel implements TunnelChannel {
   }
 }
 
-class FakeTransport implements SshTransport {
+class FakeTransport implements SshTokenFileTransport {
   FakeTransport(this.remote, {this.pingOk = true});
 
   final FakeRemote remote;
@@ -90,6 +90,13 @@ class FakeTransport implements SshTransport {
   Completer<TunnelChannel>? nextTunnel;
   final _done = Completer<void>();
   final List<String> scripts = [];
+  final List<String> tokenFiles = [];
+
+  @override
+  Future<String> readTokenFile(String path) async {
+    tokenFiles.add(path);
+    return remote.token;
+  }
   final List<(String, int)> tunnels = [];
 
   /// Simulates the network dropping the connection.

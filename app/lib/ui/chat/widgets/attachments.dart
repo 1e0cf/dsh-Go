@@ -132,10 +132,11 @@ class _AttachButtonState extends State<AttachButton> {
 
 /// Picked-but-unsent attachments, in a strip above the composer's text.
 class ComposerTray extends StatelessWidget {
-  const ComposerTray({super.key, required this.items, required this.onRemove, this.labels = const []});
+  const ComposerTray({super.key, required this.items, required this.onRemove, this.onCrop, this.labels = const []});
 
   final List<DraftAttachment> items;
   final ValueChanged<DraftAttachment> onRemove;
+  final void Function(BuildContext gallery, DraftAttachment original)? onCrop;
 
   /// A small label on the tile at the same position (generation mode's
   /// 首帧 / 尾帧), 6 in from its bottom-left corner.
@@ -163,7 +164,12 @@ class ComposerTray extends StatelessWidget {
                     size: const Size.square(56),
                     heroTag: 'draft-${a.id}',
                     image: MemoryImage(a.bytes),
-                    onTap: () => openAttachmentGallery(context, gallery, initialPage: images.indexOf(a)),
+                    onTap: () => openAttachmentGallery(
+                      context,
+                      gallery,
+                      initialPage: images.indexOf(a),
+                      onCrop: onCrop == null ? null : (ctx, page) => onCrop!(ctx, images[page]),
+                    ),
                   )
                 : FileCard(name: a.name, bytes: a.size, height: 56, tinted: true);
             final label = i < labels.length ? labels[i] : null;
@@ -567,7 +573,12 @@ Future<void> openImageViewer(BuildContext context, ImageProvider image, {require
     openAttachmentGallery(context, [ViewerImage(name: name ?? '', image: image, heroTag: heroTag)]);
 
 /// Pictures of one draft/message, including stored pictures not loaded yet.
-Future<void> openAttachmentGallery(BuildContext context, List<ViewerImage> images, {int initialPage = 0}) {
+Future<void> openAttachmentGallery(
+  BuildContext context,
+  List<ViewerImage> images, {
+  int initialPage = 0,
+  void Function(BuildContext, int)? onCrop,
+}) {
   if (images.isEmpty) return Future.value();
   // Returning from a picture must not restore the composer's hidden keyboard.
   FocusManager.instance.primaryFocus?.unfocus();
@@ -579,14 +590,20 @@ Future<void> openAttachmentGallery(BuildContext context, List<ViewerImage> image
       reverseTransitionDuration: AppMotion.of(context, AppMotion.quick),
       pageBuilder: (context, animation, _) => FadeTransition(
         opacity: animation,
-        child: _ImageViewer(images: List.unmodifiable(images), initialPage: initialPage.clamp(0, images.length - 1)),
+        child: _ImageViewer(
+          images: List.unmodifiable(images),
+          onCrop: onCrop,
+          initialPage: initialPage.clamp(0, images.length - 1),
+        ),
       ),
     ),
   );
 }
 
 class _ImageViewer extends StatefulWidget {
-  const _ImageViewer({required this.images, required this.initialPage});
+  const _ImageViewer({required this.images, required this.initialPage, this.onCrop});
+
+  final void Function(BuildContext, int)? onCrop;
 
   final List<ViewerImage> images;
   final int initialPage;
@@ -710,6 +727,11 @@ class _ImageViewerState extends State<_ImageViewer> {
                       ),
                     ),
                     const SizedBox(width: 12),
+                    if (widget.onCrop case final crop?)
+                      TextButton(
+                        onPressed: () => crop(context, index),
+                        child: Text(l10n.chatCrop, style: const TextStyle(color: Colors.white)),
+                      ),
                     GallerySaveButton(
                       key: ValueKey(index),
                       load: () => _bytes(index),

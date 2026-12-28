@@ -148,6 +148,8 @@ object ScreenFormat {
     const val COMPANION_LABEL_CAP = 200
     const val FULL_CAP = 300
     const val POOR_TREE = 5
+    // l10n:keep model screen format
+    internal const val INVALID_FIELD = "校验失败"
     private const val ROW_CAP = 64
     private const val MERGE_LABEL = 16
     private const val NEW_RATIO_LIMIT = 0.6
@@ -525,6 +527,7 @@ object ScreenFormat {
         if (content == null && !node.password && !secret && node.showingHint) states += "空"
         // l10n:keep model screen format
         if (node.focused) states += "已聚焦"
+        if (node.contentInvalid && !node.password && !secret) states += INVALID_FIELD
         // l10n:keep model screen format
         if (!node.enabled) states += "不可用"
         return Item(node, window, ElementKind.INPUT, role, name, states, content, emptyList(), null, secret)

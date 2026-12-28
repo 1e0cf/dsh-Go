@@ -64,7 +64,7 @@ OnboardingStep? initialOnboardingStep({
 }) {
   // The phone's set-up unpacks a Linux guest and asks for a key; a computer has neither, and
   // its own first run is the desktop app's (docs/design/desktop.md).
-  if (isDesktop) return null;
+  if (isDesktop || status.remoteOnly) return null;
   final installedCurrent = status.installedVersion != null && status.installedVersion == status.bundledVersion;
   final needsRuntime = switch (status.phase) {
     RuntimePhase.notInstalled || RuntimePhase.installing => true,
@@ -362,7 +362,7 @@ class _RootGateState extends ConsumerState<RootGate> {
   /// an unpack that died with the process starts again (from scratch, as
   /// Android always does); one that is done gets the engine going.
   void _resumeBeside(SetupStep? saved, RuntimeStatus status) {
-    if (saved == null) return;
+    if (saved == null || status.remoteOnly) return;
     _beside = switch (_step) {
       OnboardingStep.slim ||
       OnboardingStep.appearance ||
@@ -392,6 +392,7 @@ class _RootGateState extends ConsumerState<RootGate> {
     // runtime-field edits do not rebuild the app root.
     final settingsLoaded = ref.watch(settingsProvider.select((s) => s.loaded));
     final runtimeLoaded = isDesktop || ref.watch(localRuntimeProvider.select((s) => s.loaded));
+    final remoteOnly = !isDesktop && ref.watch(localRuntimeProvider.select((s) => s.status.remoteOnly));
     final prefsLoaded = ref.watch(onboardingPrefsProvider.select((p) => p.loaded));
     // Pre-warm the stored UI mode (native / web) alongside settings & runtime
     // so ModeHome does not flash an extra blank AppBackdrop after _Splash.
@@ -401,7 +402,7 @@ class _RootGateState extends ConsumerState<RootGate> {
     ref.read(activeHostProvider);
 
     // Mobile-only runtime, bundled-skill, rootfs, and OHOS restoration hooks.
-    if (!isDesktop) {
+    if (!isDesktop && !remoteOnly) {
       // "重置运行环境" sends the user back through setup; 「卸载运行环境」
       // (localDeclined) stays home.
       ref.listen(localRuntimeProvider.select((s) => s.status.phase), (prev, next) {
@@ -503,8 +504,12 @@ class _RootGateState extends ConsumerState<RootGate> {
           onRuntimeDone: _afterRuntime,
           onKeyDone: _afterKey,
         );
+      } else if (remoteOnly && ref.watch(activeHostProvider.select((host) => host.isLocal))) {
+        // No selected host (also after sign-out or removal). Preserve the
+        // full build's onboarding choices in case it is installed again.
+        child = const RemoteScreen();
       } else {
-        if (!isDesktop && !_autoStartDone) {
+        if (!isDesktop && !remoteOnly && !_autoStartDone) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _maybeAutoStart();
           });

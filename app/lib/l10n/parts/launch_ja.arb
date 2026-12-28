@@ -1,5 +1,7 @@
 {
   "launchScreenTitle": "起動画面",
+  "launchPlayOnStartup": "起動時に再生",
+  "launchPlaybackOff": "次回からアプリを直接開きます。選択した起動画面は保持されます。",
   "launchDefault": "デフォルト",
   "launchCustom": "カスタム",
   "launchFit": "表示方法",

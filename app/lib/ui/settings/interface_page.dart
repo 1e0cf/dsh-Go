@@ -143,6 +143,12 @@ class InterfacePage extends ConsumerWidget {
           children: [
             const ComposerShortcutTile(),
             SettingsSwitchTile(
+              spot: Spots.queueDuringTurn,
+              subtitle: l10n.hubQueueDuringTurnHint,
+              value: settings.queueDuringTurn,
+              onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setQueueDuringTurn(v)),
+            ),
+            SettingsSwitchTile(
               spot: Spots.hardwareEnterSends,
               title: desktop ? l10n.desktopEnterSends : null,
               subtitle: desktop ? l10n.desktopEnterSendsHint : l10n.hubHardwareEnterSendsHint,

@@ -297,6 +297,10 @@ class LaunchController extends ChangeNotifier {
   /// screen this time (a warm start, or desktop with no custom picture).
   static Future<LaunchController?> begin({LaunchChannel channel = const LaunchChannel(), Size? screen}) async {
     try {
+      if (!await CustomLaunch.playOnStartup()) {
+        if (!isDesktop) unawaited(channel.done());
+        return null;
+      }
       final customFuture = CustomLaunch.load().catchError((Object _) => null);
       unawaited(customFuture);
       final desktop = isDesktop;

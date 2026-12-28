@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:dsh_app/state/adaptive_layout_state.dart' show SessionDetailTabController, sessionDetailTabProvider;
 import 'package:dsh_app/state/chat_reveal.dart';
+import 'package:dsh_app/state/chat_state.dart' show ChatState;
 import 'package:dsh_app/state/features_state.dart' show jobsProvider;
 import 'package:dsh_app/state/session_detail_state.dart';
 import 'package:dsh_app/state/usage_state.dart';
@@ -18,7 +19,7 @@ import 'package:dsh_app/ui/chat/trajectory_sheet.dart' show TrajectoryList;
 import 'package:dsh_app/ui/chat/widgets/live_clock.dart';
 import 'package:dsh_app/ui/session/session_detail_page.dart';
 import 'package:dsh_app/ui/session/workspace_files.dart';
-import 'package:dsh_client/dsh_client.dart' show JobInfo, UserChatItem;
+import 'package:dsh_client/dsh_client.dart' show JobInfo, TurnTrace, UserChatItem;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -187,6 +188,39 @@ void main() {
       expect(find.byType(SessionDetailPage), findsNothing);
       final prompt = find.textContaining(first.text.trim().split('\n').first);
       expect(prompt.hitTestable(), findsWidgets);
+    });
+
+    testWidgets('trajectory calendar jumps to the first loaded prompt on a chosen local day', (tester) async {
+      usePhoneView(tester);
+      final times = [DateTime(2026, 4, 2, 0, 1), DateTime(2026, 4, 2, 23), DateTime(2026, 4, 5)];
+      final state = ChatState(
+        loading: false,
+        items: [
+          for (final (i, t) in times.indexed)
+            UserChatItem(seq: i * 3 + 2, time: t.toUtc(), text: 'test $i', images: const [], files: const []),
+        ],
+        turns: [
+          for (final (i, t) in times.indexed)
+            TurnTrace(turn: i + 1, startSeq: i * 3 + 1, endSeq: i * 3 + 3, start: t, end: t, spans: const []),
+        ],
+      );
+      final harness = ChatHarness(session: 's1', states: {'s1': state});
+      await tester.pumpWidget(
+        testApp(const Scaffold(body: TrajectoryTab(sessionId: 's1')), overrides: _overrides(harness)),
+      );
+      await pumpFrames(tester, 6);
+      final container = ProviderScope.containerOf(tester.element(find.byType(TrajectoryTab)));
+      await tester.tap(find.text('按日期跳转到已加载的轮次'));
+      await pumpFrames(tester, 8);
+      final picker = tester.widget<CalendarDatePicker>(find.byType(CalendarDatePicker));
+      expect(picker.selectableDayPredicate!(DateTime(2026, 4, 3)), isFalse);
+      expect(container.read(chatRevealProvider), isNull);
+      await tester.tap(find.text('2'));
+      final ok = MaterialLocalizations.of(tester.element(find.byType(CalendarDatePicker))).okButtonLabel;
+      await tester.tap(find.text(ok));
+      await pumpFrames(tester, 8);
+      expect(container.read(chatRevealProvider)?.promptSeq, 2);
+      expect(container.read(chatRevealProvider)?.toTurn, isTrue);
     });
 
     testWidgets('a turn card\'s chevron strip opens its steps instead', (tester) async {

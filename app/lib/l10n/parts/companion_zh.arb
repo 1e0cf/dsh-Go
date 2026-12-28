@@ -282,6 +282,7 @@
   "companionLightBusy": "那边有点忙，等一下再和我说吧。",
   "companionNotConnectedTryLight": "现在连不上电脑那边。你可以检查连接，或在「对话方式」里换成轻量模式。",
   "companionHostModelUnavailable": "电脑那边还没选好模型。选好后我们再聊，或在「对话方式」里换成轻量模式。",
+  "companionHostPresetUnavailable": "主机未能启用伙伴预设 dsh-go-companion-full。请检查主机上的伙伴插件，或改用轻量模式。",
   "companionHostUnavailable": "电脑那边暂时接不了这次对话。检查连接和更新后再试，或在「对话方式」里换成轻量模式。",
   "companionMenuRestartLightConfirm": "记忆和旧对话会保留在本机。可在「聊天记录」中按新对话分隔线回看。",
   "companionInviteRest": "要不要陪我在软垫上歇一会儿？",

@@ -292,6 +292,20 @@ void main() {
     expect(l.endpoint?.reused, isTrue);
   });
 
+  test('a failed login to a replacement cannot make the old client current again', () async {
+    final l = link();
+    final previous = await l.open();
+    server.remote.token = 'replacement';
+    connector.failNext.add(const DshTransportException('temporary'));
+    final connected = nextStatus(l, (s) => s.isConnected, what: '登录新实例');
+    server.last.drop();
+    await connected;
+    expect(connector.calls.map((c) => c.token), ['tok-1', 'replacement', 'replacement']);
+    expect(l.currentClient, isNot(same(previous)));
+    expect(l.currentClient, same(connector.clients.last));
+    expect(server.remote.launches, 1);
+  });
+
   test('explicit managed restart replaces a live instance', () async {
     server.remote.pid = 500;
     final l = link();
@@ -353,6 +367,46 @@ void main() {
     expect(server.remote.launches, 0);
     expect(server.remote.pid, 500);
     expect(server.transports.expand((t) => t.scripts), isEmpty);
+  });
+
+  test('attach-only reads just the selected file on each SSH connection and uses the rotated token', () async {
+    const path = r'C:\Program Files\DSH\current.token';
+    server.remote.pid = 500;
+    final l = link(
+      config: sampleSsh.copyWith(
+        dshMode: SshDshMode.attachOnly,
+        remotePort: server.remote.port,
+        attachTokenFile: () => path,
+      ),
+    );
+    final previous = await l.open();
+    expect(connector.calls.single.token, 'tok-0');
+    server.remote.token = 'replacement';
+    final connected = nextStatus(l, (s) => s.isConnected, what: '重新读取令牌');
+    server.last.drop();
+    await connected;
+    expect(connector.calls.last.token, 'replacement');
+    expect(l.currentClient, isNot(same(previous)));
+    expect(server.transports.expand((t) => t.tokenFiles), [path, path]);
+    expect(server.transports.expand((t) => t.scripts), isEmpty);
+    expect(server.remote.launches, 0);
+  });
+
+  test('a bad token file never falls back to saved credentials or exposes its contents', () async {
+    server.remote.token = 'synthetic-private extra';
+    final l = link(
+      config: sampleSsh.copyWith(dshMode: SshDshMode.attachOnly, attachTokenFile: () => '~/private-path'),
+      secrets: const SshSecrets(password: 'pw', attachToken: 'stale'),
+    );
+    await expectLater(l.open(), throwsA(isA<HostLinkError>()));
+    final error = l.status.error!;
+    expect(error.kind, HostLinkErrorKind.loginFailed);
+    expect(error.detail, isNull);
+    expect(error.message, isNot(contains('private')));
+    expect(server.last.tokenFiles, ['~/private-path']);
+    expect(server.last.scripts, isEmpty);
+    expect(server.last.tunnels, isEmpty);
+    expect(connector.calls, isEmpty);
   });
 
   test('attach-only missing token fails without bootstrap', () async {

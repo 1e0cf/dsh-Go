@@ -57,6 +57,8 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
   final _privateKey = TextEditingController();
   final _passphrase = TextEditingController();
   final _attachToken = TextEditingController();
+  late final _tokenFile = TextEditingController(text: widget.existing?.attachTokenFile ?? '');
+  late bool _useTokenFile = widget.existing?.attachTokenFile != null;
   late final _remotePort = TextEditingController(text: '${widget.existing?.remotePort ?? 3080}');
   late SshDshMode _dshMode = widget.existing?.dshMode ?? widget.initialDshMode ?? SshDshMode.managed;
   late bool _joinHive = widget.existing?.joinHive ?? (widget.initialDshMode == SshDshMode.none);
@@ -124,6 +126,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
     _privateKey,
     _passphrase,
     _attachToken,
+    _tokenFile,
     _remotePort,
   ]);
 
@@ -144,6 +147,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
     'joinHive': _joinHive,
     'remotePort': _remotePort.text,
     'attachToken': _attachToken.text,
+    'tokenFile': _useTokenFile ? _tokenFile.text : null,
     'compression': _compression,
     'keyType': _keyType,
     'keyFingerprint': _keyFingerprint,
@@ -204,6 +208,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
       _privateKey,
       _passphrase,
       _attachToken,
+      _tokenFile,
       _remotePort,
     ]) {
       c.dispose();
@@ -227,7 +232,9 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
         _F.key: context.l10n.remoteSshKeyRequired,
       if (_dshMode == SshDshMode.attachOnly && (remotePort == null || remotePort < 1 || remotePort > 65535))
         _F.remotePort: '1–65535',
-      if (_dshMode == SshDshMode.attachOnly && _effectiveAttachToken.isEmpty)
+      if (_dshMode == SshDshMode.attachOnly && _useTokenFile && _tokenFile.text.trim().isEmpty)
+        _F.attachToken: context.l10n.remoteTokenFileRequired,
+      if (_dshMode == SshDshMode.attachOnly && !_useTokenFile && _effectiveAttachToken.isEmpty)
         _F.attachToken: context.l10n.remoteErrAttachSettings,
     };
     setState(() {
@@ -260,6 +267,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
       auth: _auth,
       dshMode: _dshMode,
       remotePort: remotePort ?? 3080,
+      attachTokenFile: _dshMode == SshDshMode.attachOnly && _useTokenFile ? _tokenFile.text.trim() : null,
       compression: _compression,
       joinHive: _joinHive,
       launchCommand: _command.text.trim().isEmpty ? defaultDshLaunchCommand : _command.text.trim(),
@@ -301,7 +309,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
     password: _effectivePassword,
     privateKey: _effectivePrivateKey,
     passphrase: _effectivePassphrase,
-    attachToken: _effectiveAttachToken,
+    attachToken: _useTokenFile ? null : _effectiveAttachToken,
   );
 
   Future<void> _runTest({bool restart = false}) async {
@@ -809,16 +817,47 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
                         key: _fieldKeys[_F.attachToken],
                         error: _errors[_F.attachToken],
                         label: l10n.remoteDshToken,
-                        helper: _hasSavedAttachToken && _attachToken.text.trim().isEmpty
-                            ? l10n.remoteAttachTokenSavedKeep
-                            : l10n.remoteDshTokenHelp,
-                        child: TextField(
-                          controller: _attachToken,
-                          obscureText: true,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          enableIMEPersonalizedLearning: false,
-                          onChanged: (_) => _editedSecret(_F.attachToken, _hasSavedAttachToken),
+                        helper: _useTokenFile
+                            ? l10n.remoteTokenFileHelp
+                            : _hasSavedAttachToken && _attachToken.text.trim().isEmpty
+                                ? l10n.remoteAttachTokenSavedKeep
+                                : l10n.remoteDshTokenHelp,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SegmentedPill<bool>(
+                              segments: [
+                                PillSegment(false, l10n.remoteTokenManual),
+                                PillSegment(true, l10n.remoteTokenFile),
+                              ],
+                              selected: _useTokenFile,
+                              onChanged: (v) => setState(() {
+                                _useTokenFile = v;
+                                _errors = {..._errors}..remove(_F.attachToken);
+                                _testStatus = null;
+                              }),
+                            ),
+                            const SizedBox(height: 8),
+                            if (_useTokenFile)
+                              TextField(
+                                key: const ValueKey('ssh-token-file'),
+                                controller: _tokenFile,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                style: mono,
+                                decoration: const InputDecoration(hintText: '~/.dsh/web.token'),
+                                onChanged: (_) => _edited(_F.attachToken),
+                              )
+                            else
+                              TextField(
+                                controller: _attachToken,
+                                obscureText: true,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                enableIMEPersonalizedLearning: false,
+                                onChanged: (_) => _editedSecret(_F.attachToken, _hasSavedAttachToken),
+                              ),
+                          ],
                         ),
                       ),
                     ],

@@ -362,6 +362,8 @@
   "tavernTextNormal": "Media",
   "tavernTextFast": "Rápida",
   "tavernTextInstant": "Instantánea",
+  "tavernVnHoldPage": "Conservar la página al enviar en la novela visual",
+  "tavernVnHoldPageHint": "Pasa la página para seguir leyendo o pulsa Saltar para ver el último mensaje.",
   "tavernVnAuto": "Auto",
   "tavernVnSkip": "Saltar",
   "tavernStage": "Escena",

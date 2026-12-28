@@ -846,23 +846,32 @@ class _PairDialogState extends State<_PairDialog> {
 
   @override
   void dispose() {
+    _code.clear();
     _code.dispose();
     _port.dispose();
     super.dispose();
   }
 
-  bool get _valid => RegExp(r'^\d{6}$').hasMatch(_code.text.trim());
+  bool get _valid {
+    final port = int.tryParse(_port.text);
+    return _code.text.length == 6 && (_port.text.isEmpty || port != null && port >= 1 && port <= 65535);
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AlertDialog(
       title: Text(l10n.phoneDndEnterCodeTitle),
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _code,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
             autofocus: true,
             keyboardType: TextInputType.number,
             maxLength: 6,
@@ -876,7 +885,9 @@ class _PairDialogState extends State<_PairDialog> {
             maxLength: 5,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: InputDecoration(labelText: l10n.phoneDndPortLabel, helperText: l10n.phoneDndPortHint),
+            onChanged: (_) => setState(() {}),
           ),
+          Text(l10n.phoneAdbMissingCodeHint),
         ],
       ),
       actions: [

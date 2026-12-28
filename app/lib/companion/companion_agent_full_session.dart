@@ -52,7 +52,9 @@ extension on _CompanionAgentVisit {
       );
       if (!current()) return;
       if (retry != null && retry.sessionId != binding.sessionId) throw _agentRetryClosed;
-      if (binding.inlinePersona) throw const CompanionHostError(CompanionHostFailure.unavailable);
+      if (binding.inlinePersona) {
+        throw const CompanionHostError(CompanionHostFailure.unavailable, 'companion/full-preset-unavailable');
+      }
       var session = fullSession;
       if (session == null || session.id != binding.sessionId || !identical(session.client, connection.client)) {
         session?.close();

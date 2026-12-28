@@ -1,6 +1,7 @@
 package io.github.ccch1mneyyy.dsh_app.runtime
 
 import io.github.ccch1mneyyy.dsh_app.i18n.AppStrings
+import io.github.ccch1mneyyy.dsh_app.BuildConfig
 import io.github.ccch1mneyyy.dsh_app.R
 import android.content.Context
 import io.github.ccch1mneyyy.dsh_app.files.saf.RootMaintenanceActiveException
@@ -140,6 +141,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     init {
         worker.execute {
             try {
+                if (BuildConfig.DSH_REMOTE_ONLY) return@execute
                 var probedError: String? = null
                 val probedPhase = try {
                     if (installer.isCurrent()) Phase.INSTALLED else Phase.NOT_INSTALLED
@@ -157,7 +159,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 initialProbe.complete()
             }
         }
-        if (safShare.state.rootMaintenanceEnabled) {
+        if (!BuildConfig.DSH_REMOTE_ONLY && safShare.state.rootMaintenanceEnabled) {
             serviceRecovery.clear()
             worker.execute {
                 synchronized(this) { safShare.state.beginRootChange() }
@@ -192,6 +194,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
 
     /** Reads status without blocking on [initialProbe]; safe while holding this controller's monitor. */
     internal fun statusSnapshot(): Map<String, Any?> {
+        if (BuildConfig.DSH_REMOTE_ONLY) {
+            return mapOf("phase" to Phase.NOT_INSTALLED.wire, "remoteOnly" to true)
+        }
         val direct = directEngine()
         val tawc = tawcEngine()
         return mapOf(
@@ -710,7 +715,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     }
 
     @Synchronized internal fun startProcess(): Boolean {
-        if (safShare.state.runtimeBlocked) return false
+        if (BuildConfig.DSH_REMOTE_ONLY || safShare.state.runtimeBlocked) return false
         if (process != null || phase == Phase.INSTALLING || phase == Phase.STOPPING) return true
         serviceRecovery.beginRun()
         lastLaunch = null

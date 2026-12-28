@@ -134,6 +134,47 @@ void main() {
     expect(find.byKey(const ValueKey('whale-island-poster-cover')), findsOneWidget);
   });
 
+  testWidgets('stage failures distinguish missing WebView features, WebGL 2 and timeout without showing raw errors', (
+    tester,
+  ) async {
+    late WhaleIslandStageEvents stage;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          whaleIslandPreviewCacheProvider.overrideWithValue(memoryCache),
+          starPromptGateProvider.overrideWithValue(false),
+        ],
+        child: MaterialApp(
+          theme: withTestFonts(buildDarkTheme()),
+          locale: AppLocale.zhCN,
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          home: WhaleIslandStageSheet(
+            totalClaimedHint: 41,
+            stageBuilder: (_, _, events) {
+              stage = events;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    );
+    final l10n = L10n.of(tester.element(find.byType(WhaleIslandStageSheet)));
+    for (final entry in {
+      'missing_js_features': l10n.whaleIslandStageWebView,
+      'missing_webgl2': l10n.whaleIslandStageWebGl,
+      'timeout': l10n.whaleIslandStageTimeout,
+      'raw failure': l10n.whaleIslandStageUnavailable,
+    }.entries) {
+      stage.onFailed(entry.key);
+      await tester.pump();
+      expect(find.text(entry.value), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('whale-island-stage-retry')));
+      await tester.pump();
+      expect(find.text(entry.value), findsNothing);
+    }
+  });
+
   testWidgets('360° stage applies DNA config, switches moods and cameras, and disposes cleanly', (tester) async {
     final commands = <(String, Object?)>[];
     final eventsReceived = <(String, int)>[];

@@ -248,7 +248,7 @@ class HostsController extends Notifier<HostsState> {
     // reported as that failure, not hidden behind unrelated token cleanup.
     await put(
       SshSecrets.attachTokenKey(id),
-      config.dshMode == SshDshMode.attachOnly ? secrets.attachToken?.trim() : null,
+      config.dshMode == SshDshMode.attachOnly && config.attachTokenFile == null ? secrets.attachToken?.trim() : null,
     );
   }
 

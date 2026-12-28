@@ -12,7 +12,8 @@ class ProotLaunchFailureTest {
 
     private val prootAssertion =
         "./tracee/event.c:704: int handle_tracee_event(Tracee *, int): assertion \"IS_IN_SYSENTER(tracee)\" failed"
-    private val reported = execErrors + prootAssertion
+    // The same assertion in the Android 9 report (#2181) is ten lines later.
+    private val reported = execErrors + prootAssertion + prootAssertion.replace(":704:", ":714:")
 
     private fun classify(
         tail: List<String>,
@@ -73,6 +74,7 @@ class ProotLaunchFailureTest {
         }
         for (line in listOf(
             prootAssertion.replace("./tracee/event.c", "./plugin.c"),
+            prootAssertion.replace(":704:", ":plugin:"),
             prootAssertion.replace("IS_IN_SYSENTER(tracee)", "plugin_state"),
             "Permission denied",
             "Too many symbolic links encountered",

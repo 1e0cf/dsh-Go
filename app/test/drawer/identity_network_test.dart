@@ -144,6 +144,37 @@ void main() {
     });
   }
 
+  for (final host in [_host, const HostRef.ssh('server')]) {
+    testWidgets('drawer retries ${host.kind.name} in one tap and keeps details and switching separate', (tester) async {
+      final retried = <HostRef>[];
+      final changes = StreamController<HostLinkStatus>.broadcast(sync: true);
+      addTearDown(changes.close);
+      await _pump(
+        tester,
+        host: host,
+        status: const HostLinkStatus(HostLinkPhase.reconnecting),
+        onRetry: retried.add,
+        changes: changes.stream,
+        scale: 2,
+      );
+      final retry = find.byTooltip(appL10n.remoteReconnect);
+      await tester.tap(retry);
+      expect(retried, [host]);
+      expect(find.byKey(_detailsKey), findsOneWidget);
+      expect(find.byKey(_switcherKey), findsOneWidget);
+      changes.add(const HostLinkStatus(HostLinkPhase.connected));
+      await _frames(tester);
+      expect(retry, findsNothing);
+      changes.add(const HostLinkStatus(
+        HostLinkPhase.failed,
+        error: HostLinkError(HostLinkErrorKind.hostKeyMismatch, 'trust', retryable: false),
+      ));
+      await _frames(tester);
+      expect(retry, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('network details retry the disconnected host without leaving the drawer', (tester) async {
     final retried = <HostRef>[];
     final changes = StreamController<HostLinkStatus>.broadcast(sync: true);

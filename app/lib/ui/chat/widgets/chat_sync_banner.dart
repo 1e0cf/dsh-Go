@@ -11,9 +11,10 @@ import 'notice_row.dart';
 
 /// Listen here so receiving a chunk doesn't rebuild the whole chat.
 class ChatSyncBanner extends ConsumerWidget {
-  const ChatSyncBanner({super.key, required this.sessionId});
+  const ChatSyncBanner({super.key, required this.sessionId, this.onReconnect});
 
   final String sessionId;
+  final VoidCallback? onReconnect;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,6 +28,15 @@ class ChatSyncBanner extends ConsumerWidget {
       return _ReceivingSnapshot(
         progress: progress,
         cancel: () => ref.read(chatProvider(sessionId).notifier).cancelSync(progress.epoch),
+      );
+    }
+    // A failed transport may no longer have a client to resync. Keep the
+    // transfer cancel action above, and return to normal sync once connected.
+    if (onReconnect case final reconnect?) {
+      return ErrorBanner(
+        info: true,
+        message: l10n.chatDisconnected,
+        action: (label: l10n.remoteReconnect, onPressed: reconnect),
       );
     }
     final retry = progress?.retry ?? 0;

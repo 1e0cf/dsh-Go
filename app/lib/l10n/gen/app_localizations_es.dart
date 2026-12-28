@@ -7358,6 +7358,15 @@ class L10nEs extends L10n {
   String get chatTakePhoto => 'Tomar foto';
 
   @override
+  String get chatCrop => 'Recortar';
+
+  @override
+  String get chatCropHint => 'Arrastra un borde o una esquina para ajustar el tamaño. Arrastra el interior para mover.';
+
+  @override
+  String get chatCropStaticOnly => 'Solo se pueden recortar imágenes fijas';
+
+  @override
   String get chatAddAttachment => 'Añadir imagen o archivo';
 
   @override
@@ -7668,6 +7677,9 @@ class L10nEs extends L10n {
   String get chatMovedToDeepSeekAccount => 'Sin clave API; se cambió a tu cuenta de DeepSeek';
 
   @override
+  String get chatReasoningOnly => 'El modelo devolvió el razonamiento sin una respuesta.';
+
+  @override
   String get chatOutputLimitReached => 'Límite de salida alcanzado';
 
   @override
@@ -7854,6 +7866,10 @@ class L10nEs extends L10n {
   String get chatErrModelConnection => 'No se pudo conectar con el servicio del modelo';
 
   @override
+  String get chatErrTooManyTools =>
+      'Se superó el límite de herramientas del proveedor. Elige «Bajo demanda» para las herramientas MCP o desactiva las que no uses.';
+
+  @override
   String get chatErrModelEmpty => 'El modelo no devolvió contenido';
 
   @override
@@ -7864,6 +7880,9 @@ class L10nEs extends L10n {
 
   @override
   String get chatSwitchModel => 'Cambiar modelo';
+
+  @override
+  String get chatErrAttachmentGone => 'El adjunto original no está disponible. Vuelve a adjuntarlo.';
 
   @override
   String get chatErrTurn => 'Algo salió mal en este turno';
@@ -9205,6 +9224,10 @@ class L10nEs extends L10n {
   @override
   String get companionHostModelUnavailable =>
       'Aún no hay un modelo seleccionado en tu computadora. Elige uno para hablar, o cambia al modo ligero en «Modo de conversación».';
+
+  @override
+  String get companionHostPresetUnavailable =>
+      'El host no pudo activar el preajuste dsh-go-companion-full. Revisa el complemento de compañía en el host o cambia al modo ligero.';
 
   @override
   String get companionHostUnavailable =>
@@ -17173,6 +17196,9 @@ class L10nEs extends L10n {
   String get hubSessionTrajectoryHint => 'Los pasos y el tiempo de cada turno aparecerán aquí';
 
   @override
+  String get hubSessionJumpByDate => 'Ir a un turno cargado por fecha';
+
+  @override
   String get hubSessionLoadEarlier => 'Cargar turnos anteriores';
 
   @override
@@ -17791,6 +17817,13 @@ class L10nEs extends L10n {
   String get hubPermissionPhoneConfirm => 'Confirmación de Control del teléfono';
 
   @override
+  String get hubQueueDuringTurn => 'Poner mensajes en cola durante la generación';
+
+  @override
+  String get hubQueueDuringTurnHint =>
+      'En DSH, espera a que finalice el turno. Desactívalo para intervenir de inmediato. Mantén pulsado Enviar para cambiarlo una vez.';
+
+  @override
   String get hubHardwareEnterSends => 'Enviar con Enter en teclado físico';
 
   @override
@@ -18099,6 +18132,18 @@ class L10nEs extends L10n {
 
   @override
   String get whaleIslandStaticPreview => 'Esta versión no admite la isla en 3D. Se muestra una vista previa estática.';
+
+  @override
+  String get whaleIslandStageWebView =>
+      'Este WebView no incluye las funciones que necesita la Isla de la Ballena en 3D. Actualiza WebView o el sistema operativo.';
+
+  @override
+  String get whaleIslandStageWebGl =>
+      'Este WebView no admite WebGL 2, necesario para mostrar la Isla de la Ballena en 3D.';
+
+  @override
+  String get whaleIslandStageTimeout =>
+      'Se agotó el tiempo de carga de la Isla de la Ballena en 3D. Vuelve a intentarlo.';
 
   @override
   String get whaleIslandStageUnavailable =>
@@ -18621,6 +18666,13 @@ class L10nEs extends L10n {
 
   @override
   String get launchScreenTitle => 'Pantalla de inicio';
+
+  @override
+  String get launchPlayOnStartup => 'Reproducir al iniciar';
+
+  @override
+  String get launchPlaybackOff =>
+      'La próxima vez la aplicación se abrirá directamente. Se conservará la pantalla de inicio elegida.';
 
   @override
   String get launchDefault => 'Predeterminada';
@@ -19292,6 +19344,18 @@ class L10nEs extends L10n {
 
   @override
   String get marketDisclaimerAccept => 'He leído esto, entrar';
+
+  @override
+  String get marketBookmarks => 'Guardados';
+
+  @override
+  String get marketBookmarkDefault => 'Carpeta predeterminada';
+
+  @override
+  String get marketBookmarkNew => 'Nueva carpeta';
+
+  @override
+  String get marketBookmarkRemove => 'Quitar de guardados';
 
   @override
   String get marketSectionOfficial => 'Oficiales';
@@ -21579,6 +21643,10 @@ class L10nEs extends L10n {
   @override
   String get phoneDndGetPairingCodeStep =>
       'En \"Depuración inalámbrica\", toca \"Emparejar dispositivo con código de emparejamiento\" y anota el código de 6 dígitos.';
+
+  @override
+  String get phoneAdbMissingCodeHint =>
+      'Si el sistema no ofrece un código de emparejamiento, este método no está disponible. El puerto de conexión de la pantalla de depuración inalámbrica no sustituye al código.';
 
   @override
   String get phoneDndEnterPairingCodeStep =>
@@ -26385,6 +26453,23 @@ class L10nEs extends L10n {
 
   @override
   String get remoteDshToken => 'Token de inicio de DSH';
+
+  @override
+  String get remoteTokenManual => 'Ingresar a mano';
+
+  @override
+  String get remoteTokenFile => 'Archivo remoto';
+
+  @override
+  String get remoteTokenFileRequired => 'Indica la ruta al archivo de token remoto.';
+
+  @override
+  String get remoteTokenFileHelp =>
+      'Indica una ruta del host SSH. En cada conexión se lee una línea con el token por SFTP. El teléfono solo guarda la ruta. Actualiza el archivo en el host.';
+
+  @override
+  String get remoteErrAttachTokenFile =>
+      'No se pudo leer el token remoto. Comprueba SFTP, la ruta y los permisos de lectura. El archivo debe contener solo una línea con el token.';
 
   @override
   String get remoteDshTokenHelp =>
@@ -31891,6 +31976,13 @@ class L10nEs extends L10n {
   String get speechReadAloud => 'Leer en voz alta';
 
   @override
+  String get speechAutoRead => 'Leer respuestas automáticamente';
+
+  @override
+  String get speechAutoReadHint =>
+      'Con este chat abierto, las respuestas nuevas se leen con la voz del sistema. La lectura manual usa la voz configurada.';
+
+  @override
   String get speechReadAloudPause => 'Pausar la lectura al finalizar el fragmento actual';
 
   @override
@@ -35224,6 +35316,12 @@ class L10nEs extends L10n {
 
   @override
   String get tavernTextInstant => 'Instantánea';
+
+  @override
+  String get tavernVnHoldPage => 'Conservar la página al enviar en la novela visual';
+
+  @override
+  String get tavernVnHoldPageHint => 'Pasa la página para seguir leyendo o pulsa Saltar para ver el último mensaje.';
 
   @override
   String get tavernVnAuto => 'Auto';

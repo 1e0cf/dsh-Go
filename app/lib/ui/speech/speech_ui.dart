@@ -36,7 +36,7 @@ String speechErrorText(L10n l10n, Object error, {bool listening = false}) => swi
 };
 
 /// Reads the reply [id] ([markdown]) aloud, or stops it; failures as a brief notice.
-void readAloudReply(BuildContext context, String id, String markdown, {bool pausable = false}) {
+void readAloudReply(BuildContext context, String id, String markdown, {bool pausable = false, Object? automaticOwner}) {
   final l10n = context.l10n;
   final messenger = ScaffoldMessenger.maybeOf(context);
   unawaited(
@@ -47,6 +47,7 @@ void readAloudReply(BuildContext context, String id, String markdown, {bool paus
           // Keys and tokens in a reply are neither sent to a voice nor spoken.
           maskSecrets(markdown, mark: ''),
           pausable: pausable,
+          automaticOwner: automaticOwner,
           onError: (error) => messenger?.showBriefNotice(speechErrorText(l10n, error)),
         ),
   );

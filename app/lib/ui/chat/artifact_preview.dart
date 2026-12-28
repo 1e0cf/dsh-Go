@@ -33,6 +33,7 @@ import '../common/capsule_chip.dart';
 import '../common/list_page_row.dart';
 import '../../feel/feel.dart';
 import '../files/file_glyph.dart';
+import '../files/files_page.dart' show WorkspaceFilesPage;
 import '../files/table_view.dart';
 import '../files/workspace_browser.dart' show WorkspaceCardSliver, WorkspaceSearchField;
 import '../plugins/native/native_context_actions.dart' show NativeContextActionGroups, nativeArtifactId;
@@ -348,6 +349,7 @@ class _ArtifactPreviewPageState extends ConsumerState<ArtifactPreviewPage> {
   int _watchEpoch = 0;
   int _selectionEpoch = 0;
   late int _index = widget.initial;
+  String? _directory;
 
   List<Artifact> get _images => widget.gallery ?? [widget.artifact];
   Artifact get _artifact => _images[_index];
@@ -488,6 +490,21 @@ class _ArtifactPreviewPageState extends ConsumerState<ArtifactPreviewPage> {
 
   VoidCallback? get _openElsewhere => _busy ? null : () => _act(ArtifactAction.open);
 
+  // The browser navigates within this session's workspace. Don't reinterpret
+  // a sibling project's absolute path as a relative path under the current one.
+  bool _openDirectory() {
+    final root = ref.read(workspaceRootProvider(widget.sessionId));
+    if (root == null || _artifact.origin != ArtifactOrigin.linked) return false;
+    final path = _artifact.path;
+    final prefix = root.endsWith('/') ? root : '$root/';
+    if (path != root && !path.startsWith(prefix)) return false;
+    final rel = path == root ? '' : path.substring(prefix.length).replaceFirst(RegExp(r'/$'), '');
+    if (rel.contains(r'\') || rel.split('/').contains('..') || rel.startsWith('/')) return false;
+    _stopFollowing();
+    setState(() => _directory = rel);
+    return true;
+  }
+
   /// The folder the file is in: relative to the workspace when it is in it
   /// (「工作区」 at its top), else as the Host names it.
   String _where() {
@@ -504,9 +521,13 @@ class _ArtifactPreviewPageState extends ConsumerState<ArtifactPreviewPage> {
   Widget build(BuildContext context) {
     ref.listen(workspaceSourceProvider(widget.sessionId), (_, _) {
       // Keep a pending refresh for the selected file.
+      if (_directory != null) setState(() => _directory = null);
       _stopWatch();
       _follow();
     });
+    if (_directory case final rel?) {
+      return WorkspaceFilesPage(sessionId: widget.sessionId, initialPath: rel);
+    }
     final l10n = context.l10n;
     // Only Office files depend on the connection (can the Host convert?).
     final office = isOfficePath(_artifact.path);
@@ -575,6 +596,7 @@ class _ArtifactPreviewPageState extends ConsumerState<ArtifactPreviewPage> {
         sessionId: widget.sessionId,
         artifact: _artifact,
         markdown: mode == PreviewMode.markdown,
+        onDirectory: _openDirectory,
         revision: _revision,
         gone: _gone,
         where: _where(),
@@ -883,6 +905,7 @@ class _TextPreview extends ConsumerStatefulWidget {
     required this.sessionId,
     required this.artifact,
     required this.markdown,
+    required this.onDirectory,
     required this.revision,
     required this.gone,
     required this.where,
@@ -893,6 +916,7 @@ class _TextPreview extends ConsumerStatefulWidget {
   final String sessionId;
   final Artifact artifact;
   final bool markdown;
+  final bool Function() onDirectory;
   final int revision;
   final bool gone;
   final String where;
@@ -956,6 +980,16 @@ class _TextPreviewState extends ConsumerState<_TextPreview> {
       });
     } catch (error) {
       if (!mounted || token != _token) return;
+      // Only a positive directory diagnosis can turn a link into a folder.
+      // A generic non-file error can also mean a symlink or a special file.
+      if (!_loaded &&
+          error is DshRemoteException &&
+          error.code == 'workspace-file/not-regular-file' &&
+          error.details['kind'] == 'directory' &&
+          identical(source, _source) &&
+          widget.onDirectory()) {
+        return;
+      }
       // A reload that fails keeps what is on screen.
       setState(() {
         if (wasPaging) _more = false;

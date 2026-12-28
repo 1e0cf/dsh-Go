@@ -9,7 +9,7 @@ Tap **Switch mode** at the top of the chat list and choose **Companion room** (o
 The bottom bar has five tabs:
 
 - **Room**: interactive stage, chat composer and conversation log drawer.
-- **Memories**: view, edit or delete **What she remembers**, and toggle **Remember things in full mode**.
+- **Memories**: view, add, edit or delete **What she remembers**. In Full mode, the app selects relevant memories for each question and sends them with the request to hosts that support phone memory. You don’t need the old automatic recall switch. On supported devices, open Memory search to download a local model (about 24 MB). The app tries Hugging Face first and hf-mirror.com if needed, checking the same file digests for both sources. Neither download site receives your memories or questions.
 - **Errands**: manage reminders and errands you leave with her.
 - **Porch**: outfit card, neighbor pairing, visits and your postcard journal.
 - **Her**: persona, chat mode, **Her model**, **Her voice**, **Room appearance**, **You two**, initiative pace and device integrations.

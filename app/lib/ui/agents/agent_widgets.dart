@@ -148,6 +148,7 @@ class AgentRow extends StatelessWidget {
     this.badge,
     this.depth = 0,
     this.onTap,
+    this.onLongPress,
   });
 
   /// Whose initial the avatar shows.
@@ -164,6 +165,7 @@ class AgentRow extends StatelessWidget {
   /// Tree level: each one indents by [indent].
   final int depth;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   /// Indent per level: the avatar column of the level above.
   static const indent = 20.0;
@@ -189,6 +191,8 @@ class AgentRow extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
+        onSecondaryTap: onLongPress,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 64),
           child: Padding(

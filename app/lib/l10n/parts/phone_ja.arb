@@ -178,6 +178,7 @@
   "phoneDndWirelessDebuggingStep": "Wi‑Fi に接続し、開発者向けオプション（「システム」や「追加設定」内にあります）で「ワイヤレスデバッグ」をオンにします。",
   "phoneDndStartPairingStep": "ここに戻って「ペアリング開始」をタップすると、DSH から通知が届きます。",
   "phoneDndGetPairingCodeStep": "「ワイヤレスデバッグ」で「ペアリングコードによるデバイスのペアリング」をタップし、6桁のコードを控えます。",
+  "phoneAdbMissingCodeHint": "システムにペア設定コードが表示されない場合、この方法ではペア設定できません。ワイヤレスデバッグ画面の接続ポートはコードの代わりにはなりません。",
   "phoneDndEnterPairingCodeStep": "通知パネルを開いて DSH の通知にペアリングコードを入力し、ペアリング完了後に「接続」をタップします。",
   "phoneDndStartPairing": "ペアリング開始",
   "phoneDndPairingNotificationSent": "通知を送信しました。「ワイヤレスデバッグ」でペアリングコードを確認してください",

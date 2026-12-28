@@ -105,6 +105,22 @@ class OverlayModelTest {
 
     // ---- 后台屏小窗 ---------------------------------------------------------------------------------
 
+    @Test fun aPinchUsesTheInitialSpanAndStaysInsideThePictureRoom() {
+        val pinch = ScreenWindow.Pinch(startWidth = 116, startSpan = 80f)
+        fun at(span: Float): Int {
+            pinch.move(span)
+            return ScreenWindow.fitWidth(pinch.width, ScreenWindow.MIN_DP, 320, 560, 2f)
+        }
+        assertEquals(145, at(100f))
+        assertEquals(203, at(140f))
+        assertEquals(280, at(240f))
+        assertEquals(ScreenWindow.MIN_DP, at(20f))
+        assertEquals(pinch.startWidth, at(80f))
+        // Landscape and rotation can change which edge sets the limit.
+        assertEquals(230, ScreenWindow.fitWidth(275, 96, 230, 560, 0.75f))
+        assertEquals(96, ScreenWindow.fitWidth(275, 96, 320, 100, 2f))
+    }
+
     @Test fun theScreenWindowFollowsTheBackgroundScreensShape() {
         assertEquals(240, ScreenWindow.viewHeight(120, 2f, 1000))
         // Unknown or nonsense shapes fall back to a 9 : 20 phone.

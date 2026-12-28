@@ -6,7 +6,7 @@
 //
 //   flutter test test/shell/quick_panel_test.dart
 
-import 'dart:ui' show GestureSettings;
+import 'dart:ui' show GestureSettings, SemanticsAction;
 
 import 'package:dsh_app/state/adaptive_layout_state.dart';
 import 'package:dsh_app/state/chat_state.dart';
@@ -226,6 +226,30 @@ void main() {
       await pull(8);
       expect(_panelIn(tester), _panelWidth);
     });
+
+    for (final right in [false, true]) {
+      testWidgets('#2105 only the visible scrim can be focused to close the ${right ? 'panel' : 'drawer'}', (tester) async {
+        await _pump(tester);
+        await _swipe(tester, _chatMiddle, Offset(right ? -6 : 6, 0));
+        final menu = right ? _panel : _drawer;
+        expect(menu, findsOneWidget);
+        expect(
+          find.semantics.byPredicate((node) =>
+              node.rect.size == _phone && node.getSemanticsData().hasAction(SemanticsAction.tap)),
+          findsNothing,
+          reason: 'a full-screen tap target intercepts touch exploration between menu items',
+        );
+        final label = MaterialLocalizations.of(tester.element(menu)).modalBarrierDismissLabel;
+        final close = find.semantics.byPredicate((node) =>
+            node.label == label && node.getSemanticsData().hasAction(SemanticsAction.dismiss));
+        expect(close, findsOne);
+        expect(close.evaluate().single.rect.width, closeTo(_phone.width - tester.getSize(menu).width, 0.01));
+        tester.semantics.tap(close);
+        await pumpFrames(tester, 8);
+        expect(menu, findsNothing);
+        expect(close, findsNothing);
+      });
+    }
 
     testWidgets('a tap on the scrim closes it', (tester) async {
       await _pump(tester);

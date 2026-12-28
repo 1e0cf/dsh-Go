@@ -1,5 +1,7 @@
 {
   "launchScreenTitle": "启动画面",
+  "launchPlayOnStartup": "启动时播放",
+  "launchPlaybackOff": "下次启动时直接进入应用，保留已选的启动画面。",
   "launchDefault": "默认",
   "launchCustom": "自定义",
   "launchFit": "适配方式",

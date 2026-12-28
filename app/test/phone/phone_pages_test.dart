@@ -230,6 +230,18 @@ void main() {
       await tester.pump();
       expect(button(tester, '配对').onPressed, isNull);
       await tester.enterText(fields.at(0), '482913');
+      await tester.pump();
+      expect(button(tester, '配对').onPressed, isNotNull, reason: 'pairing port discovery remains optional');
+      for (final port in ['0', '65536']) {
+        await tester.enterText(fields.at(1), port);
+        await tester.pump();
+        expect(button(tester, '配对').onPressed, isNull);
+        expect(h.native!.callsOf('adbPair'), isEmpty);
+      }
+      final code = tester.widget<TextField>(fields.at(0));
+      expect(code.obscureText, isTrue);
+      expect(code.enableIMEPersonalizedLearning, isFalse);
+      expect(find.textContaining('系统未提供配对码'), findsOneWidget);
       await tester.enterText(fields.at(1), '37123');
       await tester.pump();
       await tester.tap(find.text('配对'));

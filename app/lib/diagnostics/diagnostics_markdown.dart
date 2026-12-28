@@ -207,6 +207,16 @@ void _phone(StringBuffer b, DiagnosticsSnapshot s) {
     b.writeln('- 手机操控开关：${phone.enabled} · 桥接监听：${phone.bridgeListening}');
     if (s.iosLink == null) {
       b.writeln('- 无障碍开关：${phone.a11y.enabled} · 服务已连接：${phone.a11y.serviceConnected}');
+      if (phone.parkedDisplayCounts case final parked?) {
+        final bg = phone.background;
+        b.writeln('- 后台屏通道：${bg.effectiveMode.name} · 就绪：${bg.effectiveReady}（不代表本轮已授权）');
+        if (bg.parallelism case final slots?) {
+          b.write('- 已占用：${slots.heldSlots} · 当前容量：${slots.effectiveLimit}');
+          if (slots.reason case final reason?) b.write(' · $reason');
+          b.writeln();
+        }
+        b.writeln('- 暂存：${parked.total} · 回收中：${parked.releasing} · 清理失败：${phone.parkedCleanupTasks.length}');
+      }
     }
   }
   if (s.iosLink case final link?) {

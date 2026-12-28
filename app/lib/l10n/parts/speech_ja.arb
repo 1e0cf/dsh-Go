@@ -1,5 +1,7 @@
 {
   "speechReadAloud": "読み上げ",
+  "speechAutoRead": "返信を自動で読み上げる",
+  "speechAutoReadHint": "このチャットを開いている間だけ、新しい返信をシステム音声で読み上げます。手動では設定した音声を使います。",
   "speechReadAloudPause": "現在の区切りで読み上げを一時停止",
   "speechReadAloudResume": "読み上げを再開",
   "speechReadAloudStop": "読み上げを停止",

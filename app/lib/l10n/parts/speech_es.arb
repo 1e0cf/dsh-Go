@@ -1,5 +1,7 @@
 {
   "speechReadAloud": "Leer en voz alta",
+  "speechAutoRead": "Leer respuestas automáticamente",
+  "speechAutoReadHint": "Con este chat abierto, las respuestas nuevas se leen con la voz del sistema. La lectura manual usa la voz configurada.",
   "speechReadAloudPause": "Pausar la lectura al finalizar el fragmento actual",
   "speechReadAloudResume": "Reanudar la lectura",
   "speechReadAloudStop": "Detener lectura",

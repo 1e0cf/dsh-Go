@@ -490,6 +490,11 @@ class MarketCatalog {
 
   MarketCatalog._(this.index, this.entries);
 
+  /// Keep the active source's versions, risk metadata, and order.
+  MarketCatalog onlyPackages(Set<String>? packages) => packages == null
+      ? this
+      : MarketCatalog._(index, [for (final entry in entries) if (packages.contains(entry.name)) entry]);
+
   /// [all] with [official]'s entry in place of its own for the same package
   /// (the pinned version and its risk), and the official entries [all]
   /// doesn't have added at the end. Keeps [all]'s declarations first and

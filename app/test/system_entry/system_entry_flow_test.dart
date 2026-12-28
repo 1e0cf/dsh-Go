@@ -170,16 +170,24 @@ void main() {
     final native = FakePhoneNative();
     for (final (id, name, task) in [(older, 'phone-reading-list', 41), (newer, 'phone-save-book', 42)]) {
       native.drafts[id] = {
-        'id': id, 'name': name, 'display': name, 'kind': 'new', 'description': 'Open a book',
-        'whenToUse': 'When reading', 'apps': ['example.books'], 'body': 'Read a book',
-        'sections': {for (final key in ['entry', 'steps', 'pitfalls', 'success', 'handoff']) key: 'Read a book'},
-        'createdAt': task, 'from': {'sessionId': session, 'taskId': task},
+        'id': id,
+        'name': name,
+        'display': name,
+        'kind': 'new',
+        'description': 'Open a book',
+        'whenToUse': 'When reading',
+        'apps': ['example.books'],
+        'body': 'Read a book',
+        'sections': {
+          for (final key in ['entry', 'steps', 'pitfalls', 'success', 'handoff']) key: 'Read a book',
+        },
+        'createdAt': task,
+        'from': {'sessionId': session, 'taskId': task},
       };
     }
     native.install();
     natives(tester);
-    Future<void> open([String? id]) =>
-        _entries.push({'kind': 'chat', 'sessionId': session, 'draftId': ?id});
+    Future<void> open([String? id]) => _entries.push({'kind': 'chat', 'sessionId': session, 'draftId': ?id});
     await open(older); // Held by the native entry until the chat is ready.
     final scope = await _pump(tester, ChatHarness(states: {session: const ChatState(loading: false)}));
     final card = find.byType(PhoneSkillDraftCard);
@@ -189,7 +197,10 @@ void main() {
     expect(tester.widget<PhoneSkillDraftCard>(card).draft.id, older);
 
     await open(newer);
-    await _settle(tester, () => card.evaluate().length == 1 && tester.widget<PhoneSkillDraftCard>(card).draft.id == newer);
+    await _settle(
+      tester,
+      () => card.evaluate().length == 1 && tester.widget<PhoneSkillDraftCard>(card).draft.id == newer,
+    );
     expect(native.callsOf('skills.accept'), isEmpty);
     expect(native.callsOf('skills.discard'), isEmpty);
     await _unmount(tester);
@@ -490,6 +501,24 @@ void main() {
     expect(container.read(currentSessionProvider), isNull);
     expect(_composerText(tester), '先写好的\n\n分享来的一段话');
     expect(find.text('「电影.mp4」太大，未添加'), findsOneWidget);
+    await _unmount(tester);
+  });
+
+  testWidgets('a PDF opened before launch becomes an unsent attachment in a new chat', (tester) async {
+    natives(tester);
+    final pdf = cached('文档.pdf', utf8.encode('%PDF-1.7'));
+    await _shares.push({
+      'files': [
+        {'path': pdf.path, 'name': '文档.pdf', 'mime': 'application/pdf'},
+      ],
+    });
+    final harness = ChatHarness(session: 's1');
+    final container = await _pump(tester, harness);
+    await _settle(tester, () => _tray(tester).isNotEmpty);
+    expect(container.read(currentSessionProvider), isNull);
+    expect(_tray(tester), ['文档.pdf']);
+    expect(_composerText(tester), isEmpty);
+    expect(harness.controllers['s1']?.sent ?? const [], isEmpty);
     await _unmount(tester);
   });
 

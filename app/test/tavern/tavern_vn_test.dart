@@ -188,6 +188,23 @@ void main() {
     expect(_whole(tester), 'revised');
   });
 
+  testWidgets('keep the visual novel page across a send until the reader chooses Skip', (tester) async {
+    await _open(tester, prefs: {TavernSettingsController.vnHoldPageKey: true});
+    final page = _whole(tester);
+    await tester.enterText(find.byType(TextField), 'another line');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(AppIcons.send));
+    for (var i = 0; i < 200; i++) {
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+    await tester.pumpAndSettle();
+    expect(_whole(tester), page);
+    await tester.tap(find.byKey(const ValueKey('tavern-vn-skip')));
+    await tester.pumpAndSettle();
+    expect(_whole(tester), isNot(page));
+    expect(find.byKey(const ValueKey('tavern-vn-skip')), findsNothing);
+  });
+
   testWidgets('sending after branching from a held paragraph follows the new reply', (tester) async {
     SharedPreferences.setMockInitialValues({'tavern.layout': 'visualNovel'});
     final tavern = PreviewTavern(tick: const Duration(milliseconds: 1));
@@ -401,6 +418,12 @@ void main() {
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(TavernSettingsController.textSpeedKey), 'fast');
+    final holdPage = find.byKey(const ValueKey('tavern-vn-hold-page'));
+    await Scrollable.ensureVisible(tester.element(holdPage), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(holdPage);
+    await tester.pumpAndSettle();
+    expect(prefs.getBool(TavernSettingsController.vnHoldPageKey), isTrue);
     expect(TavernTextSpeed.fast.charactersPerSecond, greaterThan(TavernTextSpeed.normal.charactersPerSecond!));
   });
 }

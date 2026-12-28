@@ -192,6 +192,7 @@
   "companionLightBusy": "지금 서비스가 조금 바쁜 것 같아요. 잠시 뒤에 다시 말해 줄래요?",
   "companionNotConnectedTryLight": "지금은 컴퓨터에 연결할 수 없어요. 연결 상태를 확인하거나 '대화 방식'에서 라이트 모드로 바꿔 보세요.",
   "companionHostModelUnavailable": "컴퓨터에서 아직 모델을 선택하지 않았어요. 모델을 선택한 뒤 대화하거나 '대화 방식'에서 라이트 모드로 바꿔 보세요.",
+  "companionHostPresetUnavailable": "호스트에서 dsh-go-companion-full 프리셋을 활성화할 수 없어요. 호스트의 동반자 플러그인을 확인하거나 라이트 모드로 전환하세요.",
   "companionHostUnavailable": "지금은 컴퓨터를 통해 이 대화를 시작할 수 없어요. 연결과 업데이트를 확인하거나 '대화 방식'에서 라이트 모드로 바꿔 보세요.",
   "companionMenuRestartLightConfirm": "기억과 이전 대화는 이 기기에 남아요. ‘채팅 기록’에서 새 대화가 시작되는 곳에 구분선이 표시돼요.",
   "companionInviteRest": "저랑 같이 쿠션에서 잠깐 쉴래요?",

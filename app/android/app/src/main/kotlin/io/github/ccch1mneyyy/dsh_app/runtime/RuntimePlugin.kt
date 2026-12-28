@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import android.provider.Settings
 import io.github.ccch1mneyyy.dsh_app.MainActivity
+import io.github.ccch1mneyyy.dsh_app.BuildConfig
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -134,6 +135,11 @@ class RuntimePlugin :
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (BuildConfig.DSH_REMOTE_ONLY) {
+            when (call.method) {
+                "install", "start", "reset" -> return result.notImplemented()
+            }
+        }
         when (call.method) {
             "getStatus" -> {
                 val ready = boundController?.takeIf { it.isInitialProbeReady }

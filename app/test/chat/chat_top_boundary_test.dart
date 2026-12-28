@@ -2,6 +2,7 @@ import 'package:dsh_app/pets/pet_signals.dart';
 import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/ui/chat/chat_list.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
+import 'package:dsh_app/ui_config/ui_config.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -72,6 +73,32 @@ void _expectTop(WidgetTester tester, String scenario, {bool short = false}) {
 }
 
 void main() {
+  testWidgets('compact ui.json tightens native chat gaps on reload and restores the default', (tester) async {
+    usePhoneView(tester);
+    final state = ChatState(loading: false, items: [_user(1, 'A'), _reply(2, 'B'), _user(3, 'C')]);
+    final harness = ChatHarness(session: 's1', states: {'s1': state});
+    var density = UiDensity.comfortable;
+    await tester.pumpWidget(
+      testApp(
+        const Scaffold(body: ChatList(sessionId: 's1', topInset: 24, bottomInset: 6)),
+        overrides: [...harness.overrides, uiDensityProvider.overrideWith((_) => UiValue(density))],
+      ),
+    );
+    await pumpFrames(tester, 16);
+    double thirdBottom() => tester.getBottomLeft(find.byKey(const ValueKey('u3'))).dy;
+    final original = thirdBottom();
+    final container = ProviderScope.containerOf(tester.element(find.byType(ChatList)), listen: false);
+    density = UiDensity.compact;
+    container.invalidate(uiDensityProvider);
+    await pumpFrames(tester, 16);
+    _expectTop(tester, 'compact', short: true);
+    expect(thirdBottom(), closeTo(original - 12, 0.5));
+    density = UiDensity.comfortable;
+    container.invalidate(uiDensityProvider);
+    await pumpFrames(tester, 16);
+    expect(thirdBottom(), closeTo(original, 0.5));
+  });
+
   testWidgets('new short chat starts at the top and cannot be pulled into a gap', (tester) async {
     final chat = await _open(tester, const ChatState(loading: false));
     chat.emit(ChatState(loading: false, items: [_user(1, 'First prompt'), _reply(2, 'Short reply')]));

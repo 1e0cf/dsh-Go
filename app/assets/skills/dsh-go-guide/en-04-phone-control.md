@@ -55,7 +55,7 @@ After a system force-stop, reopen DSH Go before it can recover. Repeated failure
 `Settings › Phone control › Android Shell`. Off by default: enable Phone control, then separately accept the Shell risk notice. Commands run in Android `sh` on this phone, not Ubuntu bash. Accessibility, the background display, and Android 14 are not required.
 
 - Shizuku: install and start Shizuku yourself, explicitly request authorization here, then connect. The actual service identity may be shell (UID 2000) or root (UID 0); check the status and each command confirmation.
-- **Self-ADB**: enable Wireless debugging in Android Developer options, open its pairing-code dialog, and enter the six-digit code and pairing port here (or use discovery). Connect after pairing. The connection port differs from the pairing port; leave it blank to discover a local endpoint. Pairing codes are not saved or logged. This feature does not contact other devices.
+- **Self-ADB**: enable Wireless debugging in Android Developer options, open its pairing-code dialog, and enter the six-digit code and pairing port here (or use discovery). Connect after pairing. The connection port differs from the pairing port; leave it blank to discover a local endpoint. If your device does not offer a pairing code, you cannot use this pairing method. A connection port cannot replace the code. Pairing codes are not saved or logged. This feature does not contact other devices.
 
 Every `android_shell` tool call requires native confirmation of the complete command and actual identity, with the same **Allow once** / **Allow this turn** / **Cancel**: Allow once passes only this command; after Allow this turn the rest of this turn's commands don't ask; Cancel drops only this command. Screen-control exemptions and **Always allow** don't apply, and the next turn asks for each command again. System authorization, background-display authorization, and accessibility-restoration authorization do not authorize arbitrary commands. App rules cannot constrain every Shell operation. Do not rewrite a cancelled command or switch channels to bypass the decision.
 
@@ -81,7 +81,7 @@ When a task starts, a floating bar appears at the top center and a light band ru
 - Card: tap the capsule text to expand the two latest assistant updates and actions in this turn, type a steer, or tap **Shrink to a ball** / **Stop**; tap the text again to fold.
 - Ball: tap the app icon on the capsule or **Shrink to a ball** in the card; fades and tucks half off-edge after 3 seconds idle. Tap to open, or hold 1 second to stop.
 - System island: on HyperOS, ColorOS and MagicOS with notifications, **Live activity** and the phone's island permission enabled, progress shows in the system island instead (**Pause** and **Stop phone control** inside); turn off **Show in the system island** if you prefer the steps card.
-- Background preview window: in Non-disruptive mode with **Live background preview** on, a small view-only side window replaces the bar (no edge glow); tap to toggle size, drag sides, or minimize to a ball (hold 1 second to stop). In the preview dialog on the Non-disruptive mode page, pinch to zoom and drag to inspect details. These gestures only move the local preview and never send taps or swipes to the background screen.
+- Background preview window: in Non-disruptive mode with **Live background preview** on, a small view-only side window replaces the bar (no edge glow). Tap the picture to switch between preset sizes, or pinch with two fingers to set a size the window will remember. Drag with one finger to change sides, or minimize to a ball (hold 1 second to stop). In the preview dialog on the Non-disruptive mode page, pinch to zoom and drag to inspect details. These gestures only move the local preview and never send taps or swipes to the background screen.
 
 When approval is needed, the capsule says "Waiting for you below" and the confirmation card appears at the bottom.
 
@@ -114,7 +114,7 @@ A stop affects this turn only: the rest of this turn's phone actions don't run, 
 - **This task**: asks once this turn. Choose **Allow this turn** on the card to let the rest of the turn proceed; task approval expires after 30 idle minutes.
 - **Always skip**: acts without asking. Asks you to confirm before turning on.
 
-The card and the notification always have the same three answers:
+For ordinary actions, the card and notification usually offer these choices:
 
 - **Allow once**: this step only.
 - **Allow this turn**: the same app and kind of action are not asked again this turn; the next turn asks again.
@@ -132,6 +132,8 @@ An approval card left for 30 seconds counts as **Cancel**. In every confirmation
 One switch and a list of apps, off by default. Turning it on first shows a line: “Once on, DSH can send content to these apps without asking. Sent content can’t be taken back.” It applies only after **Turn on**; turning it off takes one tap and brings ordinary confirmations back.
 
 With it on, **Add app** adds an app by package name and **Remove** takes one off the list. Ordinary confirmations are skipped for these apps; hard rules still stop system settings pages, passwords and codes, payment fields, and apps set to **Hands off**.
+
+On Android, a tap based on a screenshot may need separate confirmation even for an app on the Always allow list. “Allow visual taps in this scope for this task” covers only clearly identified ordinary targets in the current window or background task. Switching windows or performing a sensitive action may prompt you again.
 
 ## Confirmations and return
 

@@ -35,7 +35,7 @@ import '../../state/reply_versions_state.dart';
 import '../../state/session_modes.dart';
 import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
-import '../../ui_config/ui_config.dart' show UiHideItem, uiHiddenProvider;
+import '../../ui_config/ui_config.dart' show UiDensity, UiHideItem, uiDensityProvider, uiHiddenProvider;
 import '../common/app_dialog.dart';
 import '../common/bleed.dart';
 import '../hive/second_look_sheet.dart';
@@ -72,7 +72,7 @@ import 'widgets/peer_message.dart';
 import 'widgets/question_card.dart';
 import 'widgets/stream_motion.dart';
 import 'widgets/tool_row.dart';
-import 'widgets/turn_failure_text.dart' show modelRefusalCodes;
+import 'widgets/turn_failure_text.dart' show attachmentUnavailable, modelRefusalCodes;
 import 'widgets/turn_footnote.dart';
 import 'widgets/turn_process.dart';
 import 'widgets/user_bubble.dart';
@@ -309,7 +309,9 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     super.initState();
     widget.toTop?.onTap = _goToTop;
     final reveal = ref.read(chatRevealProvider);
-    if (reveal != null && reveal.sessionId == widget.sessionId && (reveal.promptSeq != null || reveal.messageId != null)) {
+    if (reveal != null &&
+        reveal.sessionId == widget.sessionId &&
+        (reveal.promptSeq != null || reveal.messageId != null)) {
       if (reveal.host == ref.read(activeHostProvider)) _openingVersion = reveal;
       _afterFrame(() => ref.read(chatRevealProvider.notifier).consumeVersion(reveal));
     }
@@ -988,13 +990,17 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     // inherited change; rows hold [appL10n] strings in their arguments.
     final locale = AppLocale.current;
     final themeStyle = DshThemeStyle.of(context);
-    final shapes = themeStyle.shapes;
+    final compact = !_hers && ref.watch(uiDensityProvider.select((d) => d.value == UiDensity.compact));
+    final base = themeStyle.shapes;
+    // Keep tighter theme pack spacing and leave approval and tool cards alone.
+    final shapes = compact
+        ? base.copyWith(turnGap: math.min(base.turnGap, 16.0), inTurnGap: math.min(base.inTurnGap, 4.0))
+        : base;
     final divider = themeStyle.components.turnDivider;
     final dividerColor = divider == ThemeTurnDivider.none ? null : Theme.of(context).colorScheme.outlineVariant;
     final fenceKey = ref.watch(
-      nativeMessageFencesProvider('dsh').select(
-        (fences) => fences.map((f) => '${f.package}/${f.id}:${f.languages.join('+')}').join(','),
-      ),
+      nativeMessageFencesProvider('dsh')
+          .select((fences) => fences.map((f) => '${f.package}/${f.id}:${f.languages.join('+')}').join(',')),
     );
     final followWindow = ChatColumn.followsWindow(context);
     if (followWindow != _followWindow ||
@@ -1549,6 +1555,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     final s = ref.read(chatProvider(widget.sessionId));
     if (s.running) return null;
     final code = notice.failure?.code ?? '';
+    if (notice.kind == 'error' && attachmentUnavailable(code, message: notice.failure?.message)) return null;
     final refused = notice.kind == 'error' && (modelRefusalCodes.contains(code) || code == 'CONTEXT_WINDOW_EXCEEDED');
     final repeatable = switch (notice.kind) {
       // 换个说法、再发一次都没用的:Key、余额、账号额度、模型本身用不了。
@@ -1702,7 +1709,18 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     final chat = chatProvider(widget.sessionId);
     return Consumer(
       builder: (context, rowRef, _) {
-        final model = rowRef.watch(chat.select((s) => s.model));
+        final (model, failedRoute) = rowRef.watch(
+          chat.select((s) {
+            final turn = s.turns.where((turn) => turn.endSeq == notice.seq).firstOrNull;
+            return (s.model, turn?.lastModel.provider);
+          }),
+        );
+        // A third-party provider can serve the same DeepSeek model ID.
+        // Prefer the failed turn's route over a later selection.
+        final route = failedRoute ?? model?.provider;
+        if (route != null && route != 'deepseek-official' && route != deepSeekAccountRoute) {
+          return NoticeRow(item: notice, action: action, channelKey: true);
+        }
         if (model?.provider == deepSeekAccountRoute) {
           return NoticeRow(
             item: notice,

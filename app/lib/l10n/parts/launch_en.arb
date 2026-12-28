@@ -1,5 +1,7 @@
 {
   "launchScreenTitle": "Launch screen",
+  "launchPlayOnStartup": "Play on startup",
+  "launchPlaybackOff": "The app will open directly next time. Your chosen launch screen is kept.",
   "launchDefault": "Default",
   "launchCustom": "Custom",
   "launchFit": "Fit",

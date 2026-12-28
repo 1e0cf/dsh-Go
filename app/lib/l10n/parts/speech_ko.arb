@@ -1,5 +1,7 @@
 {
   "speechReadAloud": "읽어주기",
+  "speechAutoRead": "답변 자동 읽기",
+  "speechAutoReadHint": "이 대화가 열려 있는 동안 새 답변을 시스템 음성으로 읽습니다. 수동 재생에는 설정한 음성을 사용합니다.",
   "speechReadAloudPause": "현재 구간이 끝나면 읽기 일시정지",
   "speechReadAloudResume": "읽기 재개",
   "speechReadAloudStop": "읽기 중지",

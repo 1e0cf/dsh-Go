@@ -192,6 +192,7 @@
   "companionLightBusy": "Está algo ocupado por allá. ¿Me lo dices en un momento?",
   "companionNotConnectedTryLight": "Ahora no puedo conectarme con tu computadora. Revisa la conexión o cambia al modo ligero en «Modo de conversación».",
   "companionHostModelUnavailable": "Aún no hay un modelo seleccionado en tu computadora. Elige uno para hablar, o cambia al modo ligero en «Modo de conversación».",
+  "companionHostPresetUnavailable": "El host no pudo activar el preajuste dsh-go-companion-full. Revisa el complemento de compañía en el host o cambia al modo ligero.",
   "companionHostUnavailable": "Tu computadora no puede iniciar esta conversación ahora. Revisa la conexión y las actualizaciones, o cambia al modo ligero en «Modo de conversación».",
   "companionMenuRestartLightConfirm": "Los recuerdos y las conversaciones anteriores se conservan en este dispositivo. En «Historial», una línea marca el inicio de cada conversación nueva.",
   "companionInviteRest": "¿Descansas conmigo un ratito en el cojín?",

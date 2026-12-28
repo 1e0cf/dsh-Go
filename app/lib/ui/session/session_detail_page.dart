@@ -871,10 +871,38 @@ class TrajectoryTab extends ConsumerWidget {
     void open(UserChatItem prompt) =>
         ref.read(chatRevealProvider.notifier).reveal(sessionId, promptSeq: prompt.seq, toTurn: true);
 
+    final firstByDay = <DateTime, UserChatItem>{};
+    for (final prompt in prompts) {
+      firstByDay[DateUtils.dateOnly(prompt.time.toLocal())] ??= prompt;
+    }
+
+    Future<void> jumpByDate() async {
+      final days = firstByDay.keys.toList()..sort();
+      final selected = await showDatePicker(
+        context: context,
+        initialDate: days.last,
+        firstDate: days.first,
+        lastDate: days.last,
+        selectableDayPredicate: firstByDay.containsKey,
+        helpText: l10n.hubSessionJumpByDate,
+      );
+      if (!context.mounted || selected == null) return;
+      final prompt = firstByDay[selected]!;
+      if (ref.read(chatProvider(sessionId)).items.contains(prompt)) open(prompt);
+    }
+
     final ordered = turns.reversed.toList();
     return ListView(
       padding: _listPadding(context),
       children: [
+        if (firstByDay.length > 1)
+          Center(
+            child: TextButton.icon(
+              onPressed: jumpByDate,
+              icon: const Icon(AppIcons.calendar),
+              label: Text(l10n.hubSessionJumpByDate),
+            ),
+          ),
         for (final (i, trace) in ordered.indexed)
           FadeSlideIn(
             key: ValueKey(trace.startSeq),

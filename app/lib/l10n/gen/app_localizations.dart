@@ -12775,6 +12775,24 @@ abstract class L10n {
   /// **'拍照'**
   String get chatTakePhoto;
 
+  /// No description provided for @chatCrop.
+  ///
+  /// In zh, this message translates to:
+  /// **'裁剪'**
+  String get chatCrop;
+
+  /// No description provided for @chatCropHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动边角调整范围，拖动框内移动选区'**
+  String get chatCropHint;
+
+  /// No description provided for @chatCropStaticOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅支持裁剪静态图片'**
+  String get chatCropStaticOnly;
+
   /// No description provided for @chatAddAttachment.
   ///
   /// In zh, this message translates to:
@@ -13261,6 +13279,12 @@ abstract class L10n {
   /// **'没有 API Key，已改走 DeepSeek 账号'**
   String get chatMovedToDeepSeekAccount;
 
+  /// No description provided for @chatReasoningOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型只返回了思考内容，没有正文。'**
+  String get chatReasoningOnly;
+
   /// No description provided for @chatOutputLimitReached.
   ///
   /// In zh, this message translates to:
@@ -13567,6 +13591,12 @@ abstract class L10n {
   /// **'没能连上模型服务'**
   String get chatErrModelConnection;
 
+  /// No description provided for @chatErrTooManyTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具数量超过了渠道上限。可将 MCP 工具改为「用到时再加载」，或停用闲置工具'**
+  String get chatErrTooManyTools;
+
   /// No description provided for @chatErrModelEmpty.
   ///
   /// In zh, this message translates to:
@@ -13590,6 +13620,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'换模型'**
   String get chatSwitchModel;
+
+  /// No description provided for @chatErrAttachmentGone.
+  ///
+  /// In zh, this message translates to:
+  /// **'原附件已失效，请重新添加'**
+  String get chatErrAttachmentGone;
 
   /// No description provided for @chatErrTurn.
   ///
@@ -15942,6 +15978,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'电脑那边还没选好模型。选好后我们再聊，或在「对话方式」里换成轻量模式。'**
   String get companionHostModelUnavailable;
+
+  /// No description provided for @companionHostPresetUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'主机未能启用伙伴预设 dsh-go-companion-full。请检查主机上的伙伴插件，或改用轻量模式。'**
+  String get companionHostPresetUnavailable;
 
   /// No description provided for @companionHostUnavailable.
   ///
@@ -29729,6 +29771,12 @@ abstract class L10n {
   /// **'每一轮的步骤和用时会排在这里'**
   String get hubSessionTrajectoryHint;
 
+  /// No description provided for @hubSessionJumpByDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'按日期跳转到已加载的轮次'**
+  String get hubSessionJumpByDate;
+
   /// No description provided for @hubSessionLoadEarlier.
   ///
   /// In zh, this message translates to:
@@ -30791,6 +30839,18 @@ abstract class L10n {
   /// **'手机操控确认'**
   String get hubPermissionPhoneConfirm;
 
+  /// No description provided for @hubQueueDuringTurn.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成中默认排队发送'**
+  String get hubQueueDuringTurn;
+
+  /// No description provided for @hubQueueDuringTurnHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 DSH 对话中，等本轮结束再发。关闭时默认插话。长按发送键可临时切换。'**
+  String get hubQueueDuringTurnHint;
+
   /// No description provided for @hubHardwareEnterSends.
   ///
   /// In zh, this message translates to:
@@ -31330,6 +31390,24 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'此版本不支持 3D 鲸屿，已显示静态预览。'**
   String get whaleIslandStaticPreview;
+
+  /// No description provided for @whaleIslandStageWebView.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前 WebView 缺少 3D 鲸屿需要的功能。请更新系统 WebView 或操作系统。'**
+  String get whaleIslandStageWebView;
+
+  /// No description provided for @whaleIslandStageWebGl.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前 WebView 不支持 WebGL 2，无法显示 3D 鲸屿。'**
+  String get whaleIslandStageWebGl;
+
+  /// No description provided for @whaleIslandStageTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载 3D 鲸屿超时，请重试。'**
+  String get whaleIslandStageTimeout;
 
   /// No description provided for @whaleIslandStageUnavailable.
   ///
@@ -32272,6 +32350,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'启动画面'**
   String get launchScreenTitle;
+
+  /// No description provided for @launchPlayOnStartup.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动时播放'**
+  String get launchPlayOnStartup;
+
+  /// No description provided for @launchPlaybackOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次启动时直接进入应用，保留已选的启动画面。'**
+  String get launchPlaybackOff;
 
   /// No description provided for @launchDefault.
   ///
@@ -33496,6 +33586,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'我已阅读，进入市场'**
   String get marketDisclaimerAccept;
+
+  /// No description provided for @marketBookmarks.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的收藏'**
+  String get marketBookmarks;
+
+  /// No description provided for @marketBookmarkDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认收藏夹'**
+  String get marketBookmarkDefault;
+
+  /// No description provided for @marketBookmarkNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建收藏夹'**
+  String get marketBookmarkNew;
+
+  /// No description provided for @marketBookmarkRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消收藏'**
+  String get marketBookmarkRemove;
 
   /// No description provided for @marketSectionOfficial.
   ///
@@ -37678,6 +37792,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'在「无线调试」点「使用配对码配对设备」，记下 6 位配对码。'**
   String get phoneDndGetPairingCodeStep;
+
+  /// No description provided for @phoneAdbMissingCodeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统未提供配对码时，无法用此方式配对。无线调试主页的连接端口不能代替配对码。'**
+  String get phoneAdbMissingCodeHint;
 
   /// No description provided for @phoneDndEnterPairingCodeStep.
   ///
@@ -45610,6 +45730,36 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'DSH 登录令牌'**
   String get remoteDshToken;
+
+  /// No description provided for @remoteTokenManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动填写'**
+  String get remoteTokenManual;
+
+  /// No description provided for @remoteTokenFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'远端文件'**
+  String get remoteTokenFile;
+
+  /// No description provided for @remoteTokenFileRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写远端令牌文件路径'**
+  String get remoteTokenFileRequired;
+
+  /// No description provided for @remoteTokenFileHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'填写 SSH 主机上的文件路径。每次连接通过 SFTP 读取一行令牌，手机只保存路径。文件由你在远端更新。'**
+  String get remoteTokenFileHelp;
+
+  /// No description provided for @remoteErrAttachTokenFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取远端登录令牌。请检查 SFTP、文件路径和读取权限，文件中应只有一行令牌。'**
+  String get remoteErrAttachTokenFile;
 
   /// No description provided for @remoteDshTokenHelp.
   ///
@@ -54941,6 +55091,18 @@ abstract class L10n {
   /// **'朗读'**
   String get speechReadAloud;
 
+  /// No description provided for @speechAutoRead.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动朗读回复'**
+  String get speechAutoRead;
+
+  /// No description provided for @speechAutoReadHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅在当前对话打开时，用系统声音朗读新回复。手动朗读仍按语音设置。'**
+  String get speechAutoReadHint;
+
   /// No description provided for @speechReadAloudPause.
   ///
   /// In zh, this message translates to:
@@ -60742,6 +60904,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'立即'**
   String get tavernTextInstant;
+
+  /// No description provided for @tavernVnHoldPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'视觉小说发送后留在当前页'**
+  String get tavernVnHoldPage;
+
+  /// No description provided for @tavernVnHoldPageHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻页继续阅读，或点「跳过」看最新消息'**
+  String get tavernVnHoldPageHint;
 
   /// No description provided for @tavernVnAuto.
   ///

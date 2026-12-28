@@ -86,6 +86,7 @@ class ComposerStrip extends ConsumerWidget {
     return Semantics(
       button: onTap != null,
       label: '$title $text',
+      onTap: onTap,
       excludeSemantics: true,
       child: GlassSurface(
         tier: GlassTier.chrome,
@@ -113,19 +114,14 @@ class ComposerStrip extends ConsumerWidget {
                   child: Tooltip(
                     message: text,
                     excludeFromSemantics: true,
-                    child: AnimatedSwitcher(
-                      duration: AppMotion.of(context, AppMotion.quick),
-                      layoutBuilder: (current, previous) =>
-                          Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                      child: Text(
-                        text,
-                        key: ValueKey(text),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.tabular(
-                          theme.textTheme.labelMedium!.copyWith(color: color, fontWeight: FontWeight.w500),
-                        ),
+                    // The slot animates plugin changes. Refresh live counts in place.
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.tabular(
+                        theme.textTheme.labelMedium!.copyWith(color: color, fontWeight: FontWeight.w500),
                       ),
                     ),
                   ),

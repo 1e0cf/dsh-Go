@@ -20,6 +20,8 @@ When installed plugins have updates, tap **Update available** and the count to s
 <!-- nav: commonSettings,hubPlugins,pluginsMarketTitle -->
 `Settings › Plugins › Plugin market`
 
+Tap the bookmark at the top of a plugin’s details to save it on this device without installing it. Pick the default folder or create one. Use **Saved plugins** or a folder at the top of the market to filter the current catalog. Tap the bookmark again to move the plugin or remove it from your saved list.
+
 1. Search in **DSH Go Market** or **Community**, **Sort** by **Default**, **Trending**, **Most installed**, **Most liked**, or **Newest**, or filter by category and **Tags**, then tap a plugin for its description, **DSH Go features**, source, and required DSH version.
 2. Tap the install button at the bottom; it names the target host.
 3. If a restart is needed, choose **Restart engine** or **Later** on this phone. Restarting interrupts replies in progress. For a remote host, restart DSH there as prompted.
@@ -81,6 +83,8 @@ Turn off any of these places in the plugin's details. To turn off the whole plug
 The first time a plugin reads your draft, clipboard or a reply, it asks first. It reads only after you tap **Allow**, and only when you tap it. Once allowed, it can't be revoked separately; turn off that place or the plugin instead.
 
 The native UI needs the dsh-go bridge on the host: this phone's engine has it built in, remote hosts usually don't, and it never shows over DSH Remote.
+
+Set `"density": "compact"` in the host’s `ui.json` to reduce spacing between messages and turns in native chats. If your theme already uses tighter spacing, it stays in place. Switch to `"comfortable"` or remove the setting to restore theme spacing.
 
 ## DSH Go market
 

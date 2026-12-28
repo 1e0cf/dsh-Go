@@ -1,5 +1,7 @@
 {
   "speechReadAloud": "Read aloud",
+  "speechAutoRead": "Read replies automatically",
+  "speechAutoReadHint": "New replies use the system voice while this chat is open. Manual playback uses your voice settings.",
   "speechReadAloudPause": "Pause reading after the current segment",
   "speechReadAloudResume": "Resume reading",
   "speechReadAloudStop": "Stop reading",

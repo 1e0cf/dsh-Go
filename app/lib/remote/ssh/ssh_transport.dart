@@ -103,6 +103,11 @@ abstract class SshTransport implements RemoteShell {
 
 typedef SshTransportFactory = Future<SshTransport> Function(SshConnectParams params, HostKeyCheck verifyHostKey);
 
+/// An existing DSH instance can publish its current launch token to a file.
+abstract interface class SshTokenFileTransport implements SshTransport {
+  Future<String> readTokenFile(String path);
+}
+
 /// Raw, non-PTY exec support, separate from the login-shell bootstrap API.
 abstract interface class SshExecTransport {
   Future<SshExecChannel> execute(String command, {Duration timeout = const Duration(seconds: 30)});
@@ -123,7 +128,7 @@ abstract interface class SshExecChannel {
 }
 
 /// dartssh2-backed transport.
-class DartSshTransport implements SshTransport, RemoteBootstrapShell, RemotePlatformShell, SshExecTransport {
+class DartSshTransport implements SshTokenFileTransport, RemoteBootstrapShell, RemotePlatformShell, SshExecTransport {
   /// Takes ownership of an authenticated client, including closing it.
   DartSshTransport.fromClient(this._client);
 
@@ -131,6 +136,26 @@ class DartSshTransport implements SshTransport, RemoteBootstrapShell, RemotePlat
 
   @override
   bool get windowsHost => isWindowsSshServer(_client.remoteVersion);
+
+  @override
+  Future<String> readTokenFile(String path) async {
+    // The SFTP subsystem starts in the user's home. Do not pass the path
+    // through a shell (Windows OpenSSH does not need Git Bash for this).
+    if (windowsHost) path = path.replaceAll('\\', '/');
+    if (path.startsWith('~/')) path = path.substring(2);
+    final sftp = await _client.sftp();
+    try {
+      final file = await sftp.open(path);
+      try {
+        final lines = utf8.decoder.bind(file.read(maxPendingRequests: 1)).transform(const LineSplitter());
+        return await lines.single;
+      } finally {
+        await file.close();
+      }
+    } finally {
+      await sftp.close();
+    }
+  }
 
   static Future<SshTransport> connect(SshConnectParams params, HostKeyCheck verifyHostKey) async {
     var cancelled = false;

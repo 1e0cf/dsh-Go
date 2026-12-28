@@ -34,7 +34,7 @@ A team lets multiple agents in one lead chat divide work on a shared task board.
 
 The page has three tabs — **Members**, **Tasks** and **Messages**:
 
-- **Members**: the lead chat is marked **Owner** and the active chat **Current**. On newer hosts, the list includes the lead and its direct, resumable subagents, not one-shot or external tasks. Tap a member to open their conversation.
+- **Members**: the lead chat is marked **Owner** and the active chat **Current**. On newer hosts, the list includes the lead and its direct, resumable subagents, not one-shot or external tasks. Tap a member to open their conversation. Long-press or right-click a resumable teammate, choose a provider and model, then tap Save. On hosts that support switching subagent models, the change applies only to that teammate, starting with their next request.
 - **Tasks**: grouped by **To do**, **In progress** and **Done**. Tap a task to inspect state (**Ready to start**, **Waiting on dependencies**, **In progress**, **Completed**), **Dependencies** and **Write scopes** (flags **Overlapping write scopes** when two collide).
 - **Messages**: messages exchanged between members; tap to read in full, or **Retry** if some couldn't be loaded.
 

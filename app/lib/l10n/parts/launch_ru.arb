@@ -1,5 +1,7 @@
 {
   "launchScreenTitle": "Экран запуска",
+  "launchPlayOnStartup": "Показывать при запуске",
+  "launchPlaybackOff": "При следующем запуске приложение откроется сразу. Выбранная заставка сохранится.",
   "launchDefault": "По умолчанию",
   "launchCustom": "Свой",
   "launchFit": "Масштаб",

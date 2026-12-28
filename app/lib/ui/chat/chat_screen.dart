@@ -31,6 +31,7 @@ import '../../runtime/runtime_bridge.dart' show RuntimePhase;
 import '../../runtime/runtime_state.dart' show localRuntimeProvider;
 import '../../speech/read_aloud.dart';
 import '../remote/agents_page.dart' show AgentsPage;
+import '../speech/speech_ui.dart' show readAloudReply;
 import '../speech/voice_call_page.dart';
 import '../../state/agents_state.dart' show subagentParentProvider;
 import '../../state/attachments.dart';
@@ -113,6 +114,7 @@ import 'balance_widgets.dart';
 import 'chat_chrome.dart';
 import 'chat_header.dart';
 import 'chat_list.dart';
+import 'dsh_ui/dsh_ui.dart' show dshUiPlainText;
 import 'composer.dart';
 import 'composer_toast.dart';
 import 'reply_feel.dart';
@@ -138,6 +140,7 @@ import 'voice/voice_controller.dart';
 import 'widgets/activity_strip.dart';
 import 'widgets/attachments.dart';
 import 'widgets/chat_sync_banner.dart';
+import 'widgets/draft_crop.dart';
 import 'widgets/notice_row.dart';
 import 'widgets/permission_pill.dart';
 import 'widgets/plus_panel.dart';
@@ -170,6 +173,42 @@ class ChatScreen extends ConsumerStatefulWidget {
 class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObserver {
   final _toTop = defaultTargetPlatform == TargetPlatform.iOS ? StatusBarTop() : null;
 
+  // Opt in per open page, never persisted. Only arm a fresh prompt sent here.
+  Object? _autoRead;
+  ReadAloudController? _reader;
+  ({String requestId, DshClient client, MuxGeneration? generation})? _readAfter;
+
+  void _stopAutomatic({bool disable = false}) {
+    _readAfter = null;
+    final owner = _autoRead;
+    if (disable) _autoRead = null;
+    if (owner != null) {
+      final reader = _reader;
+      scheduleMicrotask(() => reader?.stopAutomatic(owner));
+    }
+  }
+
+  void _readCompleted(String sessionId, ChatState state) {
+    final expected = _readAfter;
+    _readAfter = null;
+    final owner = _autoRead;
+    if (expected == null ||
+        owner == null ||
+        !_routeCurrent ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        ref.read(currentSessionProvider) != sessionId ||
+        !_sameConnection(expected.client, expected.generation) ||
+        !state.controlReady ||
+        state.resyncing ||
+        state.loading) {
+      return;
+    }
+    final reply = completedReplyFor(state.items, state.turns.lastOrNull, expected.requestId);
+    if (reply == null) return;
+    _reader = ref.read(readAloudProvider.notifier);
+    readAloudReply(context, reply.key, dshUiPlainText(reply.text), pausable: true, automaticOwner: owner);
+  }
+
   void Function()? _endInteraction;
   bool _routeCurrent = true;
   ModalRoute<Object?>? _interactionRoute;
@@ -193,6 +232,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       });
       _scheduleInteraction();
     } else {
+      _stopAutomatic();
       _sendToolbar = null;
       _endInteraction?.call();
       _endInteraction = null;
@@ -219,7 +259,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _scheduleInteraction();
+    if (state == AppLifecycleState.resumed) {
+      _scheduleInteraction();
+    } else {
+      _stopAutomatic();
+    }
   }
 
   @override
@@ -468,6 +512,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     ref.listenManual(chatDraftOwnerProvider, (_, _) => _switchDraft(ref.read(currentSessionProvider)));
     ref.listenManual(currentSessionProvider, (previous, next) {
       // Another conversation: nothing of this one is read aloud any more.
+      _stopAutomatic(disable: true);
       ref.read(readAloudProvider.notifier).stop();
       _switchDraft(next);
       if (next != null && next != previous) {
@@ -475,6 +520,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       }
     });
     ref.listenManual(activeConnectionProvider.select((c) => c.value?.client), (_, _) {
+      _stopAutomatic(disable: true);
       _dropPreparedPhoneSkill();
       _draftScope = Object();
       // A create failure (and its Host's raw error) belongs to the old client.
@@ -621,6 +667,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
 
   @override
   void dispose() {
+    _stopAutomatic(disable: true);
     _toTop?.dispose();
     _dropPreparedPhoneSkill();
     WidgetsBinding.instance.removeObserver(this);
@@ -966,6 +1013,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     if (question != null) {
       ok = await chat.answer(question, [QuestionAnswer(question.questions.single.id, custom: sendText)]);
     } else {
+      if (mode == SendMode.now &&
+          ref.read(chatProvider(sessionId)).running &&
+          ref.read(settingsProvider).queueDuringTurn) {
+        mode = SendMode.queue;
+      }
       ok = await _sendVersionPrompt(chat, sessionId, sendText, client, attachments: drafts, mode: mode);
       // A generation request, counted on top of its turn.
       if (ok && generate != null && mounted) ref.read(usageStatsProvider.notifier).count(UsageCount.gen);
@@ -1022,9 +1074,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   }) async {
     final host = ref.read(activeHostProvider);
     final index = ref.read(replyVersionsProvider).value;
-    if (index == null || index.host != host || !index.needsPrompt(sessionId)) {
-      return chat.send(text, attachments: attachments, mode: mode);
-    }
+    final bindVersion = index != null && index.host == host && index.needsPrompt(sessionId);
+    final owner = _autoRead;
+    final read = owner != null && mode == SendMode.now && !ref.read(chatProvider(sessionId)).running;
+    if (!bindVersion && !read) return chat.send(text, attachments: attachments, mode: mode);
     final container = ProviderScope.containerOf(context, listen: false);
     final versions = ref.read(replyVersionsProvider.notifier);
     String? requestId;
@@ -1034,11 +1087,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       mode: mode,
       beforeDeliver: (id) async {
         requestId = id;
+        if (read && mounted && identical(_autoRead, owner)) {
+          _readAfter = (requestId: id, client: client, generation: client.mux.generation);
+        }
         return true;
       },
     );
     final dispatched = requestId;
-    if (dispatched != null && (sent || chat.awaitingPromptOutcome(dispatched))) {
+    if (!sent && _readAfter?.requestId == dispatched) _readAfter = null;
+    if (bindVersion && dispatched != null && (sent || chat.awaitingPromptOutcome(dispatched))) {
       unawaited(_bindVersionPrompt(container, versions, host, client, sessionId, dispatched));
     }
     return sent;
@@ -1315,7 +1372,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         contextUse: (fraction: usage?.contextFraction, used: usage?.contextTokens, window: usage?.contextWindow),
         generate: ref.read(mediaPluginProvider) != MediaPluginState.absent,
         call: !isDesktop,
+        autoRead: !isDesktop && sessionId != null && widget.back == null ? _autoRead != null : null,
       );
+      if (choice is AutoReadChoice) {
+        if (ownsDraft() && sessionId == ref.read(currentSessionProvider)) {
+          _stopAutomatic(disable: true);
+          if (choice.enabled) _autoRead = Object();
+        }
+        return;
+      }
       if (choice is CallChoice) {
         if (ownsDraft() && mounted) await _startCall(ownsDraft);
         return;
@@ -1466,6 +1531,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       _saveDraft();
     }
     if (said != null) _toast(said);
+  }
+
+  Future<void> _cropDraft(BuildContext gallery, DraftAttachment original) async {
+    if (!mounted || !_drafts.contains(original)) return;
+    final owner = ref.read(chatDraftOwnerProvider);
+    final key = _draftKey;
+    final edited = await Navigator.of(gallery).push<DraftAttachment>(
+      MaterialPageRoute(builder: (_) => DraftCrop(source: original)),
+    );
+    if (edited == null || !gallery.mounted || ModalRoute.isCurrentOf(gallery) != true) return;
+    Navigator.pop(gallery);
+    if (!mounted || key != _draftKey || ref.read(chatDraftOwnerProvider) != owner) return;
+    final index = _drafts.indexOf(original);
+    if (index < 0) return;
+    final problem = attachmentProblem(edited) ?? attachmentBudgetProblem(totalAttachmentBytes(_drafts) - original.size, edited);
+    if (problem != null) {
+      _toast(problem);
+      return;
+    }
+    setState(() {
+      _drafts = [..._drafts]..[index] = edited;
+      _sendToolbar = null;
+    });
+    _saveDraft();
   }
 
   void _removeDraft(DraftAttachment a) {
@@ -1964,6 +2053,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final sessionId = ref.watch(currentSessionProvider);
+    final queueDuringTurn = ref.watch(settingsProvider.select((s) => s.queueDuringTurn));
     final connAsync = ref.watch(activeConnectionProvider);
     final conn = connAsync.value;
     final host = ref.watch(activeHostProvider);
@@ -2077,13 +2167,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       if (next != null) scheduleMicrotask(_takeCompose);
     });
     if (sessionId != null) {
+      ref.listen(chatProvider(sessionId).select((s) => s.controlReady && !s.resyncing), (_, ready) {
+        if (!ready) _readAfter = null;
+      });
       // A finished turn spent money: re-read the balance (throttled).
       ref.listen(chatProvider(sessionId).select((s) => s.running), (previous, running) {
         if (running) {
           _spoken = null;
         } else if (previous == true) {
           _dismissSendToolbar();
-          final last = ref.read(chatProvider(sessionId)).turns.lastOrNull;
+          final state = ref.read(chatProvider(sessionId));
+          if (_readAfter != null) _readCompleted(sessionId, state);
+          final last = state.turns.lastOrNull;
           final end = turnEndOf(last);
           _spoken = switch (end) {
             AlertKind.stopped => l10n.commonStopped,
@@ -2128,6 +2223,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final approval = chat?.approval;
     final question = chat?.question;
     final remoteStatus = local ? null : watchHostStatus(ref, host, showRelayPath: true);
+    final retryRemote = sessionId != null && !idleBlank && watchHostRetry(ref, host);
     // The link and the conversation recover separately, even on the same client.
     final linkReady = remoteStatus?.tone == StatusTone.ok;
     // The live region reads out what is waiting, or how the turn ended.
@@ -2478,10 +2574,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                       duration: AppMotion.of(context, AppMotion.standard),
                       curve: AppMotion.std,
                       alignment: Alignment.bottomCenter,
-                      child: connected && sessionId != null && !(chat?.controlReady ?? true)
+                      child: sessionId != null && (retryRemote || connected && !(chat?.controlReady ?? true))
                           ? Padding(
                               padding: const EdgeInsets.only(bottom: 8),
-                              child: ChatSyncBanner(sessionId: sessionId),
+                              child: ChatSyncBanner(
+                                sessionId: sessionId,
+                                onReconnect: retryRemote
+                                    ? () => ref.read(remoteConnectionProvider(host).notifier).retry()
+                                    : null,
+                              ),
                             )
                           : error == null && notice == null
                           ? const SizedBox(width: double.infinity)
@@ -2677,7 +2778,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                         decoratePanel: false,
                         deferEscapeToFocus: _focus,
                         onDismiss: _dismissSendToolbar,
-                        panel: SendModeToolbar(onPick: _pickSendToolbarMode, onDictate: _dictateMore),
+                        panel: SendModeToolbar(
+                          onPick: _pickSendToolbarMode,
+                          onDictate: _dictateMore,
+                          primaryMode: queueDuringTurn ? SendMode.queue : SendMode.steer,
+                        ),
                         bar: Composer(
                           // Same-host reconnects must not detach an active hold or its editor.
                           key: ValueKey((host, sessionId)),
@@ -2694,6 +2799,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                           focusNode: _focus,
                           connected: connected,
                           running: chat?.running ?? false,
+                          runningHint: queueDuringTurn ? l10n.agentRunningHintQueue : null,
                           stopping: chat?.stopping ?? false,
                           sessionReady: chat?.controlReady ?? true,
                           busy: _creating != null || _syncWait != null,
@@ -2772,6 +2878,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                 : ComposerTray(
                                     items: _drafts,
                                     onRemove: _removeDraft,
+                                    onCrop: _cropDraft,
                                     labels: frameLabels(generate, generateModel, _drafts.length),
                                   ),
                           ),

@@ -117,7 +117,13 @@ class AppearancePage extends ConsumerWidget {
         ),
         SettingsSection(
           title: l10n.launchScreenTitle,
-          footer: Text(ref.watch(launchImportProvider).videos ? l10n.launchFooter : l10n.launchFooterPictures),
+          footer: Text(
+            ref.watch(launchPlaybackProvider).value == false
+                ? l10n.launchPlaybackOff
+                : ref.watch(launchImportProvider).videos
+                ? l10n.launchFooter
+                : l10n.launchFooterPictures,
+          ),
           children: [SpotAnchor(spot: Spots.launchScreen, child: const LaunchScreenSection())],
         ),
         SettingsSection(

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dsh_app/state/provider_keys.dart';
+import 'package:dsh_app/state/providers_state.dart';
 import 'package:dsh_app/tavern/tavern_channels.dart';
 import 'package:dsh_app/tavern/tavern_generation.dart';
 import 'package:dsh_app/tavern/tavern_preview.dart';
@@ -20,6 +22,14 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/test_fonts.dart';
+import '../providers/support.dart' show MemoryProviderKeyVault;
+
+class _DelayedVault extends MemoryProviderKeyVault {
+  final result = Completer<Map<String, String>>();
+
+  @override
+  Future<Map<String, String>> readAll() => result.future;
+}
 
 class _Keys implements TavernChannelKeys {
   final stored = <String, String>{};
@@ -47,8 +57,10 @@ class _Keys implements TavernChannelKeys {
 
 const _relay = TavernChannel(id: 'c1', name: 'Relay', baseUrl: 'https://relay.example/v1', model: 'gpt-x');
 
-Widget _app(_Keys keys, Widget home) => ProviderScope(
+Widget _app(_Keys keys, Widget home, {ProvidersSnapshot? source, ProviderKeyVault? vault}) => ProviderScope(
   overrides: [
+    if (source != null) customProvidersProvider.overrideWith((ref) async => source),
+    if (vault != null) providerKeyVaultProvider.overrideWithValue(vault),
     tavernProvider.overrideWith((ref) => PreviewTavern(tick: Duration.zero)),
     tavernChannelKeysProvider.overrideWithValue(keys),
   ],
@@ -443,6 +455,73 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tavern-channel-save')));
     await tester.pumpAndSettle();
     expect(keys.stored, isEmpty);
+  });
+
+  group('copy from app', () {
+    const providers = [
+      CustomProvider(
+        id: 'go',
+        displayName: 'Go',
+        api: ProviderApi.openaiCompletions,
+        apiKeyEnv: 'GO_KEY',
+        baseUrl: 'https://go.example/v1',
+        models: [ProviderModelSpec(id: 'go-model')],
+        headers: {'x-opencode-session': 'synthetic-session'},
+      ),
+      CustomProvider(id: 'bare', displayName: 'Bare', api: ProviderApi.openaiCompletions, baseUrl: 'https://bare.example'),
+    ];
+
+    Future<void> show(WidgetTester tester, ProviderKeyVault vault, {bool local = true}) async {
+      SharedPreferences.setMockInitialValues({});
+      _phone(tester);
+      await tester.pumpWidget(
+        _app(
+          _Keys(),
+          const TavernChannelEditPage(),
+          source: ProvidersSnapshot(supported: true, providers: providers, local: local),
+          vault: vault,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> copy(WidgetTester tester, String id) async {
+      await tester.tap(find.byKey(ValueKey('tavern-channel-copy-$id')));
+      await tester.pumpAndSettle();
+    }
+
+    String field(WidgetTester tester, String name) =>
+        tester.widget<TextField>(find.byKey(ValueKey('tavern-channel-$name'))).controller!.text;
+
+    testWidgets('copies request headers and never carries credentials to the next channel', (tester) async {
+      await show(tester, MemoryProviderKeyVault({'go': 'local-test-key'}));
+      await copy(tester, 'go');
+      expect(field(tester, 'headers'), 'x-opencode-session: synthetic-session');
+      expect(field(tester, 'key'), 'local-test-key');
+      expect(field(tester, 'model'), 'go-model');
+      await copy(tester, 'bare');
+      expect(field(tester, 'headers'), isEmpty);
+      expect(field(tester, 'key'), isEmpty);
+      expect(field(tester, 'model'), isEmpty);
+    });
+
+    testWidgets('a remote provider sharing a local ID never takes its key', (tester) async {
+      await show(tester, MemoryProviderKeyVault({'go': 'local-test-key'}), local: false);
+      await copy(tester, 'go');
+      expect(field(tester, 'key'), isEmpty);
+      expect(field(tester, 'headers'), 'x-opencode-session: synthetic-session');
+    });
+
+    testWidgets('a key that arrives after a different selection cannot replace the new draft', (tester) async {
+      final vault = _DelayedVault();
+      await show(tester, vault);
+      await copy(tester, 'go');
+      await copy(tester, 'bare');
+      vault.result.complete({'go': 'old-test-key'});
+      await tester.pumpAndSettle();
+      expect(field(tester, 'base-url'), 'https://bare.example');
+      expect(field(tester, 'key'), isEmpty);
+    });
   });
 
   testWidgets('a channel keeps the headers typed on its page; a malformed line is said', (tester) async {

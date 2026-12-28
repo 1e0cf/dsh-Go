@@ -90,10 +90,7 @@ class HostSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final active = ref.watch(activeHostProvider);
-    final canRetry =
-        !active.isLocal &&
-        !active.isThisComputer &&
-        ref.watch(hostLinkStatusProvider(active).select((status) => status.value?.canRetry == true));
+    final canRetry = watchHostRetry(ref, active);
     final ssh = ref.watch(hostsProvider.select((s) => s.ssh));
     final computers = ref.watch(computersProvider.select((s) => s.computers));
     final onThisComputer = ref.watch(thisHostPlaceProvider) != null;

@@ -33,6 +33,8 @@ void main() {
       ('gateway/method-not-found', '当前引擎版本不支持'),
     ])
       (DshRemoteException(code, 'Exception(raw): boom'), reason),
+    for (final reason in ['ATTACHMENT_NOT_FOUND', 'ATTACHMENT_CORRUPT'])
+      (DshRemoteException('session/attachment-invalid', 'boom', {'reason': reason}), '原附件已失效，请重新添加'),
     (const DshRemoteException('gateway/internal', 'boom'), ''),
     (const DshRemoteException('x', 'boom'), ''),
     (StateError('Exception(raw): boom'), ''),

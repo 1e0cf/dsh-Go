@@ -1,5 +1,6 @@
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -25,6 +26,11 @@ val hasWholeReleaseKey = listOf("storeFile", "keyAlias").all { !keyProps.getProp
 // Both install next to the released app with the same signing key.
 val sideBuild = providers.environmentVariable("DSH_SIDE_BUILD").orNull == "1"
 val runBuild = providers.environmentVariable("DSH_RUN_BUILD").orNull == "1"
+// Flutter passes each --dart-define as a separate base64 entry. Derive the
+// source sets and the runtime channel's answer from one decision.
+val remoteOnly = providers.environmentVariable("DSH_REMOTE_ONLY").orNull == "1" ||
+    Base64.getEncoder().encodeToString("DSH_REMOTE_ONLY=true".toByteArray()) in
+        providers.gradleProperty("dart-defines").orNull.orEmpty().split(',')
 check(!(sideBuild && runBuild)) { "DSH_SIDE_BUILD and DSH_RUN_BUILD cannot both be 1" }
 val variantSuffix = when {
     runBuild -> ".run"
@@ -119,6 +125,7 @@ android {
     }
 
     defaultConfig {
+        buildConfigField("boolean", "DSH_REMOTE_ONLY", remoteOnly.toString())
         applicationId = "io.github.ccch1mneyyy.dsh_app"
         if (variantSuffix.isNotEmpty()) applicationIdSuffix = variantSuffix
         manifestPlaceholders["appLabel"] = when {
@@ -148,17 +155,19 @@ android {
     }
 
     sourceSets {
-        getByName("main") {
-            jniLibs.srcDir(File(tawcrootOut, "jniLibs"))
-            jniLibs.srcDir(File(rootPtyOut, "jniLibs"))
-        }
-        getByName("arm64") {
-            assets.srcDir(File(runtimeOut, "arm64-v8a/assets"))
-            jniLibs.srcDir(File(runtimeOut, "arm64-v8a/jniLibs"))
-        }
-        getByName("x64") {
-            assets.srcDir(File(runtimeOut, "x86_64/assets"))
-            jniLibs.srcDir(File(runtimeOut, "x86_64/jniLibs"))
+        if (!remoteOnly) {
+            getByName("main") {
+                jniLibs.srcDir(File(tawcrootOut, "jniLibs"))
+                jniLibs.srcDir(File(rootPtyOut, "jniLibs"))
+            }
+            getByName("arm64") {
+                assets.srcDir(File(runtimeOut, "arm64-v8a/assets"))
+                jniLibs.srcDir(File(runtimeOut, "arm64-v8a/jniLibs"))
+            }
+            getByName("x64") {
+                assets.srcDir(File(runtimeOut, "x86_64/assets"))
+                jniLibs.srcDir(File(runtimeOut, "x86_64/jniLibs"))
+            }
         }
     }
 

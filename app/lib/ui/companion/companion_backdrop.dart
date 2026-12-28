@@ -34,6 +34,17 @@ extension CompanionAppearanceAccentX on CompanionAppearance {
 /// never forces ThemeData churn down the subtree.
 final _roomThemes = <(AppAccent, Brightness, bool, bool, CompanionBackdropKind, CompanionScenePreset), ThemeData>{};
 
+ThemeData companionRoomThemeOf(BuildContext context, CompanionAppearance appearance) {
+  final surfaces = DshSurfaces.of(context);
+  return companionRoomTheme(
+    appearance: appearance,
+    appAccent: surfaces.accent,
+    platformBrightness: MediaQuery.platformBrightnessOf(context),
+    blur: surfaces.blurEnabled,
+    fluid: AppMotion.fluid(context),
+  );
+}
+
 /// Builds the [ThemeData] for 伙伴小屋 according to [appearance], the host app's
 /// [appAccent], [blur], and [fluid] settings, and the device's [platformBrightness].
 ThemeData companionRoomTheme({

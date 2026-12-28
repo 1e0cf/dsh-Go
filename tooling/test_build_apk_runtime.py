@@ -187,6 +187,20 @@ apk.write_bytes(b'fake APK: shell flow only')
         self.assertIn(message, result.stderr)
         self.assertEqual(self.calls(), [], "preflight must finish before any Flutter build")
 
+    def test_remote_only_both_flavors_need_no_local_runtime_or_helpers(self):
+        self.env.update(TAWCROOT_EXIT="1", ROOT_PTY_EXIT="1")
+        result = self.run_script("--remote-only", "-f", "all")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.calls()), 2)
+        for args in self.calls():
+            self.assertIn("--dart-define=DSH_REMOTE_ONLY=true", args)
+
+    def test_remote_only_environment_matches_option(self):
+        self.env["DSH_REMOTE_ONLY"] = "1"
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--dart-define=DSH_REMOTE_ONLY=true", self.calls()[0])
+
     def test_release_missing_runtime_blocks_each_flavor(self):
         for flavor in ("arm64", "x64", "all"):
             with self.subTest(flavor=flavor):

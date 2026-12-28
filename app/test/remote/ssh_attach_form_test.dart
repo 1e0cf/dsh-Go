@@ -66,6 +66,32 @@ void main() {
     expect(raw, isNot(contains('synthetic-token')));
   });
 
+  testWidgets('existing DSH can use a remote file without saving or requiring a manual token', (tester) async {
+    final server = FakeSshServer();
+    final config = sampleSsh.copyWith(dshMode: SshDshMode.attachOnly);
+    final container = await pump(tester, config, server);
+    final option = find.text('远端文件');
+    await tester.ensureVisible(option);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '测试连接'));
+    await tester.pumpAndSettle();
+    expect(server.connects, isEmpty);
+    expect(find.text('请填写远端令牌文件路径'), findsOneWidget);
+
+    const path = r'C:\Users\A B\dsh.token';
+    await tester.enterText(find.byKey(const ValueKey('ssh-token-file')), path);
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    final saved = container.read(hostsProvider).ssh.single;
+    expect(saved.attachTokenFile, path);
+    expect(saved.connectionKey, isNot(config.connectionKey));
+    expect(SshHostConfig.fromJson(jsonDecode(jsonEncode(saved))), saved);
+    expect((await container.read(hostsProvider.notifier).loadSecrets(config.id)).attachToken, isNull);
+    expect(saved.copyWith(attachTokenFile: () => null).connectionKey, config.connectionKey);
+  });
+
   testWidgets('managed restart requires a separate confirmation and normal test never kills', (tester) async {
     final server = FakeSshServer();
     server.remote.dshInstalled = false;

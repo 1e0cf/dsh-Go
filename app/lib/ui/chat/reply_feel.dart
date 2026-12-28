@@ -11,6 +11,35 @@ import '../../notify/chat_alerts.dart' show AlertKind;
 /// screen; a shorter one only settles, barely felt (it was watched).
 const feelDoneAfter = Duration(seconds: 10);
 
+/// Last committed answer to this device's prompt, within one completed turn.
+/// A later prompt, tool or interrupted answer must not replay an earlier step.
+AssistantChatItem? completedReplyFor(List<ChatItem> items, TurnTrace? turn, String requestId) {
+  final end = turn?.endSeq;
+  if (turn == null || end == null || turn.endReason?.kind != 'completed') return null;
+  AssistantChatItem? reply;
+  for (final item in items.reversed) {
+    if (item is UserChatItem) {
+      return item.seq >= turn.startSeq && item.seq < end && item.requestId == requestId ? reply : null;
+    }
+    if (reply != null) continue;
+    if (item is ToolChatItem) return null;
+    if (item is AssistantChatItem) {
+      final seq = item.seq;
+      if (seq == null ||
+          seq <= turn.startSeq ||
+          seq >= end ||
+          item.streaming ||
+          item.interrupted ||
+          item.screenLine ||
+          item.text.trim().isEmpty) {
+        return null;
+      }
+      reply = item;
+    }
+  }
+  return null;
+}
+
 /// The reply streaming in, null when nothing streams.
 String? streamingReplyText(List<ChatItem> items) => switch (items.lastOrNull) {
   AssistantChatItem(streaming: true, :final text) => text,

@@ -32,6 +32,7 @@ class ReadAloudController extends Notifier<ReadAloudState> {
 
   /// Goes up with every start and stop: a start that waited across one gives up.
   int _run = 0;
+  Object? _automaticOwner;
   StreamSubscription<SpeechOutEvent>? _sub;
 
   @override
@@ -49,9 +50,11 @@ class ReadAloudController extends Notifier<ReadAloudState> {
     String messageId,
     String markdown, {
     bool pausable = false,
+    Object? automaticOwner,
     void Function(Object error)? onError,
   }) async {
     final reading = state.id;
+    if (automaticOwner != null && reading != null) return;
     stop();
     if (reading == messageId) return;
     // Keys and tokens were masked by the caller (readAloudReply).
@@ -60,10 +63,13 @@ class ReadAloudController extends Notifier<ReadAloudState> {
       onError?.call(const DeepSeekSpeechError(DeepSeekSpeechFailure.rejected));
       return;
     }
+    _automaticOwner = automaticOwner;
     state = ReadAloudState(id: messageId, phase: ReadAloudPhase.loading);
     final run = ++_run;
-    // The chosen voice, once the settings have been read (never a guess).
-    final settings = await ref.read(speechVoiceSettingsProvider.notifier).ready();
+    // Automatic reading never opts into the configured (possibly paid) API.
+    final settings = automaticOwner == null
+        ? await ref.read(speechVoiceSettingsProvider.notifier).ready()
+        : const CompanionVoiceSettings(source: CompanionVoiceSource.system);
     if (run != _run || !ref.mounted) return;
     final speaker = ref.read(speechSpeakerProvider);
     if (settings.source != CompanionVoiceSource.deepseek && !await speaker.ready(settings)) {
@@ -133,9 +139,14 @@ class ReadAloudController extends Notifier<ReadAloudState> {
     if (id != null && reading(id)) stop();
   }
 
+  void stopAutomatic(Object owner) {
+    if (ref.mounted && identical(owner, _automaticOwner)) stop();
+  }
+
   /// Silence: nothing is read any more.
   void stop() {
     _run++;
+    _automaticOwner = null;
     final out = _out;
     _out = null;
     _pause = null;

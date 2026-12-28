@@ -424,6 +424,16 @@ List<ChatRow> deriveRows({
       final row = rows[index] as AssistantRow;
       rows[index] = AssistantRow(row.item, showActions: true, footnote: footnote);
     } else if (footnote != null && rows.isNotEmpty) {
+      // Reasoning can be hidden. Explain the otherwise blank reply without
+      // promoting it to an answer or mistaking a tool step for the last word.
+      if (footnote.endReason?.isCompleted == true &&
+          turnTools.isEmpty &&
+          footnote.spans.isNotEmpty &&
+          footnote.spans.every(
+            (s) => s.kind == TraceKind.model && s.hasReasoning && !s.hasText && !s.interrupted && s.toolCalls == 0,
+          )) {
+        rows.insert(pieceEnd++, NoticeRowData(NoticeChatItem(seq: footnote.endSeq!, kind: 'reasoning-only', text: '')));
+      }
       rows.insert(pieceEnd, TurnFootnoteRow(footnote));
       pieceEnd++;
     }

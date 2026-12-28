@@ -6979,6 +6979,15 @@ class L10nKo extends L10n {
   String get chatTakePhoto => '사진 촬영';
 
   @override
+  String get chatCrop => '자르기';
+
+  @override
+  String get chatCropHint => '가장자리나 모서리를 드래그해 크기를 조절하고 안쪽을 드래그해 이동하세요.';
+
+  @override
+  String get chatCropStaticOnly => '정지 이미지만 자를 수 있어요';
+
+  @override
   String get chatAddAttachment => '이미지 또는 파일 추가';
 
   @override
@@ -7246,6 +7255,9 @@ class L10nKo extends L10n {
   String get chatMovedToDeepSeekAccount => 'API 키가 없어 DeepSeek 계정으로 전환했어요';
 
   @override
+  String get chatReasoningOnly => '모델이 추론 내용만 반환하고 답변은 보내지 않았어요.';
+
+  @override
   String get chatOutputLimitReached => '단일 출력 한도에 도달했어요';
 
   @override
@@ -7415,6 +7427,9 @@ class L10nKo extends L10n {
   String get chatErrModelConnection => '모델 서비스에 연결할 수 없어요';
 
   @override
+  String get chatErrTooManyTools => '도구 수가 제공업체의 한도를 초과했습니다. MCP 도구를 “필요할 때 로드”로 설정하거나 사용하지 않는 도구를 끄세요.';
+
+  @override
   String get chatErrModelEmpty => '모델이 아무 내용도 반환하지 않았어요';
 
   @override
@@ -7425,6 +7440,9 @@ class L10nKo extends L10n {
 
   @override
   String get chatSwitchModel => '모델 전환';
+
+  @override
+  String get chatErrAttachmentGone => '원래 첨부 파일을 사용할 수 없어요. 다시 첨부해 주세요.';
 
   @override
   String get chatErrTurn => '이번 턴에서 오류가 발생했어요';
@@ -8696,6 +8714,10 @@ class L10nKo extends L10n {
 
   @override
   String get companionHostModelUnavailable => '컴퓨터에서 아직 모델을 선택하지 않았어요. 모델을 선택한 뒤 대화하거나 \'대화 방식\'에서 라이트 모드로 바꿔 보세요.';
+
+  @override
+  String get companionHostPresetUnavailable =>
+      '호스트에서 dsh-go-companion-full 프리셋을 활성화할 수 없어요. 호스트의 동반자 플러그인을 확인하거나 라이트 모드로 전환하세요.';
 
   @override
   String get companionHostUnavailable => '지금은 컴퓨터를 통해 이 대화를 시작할 수 없어요. 연결과 업데이트를 확인하거나 \'대화 방식\'에서 라이트 모드로 바꿔 보세요.';
@@ -16279,6 +16301,9 @@ class L10nKo extends L10n {
   String get hubSessionTrajectoryHint => '각 턴의 단계와 소요 시간이 여기에 표시돼요';
 
   @override
+  String get hubSessionJumpByDate => '날짜로 불러온 대화 차례로 이동';
+
+  @override
   String get hubSessionLoadEarlier => '이전 턴 불러오기';
 
   @override
@@ -16854,6 +16879,12 @@ class L10nKo extends L10n {
   String get hubPermissionPhoneConfirm => '휴대폰 제어 확인';
 
   @override
+  String get hubQueueDuringTurn => '생성 중에는 메시지 전송 대기';
+
+  @override
+  String get hubQueueDuringTurnHint => 'DSH 대화에서 현재 응답이 끝난 뒤 보내요. 끄면 응답 중에 바로 전달해요. 보내기를 길게 눌러 한 번만 변경할 수 있어요.';
+
+  @override
   String get hubHardwareEnterSends => '외부 키보드 Enter로 전송';
 
   @override
@@ -17143,6 +17174,15 @@ class L10nKo extends L10n {
 
   @override
   String get whaleIslandStaticPreview => '이 버전은 3D 고래섬을 지원하지 않아 정지 이미지로 미리 봅니다.';
+
+  @override
+  String get whaleIslandStageWebView => '현재 WebView에 3D 고래섬에 필요한 기능이 없어요. 시스템 WebView 또는 운영체제를 업데이트해 주세요.';
+
+  @override
+  String get whaleIslandStageWebGl => '현재 WebView는 3D 고래섬에 필요한 WebGL 2를 지원하지 않아요.';
+
+  @override
+  String get whaleIslandStageTimeout => '3D 고래섬 로딩 시간이 초과됐어요. 다시 시도해 주세요.';
 
   @override
   String get whaleIslandStageUnavailable => '지금은 3D 고래섬 엔진을 불러올 수 없어요. 잠시 후 다시 시도해 주세요.';
@@ -17640,6 +17680,12 @@ class L10nKo extends L10n {
 
   @override
   String get launchScreenTitle => '시작 화면';
+
+  @override
+  String get launchPlayOnStartup => '시작할 때 재생';
+
+  @override
+  String get launchPlaybackOff => '다음부터 앱이 바로 열립니다. 선택한 시작 화면은 유지됩니다.';
 
   @override
   String get launchDefault => '기본값';
@@ -18280,6 +18326,18 @@ class L10nKo extends L10n {
 
   @override
   String get marketDisclaimerAccept => '확인했어요, 마켓 들어가기';
+
+  @override
+  String get marketBookmarks => '즐겨찾기';
+
+  @override
+  String get marketBookmarkDefault => '기본 폴더';
+
+  @override
+  String get marketBookmarkNew => '새 폴더';
+
+  @override
+  String get marketBookmarkRemove => '즐겨찾기에서 삭제';
 
   @override
   String get marketSectionOfficial => '공식';
@@ -20488,6 +20546,9 @@ class L10nKo extends L10n {
 
   @override
   String get phoneDndGetPairingCodeStep => '\'무선 디버깅\'에서 \'페어링 코드로 기기 페어링\'을 탭하고 6자리 페어링 코드를 확인하세요.';
+
+  @override
+  String get phoneAdbMissingCodeHint => '시스템에서 페어링 코드를 제공하지 않으면 이 방법으로 페어링할 수 없습니다. 무선 디버깅 화면의 연결 포트로 코드를 대신할 수 없습니다.';
 
   @override
   String get phoneDndEnterPairingCodeStep => '알림창을 내려 DSH 알림에 페어링 코드를 입력한 뒤, 페어링이 완료되면 \'연결\'을 탭하세요.';
@@ -25022,6 +25083,22 @@ class L10nKo extends L10n {
 
   @override
   String get remoteDshToken => 'DSH 로그인 토큰';
+
+  @override
+  String get remoteTokenManual => '직접 입력';
+
+  @override
+  String get remoteTokenFile => '원격 파일';
+
+  @override
+  String get remoteTokenFileRequired => '원격 토큰 파일 경로를 입력하세요.';
+
+  @override
+  String get remoteTokenFileHelp =>
+      'SSH 호스트의 경로를 입력하세요. 연결할 때마다 SFTP로 토큰 한 줄을 읽고 휴대전화에는 경로만 저장합니다. 호스트의 파일을 최신 상태로 유지하세요.';
+
+  @override
+  String get remoteErrAttachTokenFile => '원격 로그인 토큰을 읽을 수 없습니다. SFTP, 파일 경로, 읽기 권한을 확인하세요. 파일에는 토큰 한 줄만 있어야 합니다.';
 
   @override
   String get remoteDshTokenHelp => '기존 인스턴스의 실행 URL에 포함된 토큰을 입력하세요. 이 휴대폰의 보안 저장소에만 저장돼요.';
@@ -30167,6 +30244,12 @@ class L10nKo extends L10n {
   String get speechReadAloud => '읽어주기';
 
   @override
+  String get speechAutoRead => '답변 자동 읽기';
+
+  @override
+  String get speechAutoReadHint => '이 대화가 열려 있는 동안 새 답변을 시스템 음성으로 읽습니다. 수동 재생에는 설정한 음성을 사용합니다.';
+
+  @override
   String get speechReadAloudPause => '현재 구간이 끝나면 읽기 일시정지';
 
   @override
@@ -33312,6 +33395,12 @@ class L10nKo extends L10n {
 
   @override
   String get tavernTextInstant => '즉시';
+
+  @override
+  String get tavernVnHoldPage => '비주얼 노벨에서 전송 후 현재 페이지 유지';
+
+  @override
+  String get tavernVnHoldPageHint => '페이지를 넘겨 계속 읽거나 건너뛰기를 눌러 최신 메시지로 이동하세요.';
 
   @override
   String get tavernVnAuto => '자동';
