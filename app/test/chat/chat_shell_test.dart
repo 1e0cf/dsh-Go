@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/harness.dart';
+import 'support/sample_chat.dart';
 
 Future<void> _pump(
   WidgetTester tester,
@@ -49,6 +50,23 @@ void main() {
     await loadTestFonts();
     await WhaleSprites.load();
     chatClock = () => DateTime(2026, 10, 23, 15, 20);
+  });
+
+  testWidgets('running chat remains visible after switching to a narrow freeform window', (tester) async {
+    final harness = ChatHarness(
+      session: 's1',
+      states: {
+        's1': ChatState(items: [user(1, '小窗历史消息')], running: true, loading: false),
+      },
+    );
+    await _pump(tester, harness, textScale: 1.45);
+    for (final size in [const Size(190, 490), const Size(390, 844), const Size(190, 490)]) {
+      tester.view.physicalSize = size * 2;
+      await pumpFrames(tester, 8);
+      expect(tester.takeException(), isNull);
+      expect(find.text('小窗历史消息').hitTestable(), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-menu')).hitTestable(), findsOneWidget);
+    }
   });
 
   group('empty state', () {

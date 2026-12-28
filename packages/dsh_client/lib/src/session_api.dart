@@ -208,13 +208,7 @@ class DshClient {
     this.backgroundSessionLists = false,
     this.backgroundLists = false,
   }) : rpc = DshRpc(carrier),
-       mux = DshMux(carrier, options: muxOptions) {
-    mux.hostEvents.listen((event) {
-      if (event is SessionAddedEvent || event is SessionRemovedEvent || event is SessionStatusEvent) {
-        invalidateSessionList();
-      }
-    });
-  }
+       mux = DshMux(carrier, options: muxOptions);
 
   /// Builds a connection, logs in when a token is given (otherwise uses
   /// [cookie]) and waits for the first ready mux generation.
@@ -885,8 +879,24 @@ class DshClient {
   // ---------------------------------------------------------------------------
   // Models, permissions and provider keys
 
+  ({Object scope, Future<ModelCatalog> result})? _catalogRead;
+
+  /// Share concurrent reads on one link, without caching a settled catalog.
+  Future<ModelCatalog> listModels() {
+    final scope = mux.catalogReadScope;
+    if (scope == null) return _readModels();
+    final pending = _catalogRead;
+    if (pending != null && identical(pending.scope, scope)) return pending.result;
+    late final Future<ModelCatalog> result;
+    result = _readModels().whenComplete(() {
+      if (identical(_catalogRead?.result, result)) _catalogRead = null;
+    });
+    _catalogRead = (scope: scope, result: result);
+    return result;
+  }
+
   /// `models/catalog`, with `session/modelCatalog` on older Hosts.
-  Future<ModelCatalog> listModels() async {
+  Future<ModelCatalog> _readModels() async {
     Future<ModelCatalog> read(BackgroundListKind kind) async {
       final background = tryBackgroundListRead(kind);
       if (background != null) return (await background) as ModelCatalog;
@@ -911,14 +921,15 @@ class DshClient {
     const legacy = 'session/initializeDefaultModel';
     if (!supportsEndpoint(current)) {
       await rpc.call(legacy);
-      return;
+    } else {
+      try {
+        await rpc.call(current);
+      } catch (error) {
+        if (!isRemoteEndpointAbsent(error, current) || !supportsEndpoint(legacy)) rethrow;
+        await rpc.call(legacy);
+      }
     }
-    try {
-      await rpc.call(current);
-    } catch (error) {
-      if (!isRemoteEndpointAbsent(error, current) || !supportsEndpoint(legacy)) rethrow;
-      await rpc.call(legacy);
-    }
+    _catalogRead = null;
   }
 
   /// Switch this session's model, retaining the selection-only API.
@@ -964,6 +975,7 @@ class DshClient {
       }
       rethrow;
     }
+    _catalogRead = null;
     invalidateCompanionAuxiliaryCapability(sessionId);
     return ModelSelectionResult(
       selected:
@@ -1002,11 +1014,13 @@ class DshClient {
     _checkRef(ref);
     if (apiKey.trim().isEmpty) throw ArgumentError.value('<empty>', 'apiKey', 'must not be empty');
     await rpc.call('credentials/set', {'ref': ref, 'value': apiKey});
+    _catalogRead = null;
   }
 
   Future<void> clearProviderKey({String ref = 'DEEPSEEK_API_KEY'}) async {
     _checkRef(ref);
     await rpc.call('credentials/unset', {'ref': ref});
+    _catalogRead = null;
   }
 
   /// `permissionPresets/catalog`: selectable presets and the default.
@@ -1071,7 +1085,7 @@ class DshClient {
   /// Compaction waits for model generation; its request owns the cancellation
   /// signal, so the ordinary HTTP deadline would cancel a healthy compaction.
   Future<CommandResult> executeCommand(String sessionId, String line) async {
-    final compact = RegExp(r'^/compact(?:\s|$)').hasMatch(line.trim());
+    final compact = RegExp(r'^/a?compact(?:\s|$)').hasMatch(line.trim());
     final value = asMap(
       await rpc.call('commands/execute', {
         'agentId': sessionId,

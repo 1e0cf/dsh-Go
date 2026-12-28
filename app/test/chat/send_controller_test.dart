@@ -373,6 +373,26 @@ void main() {
       expect(state().error, isNull);
     });
 
+    testWidgets('an accepted interrupt with no idle event never queues the draft behind a stopping turn', (tester) async {
+      await inTestClock(tester);
+      try {
+        client.events.add(const SessionStatusEvent('s1', true));
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(state().running, isTrue);
+        final sending = chat().send('停一下', mode: SendMode.interrupt);
+        await tester.pump();
+        expect(state().stopping, isTrue);
+        await tester.pump(const Duration(seconds: 10));
+        expect(await sending, isFalse);
+        expect(client.calls, ['cancel']);
+        expect(state().pending, isEmpty);
+        expect(state().stopping, isFalse);
+        expect(state().error, '没能停下，再试一次');
+      } finally {
+        container.dispose();
+      }
+    });
+
     test('interrupt: a stop that fails sends it as an interjection', () async {
       client.events.add(const SessionStatusEvent('s1', true));
       await settle();
@@ -1891,6 +1911,15 @@ void main() {
       return state().pending.single;
     }
 
+    test('discard only removes the failed copy, with no Host request or later resend', () async {
+      final failed = await failedSubmission();
+      client.calls.clear();
+      chat().discardFailed(failed);
+      expect(state().pending, isEmpty);
+      expect(await chat().retryFailed(failed, 'stale'), isFalse);
+      expect(client.calls, isEmpty);
+    });
+
     test('editing a failed submission preserves attachments and uses a new identity', () async {
       final failed = await failedSubmission();
       expect(await chat().retryFailed(failed, 'edited input'), isTrue);
@@ -1933,6 +1962,7 @@ void main() {
         }),
       );
       await settle();
+      chat().discardFailed(failed);
       expect(await chat().retryFailed(failed, 'edited input'), isFalse);
       expect(client.prompts, hasLength(1));
       expect(state().pending.single.failed, isFalse);
@@ -2396,6 +2426,19 @@ void main() {
       expect(state().error, '发送失败：AI 正忙，稍后再试');
     });
 
+    test('multiple put-back failures keep the extra messages out of the single composer', () async {
+      await waiting([], ['第一', '第二', '第三']);
+      client.promptError = const DshRemoteException('session/agent-busy', 'busy');
+      final prompt = bubble('第一');
+      splice('next-turn', removed: 3, canceled: true);
+      final lost = await sendNowAfterStop(prompt);
+      await settle();
+      expect(lost.map((p) => p.text), ['第一']);
+      expect(client.calls.where((call) => call.startsWith('prompt:')), ['prompt:queue:第一']);
+      expect(state().pending.map((p) => p.text), ['第二', '第三']);
+      expect(state().pending.every((p) => p.failed), isTrue);
+    });
+
     test('立即发送: an unknown outcome keeps the request id for a retry', () async {
       final ids = await waiting(['用中文']);
       client.promptError = const DshCarrierLostException('gone');
@@ -2452,7 +2495,11 @@ void main() {
 
     test('stop: the last waiting prompt goes out and back, order kept', () async {
       final ids = await waiting(['插话一', '插话二'], ['排队一', '排队二']);
-      expect(await chat().cancel(), isEmpty);
+      final stopped = chat().cancel();
+      await settle();
+      expect(client.calls, ['cancel']);
+      client.events.add(const SessionStatusEvent('s1', false));
+      expect(await stopped, isEmpty);
       expect(client.calls, ['cancel', 'remove:i-排队二', 'prompt:queue:排队二']);
       // Back in under a new request id: the Host would only acknowledge the old one.
       expect(client.prompts.last.requestId, isNot(ids.last));
@@ -2460,7 +2507,11 @@ void main() {
 
     test('stop: interjections only, the last one goes back as one', () async {
       await waiting(['插话一', '插话二']);
-      await chat().cancel();
+      final stopped = chat().cancel();
+      await settle();
+      expect(client.calls, ['cancel']);
+      client.events.add(const SessionStatusEvent('s1', false));
+      expect(await stopped, isEmpty);
       expect(client.calls, ['cancel', 'remove:i-插话二', 'prompt:steer:插话二']);
     });
 

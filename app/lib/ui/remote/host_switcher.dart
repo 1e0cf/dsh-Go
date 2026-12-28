@@ -91,6 +91,7 @@ class HostSheet extends ConsumerWidget {
     final l10n = context.l10n;
     final active = ref.watch(activeHostProvider);
     final canRetry = watchHostRetry(ref, active);
+    watchRelayPresence(context, ref);
     final ssh = ref.watch(hostsProvider.select((s) => s.ssh));
     final computers = ref.watch(computersProvider.select((s) => s.computers));
     final onThisComputer = ref.watch(thisHostPlaceProvider) != null;

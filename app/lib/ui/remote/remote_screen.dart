@@ -58,13 +58,9 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
   @override
   void initState() {
     super.initState();
-    // The account's hosts as they are now: who came online since the list
-    // was read (it is read once at start). Signed out: nothing to do. After
-    // the first frame: providers can't change while the tree builds.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(ref.read(hostsProvider.notifier).ready);
-      unawaited(ref.read(relayAccountProvider.notifier).refresh());
     });
   }
 
@@ -223,6 +219,7 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
     final l10n = context.l10n;
     final ssh = ref.watch(hostsProvider.select((s) => s.ssh));
     final readFailed = ref.watch(hostsProvider.select((s) => s.readError != null));
+    watchRelayPresence(context, ref);
     final active = ref.watch(activeHostProvider);
     final (signedIn, refreshing) = ref.watch(
       relayAccountProvider.select((a) => (a.value?.signedIn ?? false, a.value?.refreshing ?? false)),

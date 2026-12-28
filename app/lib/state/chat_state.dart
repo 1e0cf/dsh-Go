@@ -1513,7 +1513,7 @@ class ChatController extends Notifier<ChatState> {
       ]);
     }
     final pending = _placePending();
-    if (_echoCheck?.isActive == true && !pending.any(_awaitingLocalEcho)) _echoCheck?.cancel();
+    if (_echoCheck?.isActive == true && !pending.any(_awaitingEcho)) _echoCheck?.cancel();
     state = ChatState(
       items: items,
       running: running,
@@ -1762,8 +1762,12 @@ class ChatController extends Notifier<ChatState> {
         // Retirement is not a failed cancel: it must never fall back to steer.
         if (!_currentOperation(operation)) return retire();
         if (stopped) {
-          await _stopSettled();
+          final idle = await _waitForIdleAfterStop(operation);
           if (!_currentOperation(operation)) return retire();
+          if (!idle) {
+            _endStopping(appL10n.stateChatStopFailed);
+            return retire();
+          }
         } else {
           // The turn goes on: the message joins it instead.
           promptMode = PromptMode.steer;
@@ -1790,7 +1794,7 @@ class ChatController extends Notifier<ChatState> {
       }
       // Delivered: sent, even if the watch moved on meanwhile (its echo comes on the new one).
       if (!_currentOperation(operation)) return true;
-      if (_sameClock) _checkLocalEcho(operation, requestId);
+      _checkEcho(operation, requestId);
       state = state.copyWith(error: stopFailed, notice: notice);
       return true;
     } catch (e) {
@@ -1858,6 +1862,15 @@ class ChatController extends Notifier<ChatState> {
 
   bool _continuing = false;
 
+  /// Only discard the retained local copy, never an inbox entry restored
+  /// by the Host while the confirmation was open.
+  void discardFailed(PendingPrompt prompt) {
+    if (!prompt.failed || _inboxIds().contains(prompt.requestId)) return;
+    final kept = _pending.where((p) => !identical(p, prompt));
+    _pending = List.unmodifiable(kept);
+    state = state.copyWith(pending: _placePending());
+  }
+
   /// Explicit recovery for an older Host that lost a claimed input. It never
   /// writes into the composer, and rechecks identity after the editor/sync wait.
   Future<bool> retryFailed(PendingPrompt prompt, String text) async {
@@ -1918,20 +1931,20 @@ class ChatController extends Notifier<ChatState> {
     return List.unmodifiable(prompts);
   }
 
-  bool _awaitingLocalEcho(PendingPrompt prompt) =>
+  bool _awaitingEcho(PendingPrompt prompt) =>
       !prompt.failed && prompt.inboxId == null && !_claimedAt.containsKey(prompt.requestId);
 
-  // A local prompt can be accepted over HTTP while a suspended follow
+  // A prompt can be accepted over RPC while a suspended follow
   // stays silent. Check once, and reopen only if the Host log moved ahead.
-  void _checkLocalEcho(_ChatOperation operation, String id) {
+  void _checkEcho(_ChatOperation operation, String id) {
     if (_echoCheck?.isActive == true) return;
-    if (!_pending.any((p) => p.requestId == id && _awaitingLocalEcho(p)) || _inboxIds().contains(id)) return;
+    if (!_pending.any((p) => p.requestId == id && _awaitingEcho(p)) || _inboxIds().contains(id)) return;
     // One read covers the session. A later send must not postpone the first
     // check or cancel it just because the later message already arrived.
     bool missing() {
       final inbox = _inboxIds();
       return _pending.any(
-        (p) => _awaitingLocalEcho(p) && !_delivering.contains(p.requestId) && !inbox.contains(p.requestId),
+        (p) => _awaitingEcho(p) && !_delivering.contains(p.requestId) && !inbox.contains(p.requestId),
       );
     }
 
@@ -2215,27 +2228,6 @@ class ChatController extends Notifier<ChatState> {
     }
   }
 
-  /// Resolves when 「正在停止」 is over: the stopped turn ended, the stop key
-  /// came back after ten seconds, or the follow started over. Also when this
-  /// build goes away (its listeners and stop timer go with it); the caller's
-  /// operation is retired then.
-  Future<void> _stopSettled() {
-    if (!state.stopping) return Future.value();
-    final settled = Completer<void>();
-    void done() {
-      if (!settled.isCompleted) settled.complete();
-    }
-
-    final unlisten = listenSelf((_, next) {
-      if (!next.stopping) done();
-    });
-    final undispose = ref.onDispose(done);
-    return settled.future.whenComplete(() {
-      unlisten();
-      undispose();
-    });
-  }
-
   /// A different turn may have started before cancel reached the Host. Wait
   /// for idle, not just the first turn/end or the stop button being released.
   Future<bool> _waitForIdleAfterStop(_ChatOperation operation) async {
@@ -2355,8 +2347,12 @@ class ChatController extends Notifier<ChatState> {
     if (!await _stop(operation, failure: appL10n.stateChatStopFailed) || !_currentOperation(operation)) {
       return const [];
     }
+    // A cancel acknowledgement can arrive before the Host has stopped.
+    // A prompt put back during that window would not wake the next turn.
     final last = _waiting().lastOrNull;
-    if (last == null || !last.resendable || !await _takeOut(operation, last)) return const [];
+    if (last == null || !last.resendable || !await _waitForIdleAfterStop(operation)) return const [];
+    if (!_currentOperation(operation) || _waiting().lastOrNull?.inboxId != last.inboxId) return const [];
+    if (!await _takeOut(operation, last)) return const [];
     if (!_currentOperation(operation)) return _retireTaken([last]);
     return _putBack(operation, [last]);
   }
@@ -2456,13 +2452,20 @@ class ChatController extends Notifier<ChatState> {
   /// its queue, and would only acknowledge the old one again), its bubble
   /// following it; files staged anew (taking a prompt out retired their
   /// receipts), an interjection as one again. The first to arrive after a
-  /// stop starts the next turn. Resolves to the ones that did not make it
-  /// back; their bubbles go and the banner says why.
+  /// stop starts the next turn. The composer can restore one failed prompt;
+  /// later prompts must not overtake it or disappear with it.
   Future<List<PendingPrompt>> _putBack(_ChatOperation operation, List<PendingPrompt> prompts) async {
     final lost = <PendingPrompt>[];
     Object? failure;
     for (final taken in prompts) {
       if (!_currentOperation(operation)) return _retireTaken([...lost, taken]);
+      if (failure != null) {
+        _finishMoving(operation, taken.requestId);
+        _pending = List.unmodifiable([
+          for (final p in _pending) p.requestId == taken.requestId ? p.failedAt(_transcript.cursor) : p,
+        ]);
+        continue;
+      }
       // A retry after an unclear answer keeps this id ([_unsettled]).
       final prompt = _reissue(taken);
       try {
@@ -2477,6 +2480,7 @@ class ChatController extends Notifier<ChatState> {
         if (!_currentOperation(operation)) return const [];
         // Back in the inbox: taking it out does not withdraw it.
         _withdrawn.remove(prompt.requestId);
+        _checkEcho(operation, prompt.requestId);
       } catch (e) {
         if (!_currentOperation(operation)) return const [];
         // Its echo already came: it got there.

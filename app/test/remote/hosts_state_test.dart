@@ -2,6 +2,7 @@
 // the active host, relay account flow, and activeConnectionProvider
 // resolving to the right connection.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dsh_app/remote/link_status.dart';
@@ -21,6 +22,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/fake_relay.dart';
 import 'support/fake_ssh.dart';
 import 'support/wait.dart';
+
+class _SlowRelay extends FakeRelayBackend {
+  _SlowRelay() : super(user: sampleRelayUser);
+
+  final delayed = Completer<List<RelayHost>>();
+  bool delayNext = true;
+
+  @override
+  Future<List<RelayHost>> listHosts({bool refresh = false}) {
+    if (refresh && delayNext) {
+      delayNext = false;
+      return delayed.future;
+    }
+    return super.listHosts(refresh: refresh);
+  }
+}
 
 class _NoLocal extends LocalConnectionController {
   @override
@@ -486,6 +503,19 @@ void main() {
   });
 
   group('relay account', () {
+    test('a slow presence refresh cannot undo a later explicit refresh', () async {
+      final relay = _SlowRelay();
+      final c = container(relay: relay);
+      await c.read(relayAccountProvider.future);
+      final controller = c.read(relayAccountProvider.notifier);
+      final first = controller.refresh();
+      relay.hosts = const [RelayHost(id: 'mac', name: 'Mac', online: true)];
+      await controller.refresh();
+      relay.delayed.complete(const [RelayHost(id: 'mac', name: 'Mac', online: false)]);
+      await first;
+      expect(c.read(relayAccountProvider).requireValue.hosts.single.online, isTrue);
+    });
+
     test('recheck clears a revoked account and its host list', () async {
       final relay = FakeRelayBackend(user: sampleRelayUser);
       final c = container(relay: relay);

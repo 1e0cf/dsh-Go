@@ -94,6 +94,16 @@ void main() {
       });
     }
 
+    test('opening a new chat on launch is opt-in and persists', () async {
+      start();
+      await loaded(container);
+      expect(container.read(settingsProvider).startNewChat, isFalse);
+      await container.read(settingsProvider.notifier).setStartNewChat(true);
+      container.invalidate(settingsProvider);
+      await loaded(container);
+      expect(container.read(settingsProvider).startNewChat, isTrue);
+    });
+
     test('queued sends are opt-in and persist across launches', () async {
       start();
       await loaded(container);

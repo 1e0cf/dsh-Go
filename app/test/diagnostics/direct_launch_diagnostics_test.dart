@@ -1,4 +1,5 @@
 import 'package:dsh_app/diagnostics/diagnostics_bundle.dart';
+import 'package:dsh_app/diagnostics/diagnostics_markdown.dart';
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/runtime/runtime_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
@@ -15,6 +16,22 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/test_fonts.dart';
 
 void main() {
+  test('a recovered engine reports the scheduled restart without reviving a failure card', () {
+    final restart = {'at': 1795776000000, 'exitCode': 137, 'upSeconds': 82, 'delaySeconds': 15, 'attempt': 2};
+    final status = RuntimeStatus.fromMap({
+      'phase': 'running',
+      'lastAutoRestart': {...restart, 'raw': 'private-output'},
+    });
+    final snapshot = DiagnosticsSnapshot(at: DateTime.utc(2026), status: status, settings: const AppSettings());
+    final runtime = DiagnosticsBundle.summary(snapshot)['runtime'] as Map;
+    expect(runtime['lastAutoRestart'], restart);
+    expect(status.failure, isNull);
+    final text = diagnosticsMarkdown(snapshot);
+    expect(text, contains('退出码 137 · 已运行 82 秒 · 10 分钟内第 2 次 · 等待 15 秒'));
+    expect(text, isNot(contains('private-output')));
+    expect(const RuntimeStatus.unknown().launchDiagnostics, isNot(contains('lastAutoRestart')));
+  });
+
   final cases = <String, Map<String, Object?>>{
     'saved direct but compatible process': {
       'phase': 'running',

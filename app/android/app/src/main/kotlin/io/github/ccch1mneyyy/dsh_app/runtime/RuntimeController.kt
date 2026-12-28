@@ -123,6 +123,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         },
     )
     private val autoRestarts = ArrayDeque<Long>()
+    // A successful relaunch clears the failure card. Keep the last scheduled
+    // restart separately, without retaining the process output or profile.
+    @Volatile private var lastAutoRestart: Map<String, Number?>? = null
     @Volatile private var readyAt: Long? = null
     @Volatile private var healthyAt: Long? = null
 
@@ -239,6 +242,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             "launchSelectedMode" to lastLaunch?.selectedMode,
             "launchSpawned" to (lastLaunch?.spawned == true),
             "launchFailureReason" to lastLaunch?.failureReason,
+            "lastAutoRestart" to lastAutoRestart,
             "tidyingFiles" to tidyingFiles,
         )
     }
@@ -987,6 +991,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                     strikes = 0
                     failure = null
                     mainFailure = null
+                    lastAutoRestart = null
+                    autoRestarts.clear()
                     safeState = SafeState.OFF
                     safeReason = null
                 }
@@ -1447,6 +1453,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 // Killed from outside after a good run (memory pressure, a phantom-process sweep): try again.
                 autoRestarts.removeAll { now - it >= 600_000L }
                 autoRestarts.addLast(now)
+                lastAutoRestart = mapOf(
+                    "at" to f.at, "exitCode" to code, "upSeconds" to f.upSeconds,
+                    "delaySeconds" to delay / 1000, "attempt" to autoRestarts.size,
+                )
                 val gen = runGen
                 setPhase(Phase.STARTING)
                 log("[dsh-app] killed from outside; restarting in ${delay / 1000}s", "system")

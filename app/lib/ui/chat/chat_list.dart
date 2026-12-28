@@ -1251,6 +1251,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       pendingIcon: prompt.failed ? AppIcons.error : icon,
       pendingActions: [
         if (prompt.failed && prompt.resendable) (appL10n.chatEditFailedSubmission, () => _editFailedSubmission(prompt)),
+        if (prompt.failed) (appL10n.chatDiscardSubmission, () => _discardFailedSubmission(prompt)),
         if (canAct && prompt.resendable && widget.onSendNow != null)
           (_running ? appL10n.chatSendNow : appL10n.commonSend, () => widget.onSendNow!(prompt)),
         if (canAct && _running && prompt.slot == InboxSlot.nextTurn)
@@ -1258,6 +1259,24 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
         if (canAct && widget.onWithdraw != null) (appL10n.chatWithdraw, () => widget.onWithdraw!(prompt)),
       ],
     );
+  }
+
+  Future<void> _discardFailedSubmission(PendingPrompt prompt) async {
+    final sessionId = widget.sessionId;
+    final discard = await showAppDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(appL10n.chatDiscardSubmissionTitle),
+        content: Text(appL10n.chatDiscardSubmissionBody),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(appL10n.commonCancel)),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(appL10n.chatDiscardSubmission)),
+        ],
+      ),
+    );
+    if (discard == true && mounted && widget.sessionId == sessionId) {
+      ref.read(chatProvider(sessionId).notifier).discardFailed(prompt);
+    }
   }
 
   Future<void> _editFailedSubmission(PendingPrompt prompt) async {

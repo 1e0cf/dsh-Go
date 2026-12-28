@@ -56,6 +56,7 @@ class _MemoryLink implements DshMuxLink {
   final _MemoryCarrier carrier;
   late DshMuxFrameHandler onFrame;
   late DshMuxLossHandler onLost;
+  late String eventsId;
   final List<String> cancelled = [];
   final List<Object?> uplinked = [];
   bool closed = false;
@@ -73,6 +74,7 @@ class _MemoryLink implements DshMuxLink {
   @override
   void open(String streamId, String endpoint, Map<String, Object?> payload) {
     if (endpoint == r'$events') {
+      eventsId = streamId;
       scheduleMicrotask(
         () => item(streamId, {
           'type': 'ready',
@@ -161,6 +163,71 @@ void main() {
     expect((await client.listSessionsFor(SessionArchiveFilter.archived)).single.sessionId, 's1');
     expect(() => client.connection, throwsStateError);
     await expectLater(client.rpc.call('bad endpoint'), throwsArgumentError);
+  });
+
+  test('concurrent model pickers share a read until credentials or the connection change', () async {
+    final carrier = _MemoryCarrier();
+    final replies = <Completer<RpcResult>>[];
+    carrier.handlers['models/catalog'] = (_) {
+      final reply = Completer<RpcResult>();
+      replies.add(reply);
+      return reply.future;
+    };
+    final client = await DshClient.connectCarrier(carrier, muxOptions: fastMux);
+    addTearDown(client.close);
+    final burst = [for (var i = 0; i < 20; i++) client.listModels()];
+    expect(replies, hasLength(1));
+    final changed = client.hostEvents.firstWhere((e) => e is CredentialUpdatedEvent);
+    carrier.links.single.item(carrier.links.single.eventsId, {
+      'type': 'emit',
+      'event': 'credentials/reference-updated',
+      'args': ['provider'],
+    });
+    await changed;
+    final afterUpdate = client.listModels();
+    expect(replies, hasLength(2));
+    replies.first.complete(const RpcOk({}));
+    await Future.wait(burst);
+    final joined = client.listModels();
+    expect(replies, hasLength(2));
+    client.mux.reconnect();
+    await client.mux.ready();
+    final fresh = client.listModels();
+    expect(replies, hasLength(3));
+    replies[1].complete(const RpcOk({}));
+    replies[2].complete(const RpcOk({}));
+    await Future.wait([afterUpdate, joined, fresh]);
+    final next = client.listModels();
+    expect(replies, hasLength(4));
+    replies.last.complete(const RpcOk({}));
+    await next;
+  });
+
+  test('a host-side session addition retires the earlier list before listeners refresh', () async {
+    final carrier = _MemoryCarrier();
+    final earlier = Completer<RpcResult>();
+    carrier.handlers['session/list'] = (_) => earlier.future;
+    final client = await DshClient.connectCarrier(carrier, muxOptions: fastMux);
+    addTearDown(client.close);
+    final stale = client.listSessions();
+    final added = client.hostEvents.firstWhere((e) => e is SessionAddedEvent);
+    carrier.links.single.item(carrier.links.single.eventsId, {
+      'type': 'emit',
+      'event': 'api-session/added',
+      'args': [
+        {'sessionId': 'from-web'},
+      ],
+    });
+    await added;
+    carrier.handlers['session/list'] = (_) => const RpcOk({
+      'items': [
+        {'sessionId': 'from-web'},
+      ],
+    });
+    final current = client.listSessions();
+    earlier.complete(const RpcOk({'items': []}));
+    expect(await stale, isEmpty);
+    expect((await current).single.sessionId, 'from-web');
   });
 
   test('readers share one list during each handshake, never across a ready boundary', () async {

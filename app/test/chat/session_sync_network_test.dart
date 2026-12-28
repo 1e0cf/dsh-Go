@@ -47,7 +47,12 @@ void main() {
   test(
     'fresh snapshot permits stop and preserves inbox wake order',
     () => scenario((h) async {
-      await h.chat.cancel();
+      final stop = h.chat.cancel();
+      await waitSync(() => h.methods.contains('session/cancel'), 'stop request');
+      expect(h.methods, ['session/cancel']);
+      final follow = h.follows.last;
+      follow.socket.item(follow.id, syncEvent('turn/end', 1, 1));
+      await stop;
       expect(h.methods, ['session/cancel', 'session/updateQueue', 'session/prompt']);
     }),
   );
@@ -105,7 +110,11 @@ void main() {
       expect(h.observedTurns, [1, 2]);
       expect(h.state.pending.single.inboxId, 'queue-run-2');
       expect(identical(generation, h.client.mux.generation), isTrue);
-      await h.chat.cancel();
+      final stop = h.chat.cancel();
+      await waitSync(() => h.methods.contains('session/cancel'), 'stop after recovery');
+      final follow = h.follows.last;
+      follow.socket.item(follow.id, syncEvent('turn/end', 3, 2));
+      await stop;
       expect((h.boundary[1]['request'] as Map)['itemId'], 'queue-run-2');
     }),
   );

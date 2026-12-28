@@ -184,6 +184,8 @@
   "hubThemeLightDark": "Claro y oscuro",
   "hubPermissionPhone": "Teléfono",
   "hubPermissionPhoneConfirm": "Confirmación de Control del teléfono",
+  "hubStartNewChat": "Abrir un chat nuevo al iniciar",
+  "hubStartNewChatHint": "Solo para chats nativos de DSH. Se conservan los chats y borradores existentes.",
   "hubQueueDuringTurn": "Poner mensajes en cola durante la generación",
   "hubQueueDuringTurnHint": "En DSH, espera a que finalice el turno. Desactívalo para intervenir de inmediato. Mantén pulsado Enviar para cambiarlo una vez.",
   "hubHardwareEnterSends": "Enviar con Enter en teclado físico",

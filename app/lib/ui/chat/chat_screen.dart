@@ -1884,9 +1884,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   void _openUsage(String sessionId, ModelSelection? model) {
     final turns = ref.read(chatProvider(sessionId)).turns;
     final scope = _draftScope;
-    void compact() {
+    void compact(String command) {
       if (mounted && identical(scope, _draftScope)) {
-        unawaited(ref.read(chatProvider(sessionId).notifier).runCommand('/compact'));
+        unawaited(ref.read(chatProvider(sessionId).notifier).runCommand(command));
       }
     }
 

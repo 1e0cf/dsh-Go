@@ -198,6 +198,8 @@
   "hubThemeLightDark": "Light and dark",
   "hubPermissionPhone": "Phone",
   "hubPermissionPhoneConfirm": "Phone control confirmation",
+  "hubStartNewChat": "Start a new chat on launch",
+  "hubStartNewChatHint": "Applies to native DSH chats. Existing chats and drafts are kept.",
   "hubQueueDuringTurn": "Queue messages while generating",
   "hubQueueDuringTurnHint": "In DSH chats, wait for the current turn to finish. Turn this off to steer by default. Hold Send to choose for one message.",
   "hubHardwareEnterSends": "Send with hardware Enter",

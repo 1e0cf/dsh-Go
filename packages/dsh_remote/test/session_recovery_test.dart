@@ -9,9 +9,21 @@ import 'package:test/test.dart';
 
 import 'support/fake_remote.dart' show followSnapshot, logRecord;
 
+class _Channel implements SecureChannel {
+  @override
+  void checkControlHealth() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 // Control only the tunnel replies. Mux, watch, error mapping and RPC dispatch
 // run as they do for an authenticated Remote Host.
 class _Rpc implements RemoteRpcClient {
+  @override
+  final channel = _Channel();
+  final probeReply = Completer<Object?>();
+  int probes = 0;
   final _events = StreamController<RemoteEvent>.broadcast();
   final _done = Completer<SecureChannelClosed>();
   final reads = <Map<String, Object?>>[];
@@ -70,6 +82,10 @@ class _Rpc implements RemoteRpcClient {
 
   @override
   Future<Object?> call(String method, Object? params, {Duration? timeout}) async {
+    if (method == 'harness.transport.describe') {
+      probes++;
+      return probeReply.future;
+    }
     final request = params! as Map<String, Object?>;
     if (method == 'harness.remote.call') {
       reads.add(request);
@@ -167,6 +183,32 @@ void main() {
       ],
     },
   };
+
+  test('a probe belongs to the tunnel it started on, including late completion', () async {
+    final old = _Rpc()..read = (_) => rows('old');
+    final next = _Rpc()..read = (_) => rows('new');
+    final sessions = [old, next].iterator;
+    final carrier = RemoteTunnelCarrier(
+      hostId: 'host',
+      open: (_) async {
+        expect(sessions.moveNext(), isTrue);
+        return RemoteHostSession(rpc: sessions.current, capabilities: []);
+      },
+    );
+    addTearDown(carrier.close);
+    await DshRpc(carrier).call('session/list');
+    final stale = carrier.probe();
+    carrier.reconnect();
+    await DshRpc(carrier).call('session/list');
+    final fresh = carrier.probe();
+    expect(next.probes, 1);
+    old.probeReply.completeError(const RemoteRpcException('RPC_TIMEOUT', 'old', isLocal: true));
+    await stale;
+    expect(carrier.probe(), same(fresh));
+    expect(next.isClosed, isFalse);
+    next.probeReply.complete({});
+    expect(await fresh, isTrue);
+  });
 
   test('four readers share one in-flight list, archive filters stay distinct', () async {
     final client = await connect();

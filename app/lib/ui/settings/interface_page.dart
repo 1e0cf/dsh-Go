@@ -143,6 +143,12 @@ class InterfacePage extends ConsumerWidget {
           children: [
             const ComposerShortcutTile(),
             SettingsSwitchTile(
+              spot: Spots.startNewChat,
+              subtitle: l10n.hubStartNewChatHint,
+              value: settings.startNewChat,
+              onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setStartNewChat(v)),
+            ),
+            SettingsSwitchTile(
               spot: Spots.queueDuringTurn,
               subtitle: l10n.hubQueueDuringTurnHint,
               value: settings.queueDuringTurn,

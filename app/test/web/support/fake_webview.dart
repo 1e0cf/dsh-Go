@@ -14,6 +14,7 @@ import 'package:webview_flutter_platform_interface/webview_flutter_platform_inte
 
 class FakeWebViewPlatform extends WebViewPlatform {
   final controllers = <FakeWebViewController>[];
+  void Function(FakeWebViewController)? onCreate;
 
   FakeWebViewController get controller => controllers.single;
 
@@ -21,6 +22,7 @@ class FakeWebViewPlatform extends WebViewPlatform {
   PlatformWebViewController createPlatformWebViewController(PlatformWebViewControllerCreationParams params) {
     final controller = FakeWebViewController(params);
     controllers.add(controller);
+    onCreate?.call(controller);
     return controller;
   }
 
@@ -48,6 +50,8 @@ class FakeWebViewController extends PlatformWebViewController {
   final channels = <String, JavaScriptChannelParams>{};
   final scripts = <String>[];
   int reloads = 0;
+  Object? loadError;
+  Object? delegateError;
   FakeNavigationDelegate? delegate;
 
   /// The last insets script the page got (it styles `#dsh-app-insets`).
@@ -57,6 +61,7 @@ class FakeWebViewController extends PlatformWebViewController {
   Future<void> loadRequest(LoadRequestParams params) async {
     calls.add('loadRequest');
     loads.add(params.uri);
+    if (loadError case final error?) throw error;
   }
 
   @override
@@ -71,6 +76,7 @@ class FakeWebViewController extends PlatformWebViewController {
   @override
   Future<void> setPlatformNavigationDelegate(PlatformNavigationDelegate handler) async {
     calls.add('setNavigationDelegate');
+    if (delegateError case final error?) throw error;
     delegate = handler as FakeNavigationDelegate;
   }
 

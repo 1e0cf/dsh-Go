@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,9 +7,33 @@ import '../../l10n/l10n.dart';
 import '../../runtime/runtime_state.dart';
 import '../../state/connection_state.dart';
 import '../../state/hosts_state.dart';
+import '../../state/notify_state.dart' show appForegroundProvider;
 import '../common/status_dot.dart';
 import '../engine/engine_status.dart';
 import '../theme/app_icons.dart';
+
+/// Keep presence fresh only while a host list is on screen. Checking the
+/// relay directory never opens an SSH connection or changes the active host.
+void watchRelayPresence(BuildContext context, WidgetRef ref) {
+  if (ModalRoute.isCurrentOf(context) != false) ref.watch(_relayPresenceProvider);
+}
+
+final _relayPresenceProvider = Provider.autoDispose<void>((ref) {
+  if (!ref.watch(appForegroundProvider)) return;
+  void refresh() {
+    if (!ref.mounted) return;
+    final account = ref.read(relayAccountProvider);
+    if (account.isLoading || account.value?.refreshing == true) return;
+    unawaited(ref.read(relayAccountProvider.notifier).refresh());
+  }
+
+  // A cold account already fetches the directory in its own build.
+  if (ref.read(relayAccountProvider).hasValue) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => refresh());
+  }
+  final timer = Timer.periodic(const Duration(seconds: 30), (_) => refresh());
+  ref.onDispose(timer.cancel);
+});
 
 /// Dot + words for a host's state. Colour is never the only signal.
 class HostStatusView {

@@ -177,6 +177,14 @@ class LiveActivityPolicyTest {
         assertEquals(true to true, computeIslandSupport(VendorSettings.VIVO, canPromote = true, focusAllowed = false, enabled = true, posts = true))
         // CN vivo OriginOS 6 QPR0 (no promotion, no Focus).
         assertEquals(false to false, computeIslandSupport(VendorSettings.VIVO, canPromote = false, focusAllowed = false, enabled = true, posts = true))
+        // The permission page is reachable but promotion is off. Keep using the overlay.
+        assertEquals(
+            true to false,
+            computeIslandSupport(
+                VendorSettings.VIVO, canPromote = false, focusAllowed = false,
+                enabled = true, posts = true, promotionPageAvailable = true,
+            ),
+        )
         // ColorOS / MagicOS still report vendor support before promotion is toggled on.
         assertEquals(true to false, computeIslandSupport(VendorSettings.OPPO, canPromote = false, focusAllowed = false, enabled = true, posts = true))
         assertEquals(true to false, computeIslandSupport(VendorSettings.HONOR, canPromote = false, focusAllowed = false, enabled = true, posts = true))
@@ -221,6 +229,13 @@ class LiveActivityPolicyTest {
     @Test fun android16PromotionConstantsRemainStringLiterals() {
         assertEquals("android.requestPromotedOngoing", LiveActivity.EXTRA_REQUEST_PROMOTED_ONGOING)
         assertEquals("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS", LiveActivity.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+    }
+
+    @Test fun colorOsLiveUpdatesKeepTheCountInTheBody() {
+        assertTrue(liveBadgeInBody(VendorSettings.OPPO, 36))
+        assertFalse(liveBadgeInBody(VendorSettings.OPPO, 35))
+        assertFalse(liveBadgeInBody(VendorSettings.VIVO, 36))
+        assertEquals("思考中 · +2", formatLiveExpandedBody("思考中 · +2", 2, locked = false, processingApproval = false))
     }
 
     @Test fun badgeSubTextAndExpandedBodySurfaceConcurrentCountSafely() {

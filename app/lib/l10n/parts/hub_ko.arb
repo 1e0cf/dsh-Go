@@ -184,6 +184,8 @@
   "hubThemeLightDark": "라이트/다크",
   "hubPermissionPhone": "휴대폰",
   "hubPermissionPhoneConfirm": "휴대폰 제어 확인",
+  "hubStartNewChat": "시작할 때 새 대화 열기",
+  "hubStartNewChatHint": "기본 DSH 대화에만 적용됩니다. 기존 대화와 초안은 유지됩니다.",
   "hubQueueDuringTurn": "생성 중에는 메시지 전송 대기",
   "hubQueueDuringTurnHint": "DSH 대화에서 현재 응답이 끝난 뒤 보내요. 끄면 응답 중에 바로 전달해요. 보내기를 길게 눌러 한 번만 변경할 수 있어요.",
   "hubHardwareEnterSends": "외부 키보드 Enter로 전송",

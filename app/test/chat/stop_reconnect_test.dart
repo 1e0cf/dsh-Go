@@ -335,6 +335,8 @@ void main() {
           final cancel = h.chat.cancel();
           expect((a.wire.calls.single['args']! as Map)['request'], {'sessionId': 'S'});
           a.wire.cancels.single.complete(const RpcOk(null));
+          a.streams['S']!.add(const SessionStatusEvent('S', false));
+          await tester.binding.delayed(const Duration(milliseconds: 60));
           expect(await cancel, isEmpty);
           expect(a.wire.calls.map((call) => call['endpoint']), [
             'session/cancel',
@@ -487,6 +489,7 @@ void main() {
     await h.running(a, inbox: [_item('first', 'first queued'), _item('last', 'last queued')]);
     final cancel = h.chat.cancel();
     a.wire.cancels.single.complete(const RpcOk(null));
+    a.streams['S']!.add(const SessionStatusEvent('S', false));
     expect(await cancel, isEmpty);
     expect(a.wire.calls.map((call) => call['endpoint']), ['session/cancel', 'session/updateQueue', 'session/prompt']);
     expect((a.wire.calls[1]['args']! as Map)['request'], {
@@ -541,6 +544,7 @@ void main() {
     expect(a.watched, ['S'], reason: 'Selecting the identical client must not rebuild the controller');
     expect(h.state.stopping, isTrue);
     a.wire.cancels.single.complete(const RpcOk(null));
+    a.streams['S']!.add(const SessionStatusEvent('S', false));
     await cancel;
     expect(a.wire.calls.map((call) => call['endpoint']), ['session/cancel', 'session/updateQueue', 'session/prompt']);
     trace('C6-same-client-metadata', {'watchCount': a.watched.length, 'calls': a.wire.calls});

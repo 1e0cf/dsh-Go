@@ -6876,6 +6876,16 @@ class L10nRu extends L10n {
   String get chatFailedSubmission => 'Не доставлено · текст сохранён';
 
   @override
+  String get chatDiscardSubmission => 'Удалить';
+
+  @override
+  String get chatDiscardSubmissionTitle => 'Удалить недоставленное сообщение?';
+
+  @override
+  String get chatDiscardSubmissionBody =>
+      'Будет удалена только локальная копия. Полученные хостом сообщения останутся на месте.';
+
+  @override
   String get chatEditFailedSubmission => 'Изменить и отправить снова';
 
   @override
@@ -18353,6 +18363,12 @@ class L10nRu extends L10n {
 
   @override
   String get hubPermissionPhoneConfirm => 'Подтверждение управления телефоном';
+
+  @override
+  String get hubStartNewChat => 'Новый чат при запуске';
+
+  @override
+  String get hubStartNewChatHint => 'Только для встроенных чатов DSH. Чаты и черновики сохранятся.';
 
   @override
   String get hubQueueDuringTurn => 'Отправлять сообщения в очередь во время генерации';

@@ -11635,6 +11635,24 @@ abstract class L10n {
   /// **'未送达 · 已保留'**
   String get chatFailedSubmission;
 
+  /// No description provided for @chatDiscardSubmission.
+  ///
+  /// In zh, this message translates to:
+  /// **'丢弃'**
+  String get chatDiscardSubmission;
+
+  /// No description provided for @chatDiscardSubmissionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'丢弃这条未送达的消息？'**
+  String get chatDiscardSubmissionTitle;
+
+  /// No description provided for @chatDiscardSubmissionBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'只会移除本机保留的副本，不会撤回主机已收到的消息。'**
+  String get chatDiscardSubmissionBody;
+
   /// No description provided for @chatEditFailedSubmission.
   ///
   /// In zh, this message translates to:
@@ -30838,6 +30856,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'手机操控确认'**
   String get hubPermissionPhoneConfirm;
+
+  /// No description provided for @hubStartNewChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动时打开新对话'**
+  String get hubStartNewChat;
+
+  /// No description provided for @hubStartNewChatHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅影响原生 DSH 对话。已有对话和草稿会保留。'**
+  String get hubStartNewChatHint;
 
   /// No description provided for @hubQueueDuringTurn.
   ///

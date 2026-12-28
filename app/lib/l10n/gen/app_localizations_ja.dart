@@ -6334,6 +6334,15 @@ class L10nJa extends L10n {
   String get chatFailedSubmission => '未送信 · 入力を保持';
 
   @override
+  String get chatDiscardSubmission => '破棄';
+
+  @override
+  String get chatDiscardSubmissionTitle => 'この未送信メッセージを破棄しますか？';
+
+  @override
+  String get chatDiscardSubmissionBody => 'この端末に保存されたコピーのみ削除します。ホストに届いたメッセージは取り消されません。';
+
+  @override
   String get chatEditFailedSubmission => '編集して再送';
 
   @override
@@ -16853,6 +16862,12 @@ class L10nJa extends L10n {
 
   @override
   String get hubPermissionPhoneConfirm => 'スマホ操作の確認';
+
+  @override
+  String get hubStartNewChat => '起動時に新しいチャットを開く';
+
+  @override
+  String get hubStartNewChatHint => '標準の DSH チャットにのみ適用されます。既存のチャットや下書きは保持されます。';
 
   @override
   String get hubQueueDuringTurn => '生成中は送信をキューに追加';

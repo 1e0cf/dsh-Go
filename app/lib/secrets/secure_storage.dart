@@ -1,7 +1,7 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../app_platform.dart';
 
 /// True for the failures trying again can't fix: the saved credentials don't
 /// decrypt, the system key they need is gone, or no credentials are left and the
@@ -30,7 +30,7 @@ class AppSecureStorage {
   final String? _platform;
   static const _channel = MethodChannel('dsh/secrets');
 
-  bool get _ohos => _injected == null && (_platform ?? Platform.operatingSystem) == 'ohos';
+  bool get _ohos => _injected == null && (_platform ?? appOperatingSystem) == 'ohos';
   FlutterSecureStorage get _fallback =>
       _injected ??
       const FlutterSecureStorage(

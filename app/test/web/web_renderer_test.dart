@@ -5,9 +5,12 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
+import 'package:dsh_app/runtime/runtime_bridge.dart';
+import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/ui/chat/render/mermaid_preview.dart';
 import 'package:dsh_app/ui/plugins/islands/island_platform.dart';
 import 'package:dsh_app/ui/shell/page_frame.dart';
+import 'package:dsh_app/ui/web/local_web_screen.dart';
 import 'package:dsh_app/ui/web/web_target.dart';
 import 'package:dsh_app/ui/web/web_view_page.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +21,18 @@ import '../chat/support/harness.dart';
 import 'support/fake_webview.dart';
 
 final _url = Uri.parse('http://127.0.0.1:3080/?token=t');
+
+class _LocalEngine extends LocalRuntimeController {
+  @override
+  LocalRuntimeState build() => atPort(3080);
+
+  LocalRuntimeState atPort(int port) => LocalRuntimeState(
+    loaded: true,
+    status: RuntimeStatus(phase: RuntimePhase.running, baseUrl: 'http://127.0.0.1:$port', token: 't'),
+  );
+
+  void move() => state = atPort(3081);
+}
 
 late FakeWebViewPlatform _web;
 late FakeIslandPlatform _islands;
@@ -58,6 +73,70 @@ void main() {
     // The guard wraps the client the navigation delegate sets: after it.
     expect(page.calls.indexOf('setNavigationDelegate'), lessThan(page.calls.indexOf('loadRequest')));
     expect(page.loads, [_url]);
+  });
+
+  testWidgets('a local engine moving ports with the same token replaces the old connection', (tester) async {
+    usePhoneView(tester);
+    final engine = _LocalEngine();
+    await tester.pumpWidget(testApp(const LocalWebScreen(), overrides: ChatHarness(runtime: () => engine).overrides));
+    await _settle(tester);
+    final first = _web.controller;
+    expect(first.loads, [_url]);
+    engine.move();
+    await tester.pump();
+    await _settle(tester);
+    expect(_web.controllers.last.loads, [_url.replace(port: 3081)]);
+    expect(_islands.destroyed, [first.webViewIdentifier]);
+  });
+
+  testWidgets('the old renderer cannot change the new conversation after a reopen', (tester) async {
+    usePhoneView(tester);
+    final sessions = <String?>[];
+    await tester.pumpWidget(testApp(WebViewPage(url: _url, title: '网页版', dshWeb: true, onSession: sessions.add)));
+    await _settle(tester);
+    final first = _web.controller;
+    _islands.gone();
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('重新打开'));
+    await _settle(tester);
+    _web.controllers.last.post('DshAppState', '{"session":"current"}');
+    first.post('DshAppState', '{"session":"stale"}');
+    expect(sessions, ['current']);
+  });
+
+  testWidgets('a rejected native load stops progress and lets the user retry without exposing its URL', (tester) async {
+    _web.onCreate = (page) => page.loadError = StateError('failure: $_url');
+    await _pumpPage(tester);
+    final page = _web.controller;
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('页面没有打开'), findsOneWidget);
+    expect(find.text('详情'), findsNothing);
+    await tester.tap(find.text('重试'));
+    await _settle(tester);
+    expect(find.text('页面没有打开'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    page.loadError = null;
+    await tester.tap(find.text('重试'));
+    await _settle(tester);
+    expect(page.loads, [_url, _url, _url]);
+    page.start();
+    page.finish();
+    await tester.pump();
+    expect(find.text('页面没有打开'), findsNothing);
+  });
+
+  testWidgets('a failed navigation delegate never opens DSH outside its guard and can be recreated', (tester) async {
+    _web.onCreate = (page) => page.delegateError = StateError('platform failed');
+    await _pumpPage(tester);
+    final broken = _web.controller;
+    expect(broken.loads, isEmpty);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    _web.onCreate = null;
+    await tester.tap(find.text('重新打开'));
+    await _settle(tester);
+    expect(_web.controllers.last.loads, [_url]);
+    expect(_islands.destroyed, [broken.webViewIdentifier]);
   });
 
   testWidgets('leaving the page destroys its WebView once it is out of the tree', (tester) async {

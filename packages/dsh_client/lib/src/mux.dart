@@ -148,6 +148,8 @@ class DshMux {
   String? _eventsStreamId;
   MuxGeneration? _generation;
   Object? _handshake;
+  Object? _sessionListScope;
+  Object? _catalogScope;
   int _generationCounter = 0;
   int _attempt = 0;
   bool _running = false;
@@ -167,6 +169,16 @@ class DshMux {
   MuxEventProvenance? provenanceFor(HostEvent event) => _provenance[event];
 
   void _publishHostEvent(HostEvent event) {
+    // Retire stale reads before broadcasting. A listener that joined after
+    // ready can see the change before a listener still draining its queue.
+    if (event is SessionAddedEvent || event is SessionRemovedEvent || event is SessionStatusEvent) {
+      _sessionListScope = Object();
+    }
+    if (event is CredentialUpdatedEvent ||
+        event is SettingsUpdatedEvent ||
+        event is UnknownHostEvent && event.event == 'llm/adapters-updated') {
+      _catalogScope = Object();
+    }
     final current = generation;
     if (current != null) {
       final proof = MuxEventProvenance._(this, current);
@@ -180,9 +192,10 @@ class DshMux {
   Stream<MuxGeneration> get generations => _generations.stream;
   MuxGeneration? get generation => _state == DshConnectionState.connected ? _generation : null;
 
-  /// An opaque scope for coalescing reads, distinct for each handshake and
-  /// each ready generation. A handshake alone does not authorize any RPC.
-  Object? get readScope => generation ?? _handshake;
+  /// Reads may join only within one handshake or ready generation, and
+  /// only until the corresponding list changes.
+  Object? get readScope => generation == null ? _handshake : _sessionListScope;
+  Object? get catalogReadScope => generation == null ? _handshake : _catalogScope;
 
   /// Number of the last accepted ready on this mux, or 0 before its first.
   /// Updated synchronously and retained across loss and close, so teardown can
@@ -452,6 +465,7 @@ class DshMux {
       _pendingRequests.clear();
       final generation = MuxGeneration(++_generationCounter, event.clientId, event.home);
       _generation = generation;
+      _sessionListScope = _catalogScope = generation;
       _setState(DshConnectionState.connected);
       for (final waiter in _readyWaiters) {
         if (!waiter.isCompleted) waiter.complete(generation);

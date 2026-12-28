@@ -11,6 +11,7 @@ import 'package:dsh_app/remote/secret_store.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/notify_state.dart' show appForegroundProvider;
 import 'package:dsh_app/ui/remote/host_switcher.dart';
 import 'package:dsh_app/ui/remote/remote_screen.dart';
 import 'package:dsh_app/ui/remote/ssh_host_form.dart';
@@ -202,6 +203,41 @@ void main() {
     expect(find.descendant(of: account, matching: find.text('家里的 Mac')), findsNothing);
     expect(tester.getRect(account).bottom, lessThan(tester.getTopLeft(find.text('家里的 Mac')).dy));
     expect(find.byTooltip('刷新主机列表'), findsOneWidget, reason: 'refresh lives in the bar now');
+  });
+
+  testWidgets('opening the switcher refreshes a cached offline host without switching', (tester) async {
+    final c = await pump(tester, const _Launcher());
+    final online = relay.hosts;
+    relay.hosts = const [RelayHost(id: 'mac', name: '家里的 Mac', online: false)];
+    final initial = c.read(relayAccountProvider.future);
+    await frames(tester);
+    expect((await initial).hosts.single.online, isFalse);
+    relay.hosts = online;
+    await openSheet(tester);
+    await frames(tester);
+    expect(c.read(relayAccountProvider).requireValue.hosts.single.online, isTrue);
+    expect(find.text(appL10n.remoteOnline), findsOneWidget);
+    expect(c.read(activeHostProvider).isLocal, isTrue);
+    expect(relay.connected, isEmpty);
+  });
+
+  testWidgets('presence updates while visible and on return, without polling in the background', (tester) async {
+    final c = await pump(tester, const RemoteScreen());
+    final online = relay.hosts;
+    relay.hosts = const [RelayHost(id: 'mac', name: '家里的 Mac', online: false)];
+    bool isOnline() => c.read(relayAccountProvider).requireValue.hosts.single.online;
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pump();
+    expect(isOnline(), isFalse);
+    c.read(appForegroundProvider.notifier).set(false);
+    await tester.pump();
+    relay.hosts = online;
+    await tester.pump(const Duration(minutes: 1));
+    expect(isOnline(), isFalse);
+    c.read(appForegroundProvider.notifier).set(true);
+    await frames(tester);
+    expect(isOnline(), isTrue);
+    expect(relay.connected, isEmpty);
   });
 
   testWidgets('an offline host is checked again when tapped, then used once it is online', (tester) async {

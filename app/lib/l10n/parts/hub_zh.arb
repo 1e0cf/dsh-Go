@@ -353,6 +353,8 @@
   "hubThemeLightDark": "明暗",
   "hubPermissionPhone": "手机",
   "hubPermissionPhoneConfirm": "手机操控确认",
+  "hubStartNewChat": "启动时打开新对话",
+  "hubStartNewChatHint": "仅影响原生 DSH 对话。已有对话和草稿会保留。",
   "hubQueueDuringTurn": "生成中默认排队发送",
   "hubQueueDuringTurnHint": "在 DSH 对话中，等本轮结束再发。关闭时默认插话。长按发送键可临时切换。",
   "hubHardwareEnterSends": "外接键盘按 Enter 发送",

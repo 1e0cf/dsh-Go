@@ -184,6 +184,11 @@ class FakeChatController extends ChatController {
   }
 
   @override
+  void discardFailed(PendingPrompt prompt) {
+    state = state.copyWith(pending: state.pending.where((p) => !identical(p, prompt)).toList());
+  }
+
+  @override
   Future<bool> retryFailed(PendingPrompt prompt, String text) async {
     final ok = await send(text, attachments: prompt.attachments);
     if (ok) {

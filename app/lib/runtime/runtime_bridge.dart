@@ -209,6 +209,7 @@ class RuntimeStatus {
     this.launchSelectedMode,
     this.launchSpawned = false,
     this.launchFailureReason,
+    this.lastAutoRestart,
     this.tidyingFiles = false,
     this.resetPending = false,
     this.backgroundTask,
@@ -305,6 +306,9 @@ class RuntimeStatus {
   final bool launchSpawned;
   final String? launchFailureReason;
 
+  /// Last Android restart scheduled after an unexpected exit in this process.
+  final Map<String, int>? lastAutoRestart;
+
   /// The start in progress has been turning PRoot's fake hard links into real
   /// files for more than a moment (once per install, before Direct launch).
   final bool tidyingFiles;
@@ -341,6 +345,7 @@ class RuntimeStatus {
     'launchSelectedMode': launchSelectedMode,
     'launchSpawned': launchSpawned,
     'launchFailureReason': launchFailureReason,
+    'lastAutoRestart': ?lastAutoRestart,
   };
 
   bool get isRunning => phase == RuntimePhase.running && baseUrl != null && token != null;
@@ -402,6 +407,21 @@ class RuntimeStatus {
     launchSelectedMode: map['launchSelectedMode'] as String?,
     launchSpawned: map['launchSpawned'] == true,
     launchFailureReason: map['launchFailureReason'] as String?,
+    lastAutoRestart: switch (map['lastAutoRestart']) {
+      {
+        'at': final int at,
+        'exitCode': final int code,
+        'attempt': final int attempt,
+        'delaySeconds': final int delay,
+      } && final restart => {
+        'at': at,
+        'exitCode': code,
+        'attempt': attempt,
+        'delaySeconds': delay,
+        if (restart['upSeconds'] case final int seconds) 'upSeconds': seconds,
+      },
+      _ => null,
+    },
     tidyingFiles: map['tidyingFiles'] == true,
     resetPending: map['resetPending'] == true,
     continuedRun: map['continuedRun'] == true,

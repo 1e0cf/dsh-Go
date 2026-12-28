@@ -47,6 +47,7 @@ Below the top card, **Whale Island · 3D Diorama** opens the offline 360° 3D ca
 - **Interface** ([Open](dshgo://open/interface)):
   - **Simple mode**: at the top of Interface settings to put away features you don't use; see below.
   - **Mode** and home: set **Open on launch** (Work, Companion or Tavern), choose **Native** or **Web** as home, and adjust DSH Web options; see [Web mode](05-web.md).
+  - **Start a new chat on launch** is off by default. Turn it on to start a fresh native DSH chat on the selected host when the app launches. Your history and drafts stay available. A notification still opens its own chat.
   - Chat and shortcuts: toggle new-chat **Chat suggestions**, **Send with hardware Enter**, **Table tint**, and configure **Swipe-left shortcuts** (see [Chat](01-chat.md)).
   - On mobile, turn on **Smaller group icons** to shrink the icons for pinned chats, folders and projects in the chat list. Text size and tap targets stay the same.
   - **Sounds & haptics**: **Haptic feedback** and **Haptics while replying** are on by default (completion, approval prompts, questions and errors each have their own rhythm). HarmonyOS has no UI sounds or launch sound yet. **Launch haptics** is on by default. Turn it off to skip vibrations during the default launch animation while keeping other haptics.

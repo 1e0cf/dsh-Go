@@ -1099,6 +1099,7 @@ class CurrentSessionController extends Notifier<String?> {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!owner.mounted || _touched || state != null) return;
+      if (prefs.getBool(SettingsController.startNewChatKey) == true) return;
       final raw = prefs.getString(selectionKey);
       final legacy = prefs.getString(_key);
       if (raw == null && legacy == null) return;

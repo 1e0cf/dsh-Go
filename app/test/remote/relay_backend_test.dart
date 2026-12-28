@@ -29,7 +29,54 @@ class _StatefulRelay extends FakeRelayBackend {
   }
 }
 
+class _DirectoryAccount extends Fake implements remote.RemoteAccount {
+  @override
+  remote.RemotePeerConnector? peerConnector;
+  final reads = <Completer<List<remote.RemoteHost>>>[];
+
+  @override
+  Future<List<remote.RemoteHost>> listHosts() {
+    final read = Completer<List<remote.RemoteHost>>();
+    reads.add(read);
+    return read.future;
+  }
+
+  @override
+  Future<void> removeHost(String hostId) async {}
+
+  @override
+  Future<void> logout({bool revokeDevice = true}) async {}
+}
+
 void main() {
+  test('late presence reads cannot roll the directory back after a refresh or removal', () async {
+    final account = _DirectoryAccount();
+    final backend = DshRemoteRelayBackend(secrets: MemorySecretStore(), account: account);
+    remote.RemoteHost host(bool online) => remote.RemoteHost(
+      id: 'pc',
+      name: 'PC',
+      platform: 'linux',
+      online: online,
+      trust: remote.RemoteHostTrust.unknown,
+    );
+    final slow = backend.listHosts();
+    final manual = backend.listHosts(refresh: true);
+    account.reads.last.complete([host(true)]);
+    final current = (await manual).single;
+    account.reads.first.complete([host(false)]);
+    expect((await slow).single.online, isTrue);
+
+    final beforeRemoval = backend.listHosts();
+    await backend.removeHost(current);
+    account.reads.last.complete([host(true)]);
+    expect(await beforeRemoval, isEmpty);
+
+    final beforeLogout = backend.listHosts();
+    await backend.logout();
+    account.reads.last.complete([host(true)]);
+    expect(await beforeLogout, isEmpty);
+  });
+
   group('failure mapping', () {
     HostLinkError map(String code, {bool retryable = false}) =>
         DshRemoteRelayBackend.describe(remote.RemoteFailure(code, 'x', retryable: retryable), '家里的 Mac');

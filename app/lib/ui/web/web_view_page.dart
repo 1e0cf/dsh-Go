@@ -677,93 +677,122 @@ class _WebViewPageState extends State<WebViewPage> {
     _error = null;
     _appliedInsets = null;
     _sidebarOpen = false;
-    unawaited(_setUp(controller));
+    unawaited(
+      _setUp(controller).catchError((_) {
+        // Without the delegate the page has no navigation policy or load
+        // callbacks. Reopening creates a fresh controller and installs both.
+        if (!mounted || _gone || controller != _controller) return;
+        _closePage();
+        WebViewGuard.release(controller);
+      }),
+    );
   }
 
   Future<void> _setUp(WebViewController controller) async {
-    await Future.wait(
-      [
-        controller.setJavaScriptMode(JavaScriptMode.unrestricted),
-        _files.attach(controller),
-        controller.setNavigationDelegate(
-          NavigationDelegate(
-            // DSH Web keeps to its own origin; other pages open in the browser.
-            onNavigationRequest: widget.dshWeb ? _onDshWebNavigation : null,
-            onPageStarted: (_) {
-              if (!mounted || _gone || controller != _controller) return;
-              _files.invalidate();
+    bool current() => mounted && !_gone && controller == _controller;
+
+    // A replaced renderer can still post its last session or paste receipt.
+    Future<void> channel(String name, void Function(JavaScriptMessage) receive) async {
+      try {
+        await controller.addJavaScriptChannel(
+          name,
+          onMessageReceived: (message) {
+            if (current()) receive(message);
+          },
+        );
+      } catch (_) {
+        // Optional app integration. The web interface works on its own.
+      }
+    }
+
+    await Future.wait([
+      controller.setJavaScriptMode(JavaScriptMode.unrestricted),
+      _files.attach(controller).catchError((_) {}),
+      controller.setNavigationDelegate(
+        NavigationDelegate(
+          // DSH Web keeps to its own origin; other pages open in the browser.
+          onNavigationRequest: widget.dshWeb ? _onDshWebNavigation : null,
+          onPageStarted: (_) {
+            if (!current()) return;
+            _files.invalidate();
+            _set(() {
+              _loading = true;
+              _error = null;
+            });
+          },
+          onProgress: (p) {
+            if (!current()) return;
+            _set(() => _progress = p);
+          },
+          onPageFinished: (_) {
+            if (!current()) return;
+            _set(() => _loading = false);
+            _appliedInsets = null;
+            _applyInsets();
+            if (widget._adapt) unawaited(_injectPhoneLayout());
+            if (widget.dshWeb) unawaited(_injectBackBridge());
+            if (widget.dshWeb) unawaited(_injectOpenBridge());
+            if (widget.dshWeb) unawaited(_injectSidebarBridge());
+            if (widget.dshWeb && widget.onSession != null) {
+              unawaited(_injectStateBridge());
+            }
+          },
+          onWebResourceError: (error) {
+            if (!current()) return;
+            if (kDebugMode) {
+              // URLs and descriptions may contain the Host's token.
+              debugPrint(
+                '[webview] resource: code=${error.errorCode} '
+                'type=${error.errorType?.name ?? 'unknown'} mainFrame=${error.isForMainFrame}',
+              );
+            }
+            if (error.isForMainFrame ?? true) {
               _set(() {
-                _loading = true;
-                _error = null;
+                _loading = false;
+                _error = error.description;
               });
-            },
-            onProgress: (p) {
-              if (!mounted || _gone || controller != _controller) return;
-              _set(() => _progress = p);
-            },
-            onPageFinished: (_) {
-              if (!mounted || _gone || controller != _controller) return;
-              _set(() => _loading = false);
-              _appliedInsets = null;
-              _applyInsets();
-              if (widget._adapt) unawaited(_injectPhoneLayout());
-              if (widget.dshWeb) unawaited(_injectBackBridge());
-              if (widget.dshWeb) unawaited(_injectOpenBridge());
-              if (widget.dshWeb) unawaited(_injectSidebarBridge());
-              if (widget.dshWeb && widget.onSession != null) {
-                unawaited(_injectStateBridge());
-              }
-            },
-            onWebResourceError: (error) {
-              if (!mounted || _gone || controller != _controller) return;
-              if (kDebugMode) {
-                // URLs and descriptions may contain the Host's token.
-                debugPrint(
-                  '[webview] resource: code=${error.errorCode} '
-                  'type=${error.errorType?.name ?? 'unknown'} mainFrame=${error.isForMainFrame}',
-                );
-              }
-              if (error.isForMainFrame ?? true) {
-                _set(() {
-                  _loading = false;
-                  _error = error.description;
-                });
-              }
-            },
-          ),
+            }
+          },
         ),
-        // Before the first load: Android only injects a channel on load.
-        if (widget.dshWeb && (widget.openTarget != null || widget.link != null))
-          controller.addJavaScriptChannel('DshAppOpen', onMessageReceived: _onOpened),
-        if (widget.dshWeb && widget.link != null)
-          controller.addJavaScriptChannel('DshAppCompose', onMessageReceived: (m) => widget.link?._composed(m.message)),
-        if (widget.dshWeb && widget.onSession != null)
-          controller.addJavaScriptChannel('DshAppState', onMessageReceived: _onState),
-        // Whether DSH Web's own sidebar drawer covers the page (the seat
-        // marker steps aside while it does).
-        if (widget.dshWeb)
-          controller.addJavaScriptChannel(
-            'DshAppSidebar',
-            onMessageReceived: (message) {
-              if (mounted && !_gone && controller == _controller) _onSidebar(message);
-            },
-          ),
-      ].map((f) => f.catchError((_) {})),
-    );
-    if (!mounted || controller != _controller) return;
+      ),
+      // Before the first load: Android only injects a channel on load.
+      if (widget.dshWeb && (widget.openTarget != null || widget.link != null)) channel('DshAppOpen', _onOpened),
+      if (widget.dshWeb && widget.link != null) channel('DshAppCompose', (m) => widget.link?._composed(m.message)),
+      if (widget.dshWeb && widget.onSession != null) channel('DshAppState', _onState),
+      if (widget.dshWeb) channel('DshAppSidebar', _onSidebar),
+    ]);
+    if (!current()) return;
     // After the navigation delegate: the guard wraps the client it set.
     await _guard.attach(controller, dark: _dark, textZoom: _textZoom);
-    if (!mounted || controller != _controller) return;
-    await controller.loadRequest(widget.url).catchError((_) {});
+    if (!current()) return;
+    await _load(controller);
   }
 
-  void _onRendererGone(bool crashed) {
-    if (_gone || !mounted) return;
+  Future<void> _load(WebViewController controller) async {
+    try {
+      await controller.loadRequest(widget.url);
+    } catch (_) {
+      // Platform rejection precedes onPageStarted, so no resource error
+      // will arrive. The exception may include the complete launch URL.
+      if (!mounted || _gone || controller != _controller) return;
+      setState(() {
+        _loading = false;
+        _error = '';
+      });
+    }
+  }
+
+  void _closePage() {
     _files.invalidate();
     setState(() {
       _gone = true;
       _loading = false;
     });
+  }
+
+  void _onRendererGone(bool crashed) {
+    if (_gone || !mounted) return;
+    _closePage();
     // The dead WebView leaves the tree this frame; then it is destroyed.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_guard.destroy());
@@ -1190,7 +1219,7 @@ class _WebViewPageState extends State<WebViewPage> {
                         padding.right,
                         insets.layerBottom + shrink,
                       ),
-                      child: _LoadError(detail: error, onRetry: () => unawaited(_controller.loadRequest(widget.url))),
+                      child: _LoadError(detail: error, onRetry: () => unawaited(_load(_controller))),
                     ),
                   ),
                 ),

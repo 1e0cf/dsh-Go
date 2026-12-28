@@ -92,6 +92,9 @@ class RemoteHostSession {
   final RemoteNetworkDiagnostics? networkDiagnostics;
   final Future<RemoteNetworkDiagnostics> Function()? inspectNetwork;
 
+  // A probe can finish after reconnect. Only callers on this tunnel share it.
+  Future<bool>? _probing;
+
   // Generic transfer support is not evidence of file receipt support.
   bool _hasIssuedReceipt = false;
 
@@ -164,7 +167,6 @@ class RemoteTunnelCarrier extends DshCarrier
   RemoteHostSession? _session;
   Future<RemoteHostSession>? _opening;
   Timer? _health;
-  Future<bool>? _probing;
   bool _closed = false;
   RemoteFailure? _lastFailure;
   final StreamController<RemoteFailure> _failures = StreamController.broadcast();
@@ -361,7 +363,7 @@ class RemoteTunnelCarrier extends DshCarrier
     final session = _session;
     if (session == null) return Future.value(true);
     session.rpc.channel.checkControlHealth();
-    return _probing ??= _check(session, timeout ?? healthTimeout).whenComplete(() => _probing = null);
+    return session._probing ??= _check(session, timeout ?? healthTimeout).whenComplete(() => session._probing = null);
   }
 
   Future<bool> _check(RemoteHostSession session, Duration timeout) async {

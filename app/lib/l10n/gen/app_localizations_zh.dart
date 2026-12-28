@@ -6319,6 +6319,15 @@ class L10nZh extends L10n {
   String get chatFailedSubmission => '未送达 · 已保留';
 
   @override
+  String get chatDiscardSubmission => '丢弃';
+
+  @override
+  String get chatDiscardSubmissionTitle => '丢弃这条未送达的消息？';
+
+  @override
+  String get chatDiscardSubmissionBody => '只会移除本机保留的副本，不会撤回主机已收到的消息。';
+
+  @override
   String get chatEditFailedSubmission => '编辑后重发';
 
   @override
@@ -16809,6 +16818,12 @@ class L10nZh extends L10n {
 
   @override
   String get hubPermissionPhoneConfirm => '手机操控确认';
+
+  @override
+  String get hubStartNewChat => '启动时打开新对话';
+
+  @override
+  String get hubStartNewChatHint => '仅影响原生 DSH 对话。已有对话和草稿会保留。';
 
   @override
   String get hubQueueDuringTurn => '生成中默认排队发送';

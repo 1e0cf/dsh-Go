@@ -490,6 +490,7 @@ void main() {
       h.peer.carrier.promptError = null;
       expect(await h.chat.send(_text), isTrue);
       expect(h.peer.carrier.prompts.map((r) => r['requestId']), [first, first]);
+      h.dispose();
     });
   }
 
@@ -513,6 +514,7 @@ void main() {
       expect(await h.chat.send(_text), isTrue);
       expect(h.peer.carrier.prompts.last['requestId'], isNot(first));
       expect(h.counts, [UsageCount.turns, UsageCount.turns]);
+      h.dispose();
     });
   }
 
@@ -555,23 +557,26 @@ void main() {
     expect(h.state.error, isNull);
     expect(h.counts, [UsageCount.turns]);
     expect(_added(before), isEmpty);
+    h.dispose();
   });
 
-  testWidgets('local prompt accepted but follow silent: recover only the missing echo, never resend', (tester) async {
-    final h = await _Harness.start(tester, selected: HostRef.local);
-    final carrier = h.peer.carrier;
-    final generation = h.peer.client.mux.generation;
-    expect(await h.chat.send(_text), isTrue);
-    carrier.storedPrompt = carrier.prompts.single['requestId']! as String;
-    expect(h.state.pending.single.requestId, carrier.storedPrompt);
-    await tester.pump(const Duration(seconds: 12));
-    await h.flush(tester);
-    expect(h.state.pending, isEmpty);
-    expect(h.state.items.whereType<UserChatItem>().single.requestId, carrier.storedPrompt);
-    expect(carrier.follows, hasLength(2));
-    expect(carrier.prompts, hasLength(1));
-    expect(h.peer.client.mux.generation, same(generation));
-  });
+  for (final host in [HostRef.local, _relay, _ssh]) {
+    testWidgets('silent follow on ${host.kind}: recover only the missing echo, never resend', (tester) async {
+      final h = await _Harness.start(tester, selected: host);
+      final carrier = h.peer.carrier;
+      final generation = h.peer.client.mux.generation;
+      expect(await h.chat.send(_text), isTrue);
+      carrier.storedPrompt = carrier.prompts.single['requestId']! as String;
+      expect(h.state.pending.single.requestId, carrier.storedPrompt);
+      await tester.pump(const Duration(seconds: 12));
+      await h.flush(tester);
+      expect(h.state.pending, isEmpty);
+      expect(h.state.items.whereType<UserChatItem>().single.requestId, carrier.storedPrompt);
+      expect(carrier.follows, hasLength(2));
+      expect(carrier.prompts, hasLength(1));
+      expect(h.peer.client.mux.generation, same(generation));
+    });
+  }
 
   testWidgets('a later local echo does not cancel or postpone the earlier missing echo check', (tester) async {
     final h = await _Harness.start(tester, selected: HostRef.local);
@@ -589,18 +594,20 @@ void main() {
     expect(carrier.prompts, hasLength(2));
   });
 
-  testWidgets('a normal local echo needs no extra projection or follow', (tester) async {
-    final h = await _Harness.start(tester, selected: HostRef.local);
-    final carrier = h.peer.carrier;
-    final before = carrier.argsOf('session/projections').length;
-    expect(await h.chat.send(_text), isTrue);
-    carrier.emit('user/message', _message(carrier.prompts.single['requestId']! as String));
-    await h.flush(tester);
-    await tester.pump(const Duration(seconds: 12));
-    expect(h.state.pending, isEmpty);
-    expect(carrier.argsOf('session/projections'), hasLength(before));
-    expect(carrier.follows, hasLength(1));
-  });
+  for (final host in [HostRef.local, _relay, _ssh]) {
+    testWidgets('a normal echo on ${host.kind} needs no extra projection or follow', (tester) async {
+      final h = await _Harness.start(tester, selected: host);
+      final carrier = h.peer.carrier;
+      final before = carrier.argsOf('session/projections').length;
+      expect(await h.chat.send(_text), isTrue);
+      carrier.emit('user/message', _message(carrier.prompts.single['requestId']! as String));
+      await h.flush(tester);
+      await tester.pump(const Duration(seconds: 12));
+      expect(h.state.pending, isEmpty);
+      expect(carrier.argsOf('session/projections'), hasLength(before));
+      expect(carrier.follows, hasLength(1));
+    });
+  }
 
   testWidgets('empty input and normal success keep their original results and logging', (tester) async {
     final h = await _Harness.start(tester);
@@ -613,6 +620,7 @@ void main() {
     expect(h.state.error, isNull);
     expect(h.counts, [UsageCount.turns]);
     expect(_added(before), isEmpty);
+    h.dispose();
   });
 
   testWidgets('unsynchronized refusal and virtual sync deadline do not invent RPC failures', (tester) async {

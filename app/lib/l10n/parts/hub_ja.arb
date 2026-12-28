@@ -184,6 +184,8 @@
   "hubThemeLightDark": "ライト / ダーク",
   "hubPermissionPhone": "スマホ",
   "hubPermissionPhoneConfirm": "スマホ操作の確認",
+  "hubStartNewChat": "起動時に新しいチャットを開く",
+  "hubStartNewChatHint": "標準の DSH チャットにのみ適用されます。既存のチャットや下書きは保持されます。",
   "hubQueueDuringTurn": "生成中は送信をキューに追加",
   "hubQueueDuringTurnHint": "DSH では現在の応答が終わってから送信します。オフの場合は割り込みます。送信ボタンの長押しで今回だけ変更できます。",
   "hubHardwareEnterSends": "外付けキーボードの Enter で送信",

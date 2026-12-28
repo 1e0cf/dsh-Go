@@ -136,6 +136,14 @@ void _environment(StringBuffer b, DiagnosticsSnapshot s) {
       '${st.directEngineFallbackReason == null ? '' : ' · 回退 ${st.directEngineFallbackReason}'}',
     )
     ..writeln('- 引擎地址：${st.baseUrl ?? '—'}（token 不回传）');
+  if (st.lastAutoRestart case final restart?) {
+    final at = DateTime.fromMillisecondsSinceEpoch(restart['at']!);
+    b.writeln(
+      '- 最近一次自动重启安排（本进程） ${_time(at)} · 退出码 ${restart['exitCode']}'
+      '${restart['upSeconds'] == null ? '' : ' · 已运行 ${restart['upSeconds']} 秒'}'
+      ' · 10 分钟内第 ${restart['attempt']} 次 · 等待 ${restart['delaySeconds']} 秒',
+    );
+  }
   if (st.error case final error? when error.isNotEmpty) b.writeln('- 最近错误：$error');
   if (st.networkBlocked) b.writeln('- 系统限制联网：${_time(st.networkBlockedAt ?? s.at)} 起');
   b

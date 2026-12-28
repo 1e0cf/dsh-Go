@@ -1035,6 +1035,12 @@ abstract final class Spots {
     title: (l) => l.hubInterfaceHome,
     keywords: (l) => l.searchKwUiMode,
   );
+  static final startNewChat = SettingSpot(
+    'start-new-chat',
+    page: SettingsPageId.interface,
+    title: (l) => l.hubStartNewChat,
+    keywords: (l) => l.hubStartNewChatHint,
+  );
   static final queueDuringTurn = SettingSpot(
     'queue-during-turn',
     page: SettingsPageId.interface,
@@ -1519,6 +1525,7 @@ final _rows = <SettingSpot>[
   Spots.workshop,
   Spots.slimMode,
   Spots.uiMode,
+  Spots.startNewChat,
   Spots.queueDuringTurn,
   Spots.hardwareEnterSends,
   Spots.composerShortcut,

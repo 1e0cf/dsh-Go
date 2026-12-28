@@ -85,7 +85,7 @@ In a new chat, `/` can show skills recently read on this connection for the same
 
 Type `/` in the composer for commands, or `@` to reference a file or another chat. Common commands:
 
-- `/compact`: compact earlier turns to free up context.
+- `/compact`: compact earlier turns to free up context. When context is nearly full, the usage sheet shows the command it will run. It prefers a no-argument `/acompact` registered by the host.
 - `/export`: export this chat's full history as a ZIP to share or save to Downloads.
 - `/plan`: enter or leave Plan mode.
 - `/goal`: set or view the goal for a long-running task.
@@ -104,6 +104,8 @@ In a DSH chat, sending a message during a reply defaults to **Steer**. Turn this
 - **Queue**: sends after this turn finishes
 
 Steered and queued messages sit at the bottom of the chat where you can **Send now**, **Steer instead** or **Undo** back into the composer. When the composer is empty during a reply, Send becomes Stop; stopping lets queued messages start the next turn. If a turn fails, tap **Continue** or **Retry** when available. If the original attachment is unavailable, attach it again before sending. When a file search cannot read some folders, the step notes that results may be **Incomplete**.
+
+If an undelivered message was kept, choose **Edit and resend** or **Discard**. Discard removes that local copy only. It leaves the current draft and any message the host already received intact.
 
 ## Timeline (task tree and mid-run controls)
 

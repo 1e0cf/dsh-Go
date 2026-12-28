@@ -684,6 +684,7 @@ class RelayAccountState {
 class RelayAccountController extends AsyncNotifier<RelayAccountState> {
   RelayLoginSession? _login;
   int _epoch = 0;
+  int _hostRead = 0;
 
   RelayBackend get _backend => ref.read(relayBackendProvider);
 
@@ -721,6 +722,7 @@ class RelayAccountController extends AsyncNotifier<RelayAccountState> {
   }
 
   Future<void> _signedOut(int epoch, RelayBackend backend) async {
+    _hostRead++;
     state = AsyncData(
       _now.copyWith(user: () => null, hosts: const [], loggingIn: false, loginUrl: () => null, refreshing: false),
     );
@@ -822,15 +824,18 @@ class RelayAccountController extends AsyncNotifier<RelayAccountState> {
     if (!_now.signedIn) return;
     final backend = _backend;
     final epoch = _epoch;
+    // A manual check or a removal can overtake an automatic presence read.
+    final read = ++_hostRead;
+    bool current() => read == _hostRead && _isCurrent(epoch, backend);
     state = AsyncData(_now.copyWith(refreshing: true));
     try {
       final hosts = await backend.listHosts(refresh: true);
-      if (!_isCurrent(epoch, backend)) return;
+      if (!current()) return;
       state = AsyncData(_now.copyWith(hosts: hosts, hostsFailed: false, refreshing: false, error: () => null));
     } catch (_) {
-      if (!_isCurrent(epoch, backend)) return;
+      if (!current()) return;
       await recheck();
-      if (_isCurrent(epoch, backend)) state = AsyncData(_now.copyWith(refreshing: false, hostsFailed: true));
+      if (current()) state = AsyncData(_now.copyWith(refreshing: false, hostsFailed: true));
     }
   }
 

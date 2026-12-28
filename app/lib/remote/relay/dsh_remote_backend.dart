@@ -88,6 +88,8 @@ class DshRemoteRelayBackend
 
   /// Last listing, so [connectHost] gets the full `RemoteHost` back.
   final Map<String, remote.RemoteHost> _hosts = {};
+  int _nextListing = 0;
+  int _appliedListing = 0;
 
   /// Fingerprints the person confirmed in the UI, by Host id. A first connect
   /// pins only a key whose fingerprint is exactly the one they saw.
@@ -150,15 +152,25 @@ class DshRemoteRelayBackend
   }
 
   @override
-  Future<void> logout() => _map(() => account.logout());
+  Future<void> logout() => _map(() async {
+    await account.logout();
+    _appliedListing = ++_nextListing;
+    _hosts.clear();
+    _approved.clear();
+  });
 
   @override
   Future<List<RelayHost>> listHosts({bool refresh = false}) => _map(() async {
+    final read = ++_nextListing;
     final hosts = await account.listHosts();
-    _hosts
-      ..clear()
-      ..addEntries(hosts.map((h) => MapEntry(h.id, h)));
-    return [for (final h in hosts) _host(h)];
+    // A slow presence poll can finish after a manual refresh or a removal.
+    if (read > _appliedListing) {
+      _appliedListing = read;
+      _hosts
+        ..clear()
+        ..addEntries(hosts.map((h) => MapEntry(h.id, h)));
+    }
+    return [for (final h in _hosts.values) _host(h)];
   });
 
   @override
@@ -177,6 +189,7 @@ class DshRemoteRelayBackend
   Future<void> removeHost(RelayHost host) async {
     try {
       await account.removeHost(host.id);
+      _appliedListing = ++_nextListing;
       _hosts.remove(host.id);
       _approved.remove(host.id);
     } on remote.RemoteConnectException catch (e) {

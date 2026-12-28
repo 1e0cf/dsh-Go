@@ -6347,6 +6347,15 @@ class L10nKo extends L10n {
   String get chatFailedSubmission => '전송 실패 · 입력 유지됨';
 
   @override
+  String get chatDiscardSubmission => '버리기';
+
+  @override
+  String get chatDiscardSubmissionTitle => '전송되지 않은 메시지를 버릴까요?';
+
+  @override
+  String get chatDiscardSubmissionBody => '이 기기에 보관된 사본만 삭제합니다. 호스트가 이미 받은 메시지는 그대로 유지됩니다.';
+
+  @override
   String get chatEditFailedSubmission => '수정 후 다시 보내기';
 
   @override
@@ -16877,6 +16886,12 @@ class L10nKo extends L10n {
 
   @override
   String get hubPermissionPhoneConfirm => '휴대폰 제어 확인';
+
+  @override
+  String get hubStartNewChat => '시작할 때 새 대화 열기';
+
+  @override
+  String get hubStartNewChatHint => '기본 DSH 대화에만 적용됩니다. 기존 대화와 초안은 유지됩니다.';
 
   @override
   String get hubQueueDuringTurn => '생성 중에는 메시지 전송 대기';

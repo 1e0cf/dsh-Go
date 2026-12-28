@@ -65,6 +65,8 @@ JAVA_HOME=/path/to/jdk tooling/ohos/check-arkts.sh --sdk /path/to/ohos-sdk/linux
 ```
 
 - 这个 HAP 的 `compileSdkType` 是 OpenHarmony。加上签名就能装到华为手机上运行（上面的测试包就是这样来的），但上架应用市场要用 Command Line Tools 走 HarmonyOS 分支重打。
+- 构建 HAP 时由 `build-profile.json5` 开启 `useNormalizedOHMUrl`。hvigor 同时生成 `pkgContextInfo.json` 和规范化的入口记录，`check-arkts.sh` 在解包后检查两者。调试证书需要其他包名时，请先改源码的 `AppScope/app.json5` 再重新构建，手改成品的 `module.json` 不会更新编译产物。
+- 用 `tooling/ohos/build-hap.sh` 或 CI 编译 Dart 时会传 `--dart-define=DSH_OHOS_BUILD=true`，避免把报告 Linux 的鸿蒙引擎当作桌面应用，凭据走 `dsh/secrets`。
 - `entry/build-profile.json5` 的 `ignoreResourcePattern` 不能删：restool 默认丢掉所有以点开头的文件，运行时清单里有 180 个，缺一个安装就失败。
 - 用的是 OpenHarmony 分支，公开 SDK 只有这个。HMS 才有的 API 靠 `--hms-stubs` 的非官方声明编过调用方；设备上用的是系统自带的真 HMS，每项能力以真机结果为准，真 HMS SDK 没在这里编过。
 - 不带 `--full` 的 HAP 不能运行：没有原生库，没有 Dart 产物。

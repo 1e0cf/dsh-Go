@@ -120,6 +120,7 @@ void main() {
     Future<(RecordingLocalRuntime, ProviderContainer)> pump(
       WidgetTester tester, {
       LocalFootprint phone = roomyPhone,
+      LocalFootprint Function()? readPhone,
       RuntimeStatus status = missingStatus,
       VoidCallback? onRemote,
       bool choose = true,
@@ -133,7 +134,10 @@ void main() {
           home: RuntimeSetupPage(onDone: () {}, choose: choose, onRemote: onRemote),
           brightness: Brightness.light,
           prefs: prefs,
-          overrides: [localRuntimeProvider.overrideWith(() => runtime), footprint(phone)],
+          overrides: [
+            localRuntimeProvider.overrideWith(() => runtime),
+            localFootprintProvider.overrideWith((ref) async => readPhone?.call() ?? phone),
+          ],
         ),
       );
       await tester.pump();
@@ -218,6 +222,26 @@ void main() {
     testWidgets('short of storage says how much it needs', (tester) async {
       await pump(tester, phone: fullPhone, onRemote: () {});
       expect(find.text('存储空间不足，需要约 900 MB'), findsOneWidget);
+      expect(tester.getSemantics(find.byKey(_remote)), isSemantics(isSelected: true));
+    });
+
+    testWidgets('returning after freeing storage refreshes the warning and keeps a manual choice', (tester) async {
+      var phone = fullPhone;
+      await pump(tester, readPhone: () => phone, onRemote: () {});
+      expect(find.text('存储空间不足，需要约 900 MB'), findsOneWidget);
+      await tester.tap(find.byKey(_remote));
+      await tester.pump();
+      final change = tester.binding.handleAppLifecycleStateChanged;
+      change(AppLifecycleState.inactive);
+      change(AppLifecycleState.hidden);
+      change(AppLifecycleState.paused);
+      phone = roomyPhone;
+      change(AppLifecycleState.hidden);
+      change(AppLifecycleState.inactive);
+      change(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('存储约 750 MB · 内存约 300 MB'), findsOneWidget);
       expect(tester.getSemantics(find.byKey(_remote)), isSemantics(isSelected: true));
     });
 

@@ -6663,6 +6663,16 @@ class L10nEs extends L10n {
   String get chatFailedSubmission => 'Error · Texto conservado';
 
   @override
+  String get chatDiscardSubmission => 'Descartar';
+
+  @override
+  String get chatDiscardSubmissionTitle => '¿Descartar este mensaje no entregado?';
+
+  @override
+  String get chatDiscardSubmissionBody =>
+      'Solo se eliminará la copia local. Los mensajes que haya recibido el servidor se conservarán.';
+
+  @override
   String get chatEditFailedSubmission => 'Editar y reenviar';
 
   @override
@@ -17815,6 +17825,12 @@ class L10nEs extends L10n {
 
   @override
   String get hubPermissionPhoneConfirm => 'Confirmación de Control del teléfono';
+
+  @override
+  String get hubStartNewChat => 'Abrir un chat nuevo al iniciar';
+
+  @override
+  String get hubStartNewChatHint => 'Solo para chats nativos de DSH. Se conservan los chats y borradores existentes.';
 
   @override
   String get hubQueueDuringTurn => 'Poner mensajes en cola durante la generación';

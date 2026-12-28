@@ -137,8 +137,9 @@ internal fun computeIslandSupport(
     focusAllowed: Boolean,
     enabled: Boolean,
     posts: Boolean,
+    promotionPageAvailable: Boolean = false,
 ): Pair<Boolean, Boolean> {
-    val hasIsland = vendor in LiveActivity.ISLAND_VENDORS || focusAllowed || canPromote
+    val hasIsland = vendor in LiveActivity.ISLAND_VENDORS || focusAllowed || canPromote || promotionPageAvailable
     val shows = enabled && posts && (focusAllowed || canPromote)
     return hasIsland to shows
 }
@@ -161,6 +162,10 @@ internal fun buildApprovalActionPayload(
     "requestId" to requestId,
     "decision" to decision,
 )
+
+// ColorOS 16 replaces the live update's detail line with any non-empty subText.
+internal fun liveBadgeInBody(vendor: String?, sdk: Int): Boolean =
+    vendor == VendorSettings.OPPO && sdk >= Build.VERSION_CODES.BAKLAVA
 
 /** Header subText badge (`"+N"`) for concurrent runs/pending items when unlocked. */
 internal fun liveBadgeSubText(badgeCount: Int, locked: Boolean): String? =
@@ -369,8 +374,7 @@ object LiveActivity {
             islandAt = 0L
         }
         val canPost = canPromote(ctx)
-        val page = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
-            settingsIntent(ctx).resolveActivity(ctx.packageManager) != null
+        val page = promotionPageAvailable(ctx)
         val focusProtocol = XiaomiFocus.protocol(ctx)
         val focusAllowed = XiaomiFocus.allowed(ctx, fresh = fresh)
         val channelBlocked = !posts(ctx)
@@ -411,6 +415,7 @@ object LiveActivity {
         val (hasIsland, shows) = computeIslandSupport(
             vendor = VendorSettings.vendorOf(Build.MANUFACTURER, Build.BRAND),
             canPromote = canPost,
+            promotionPageAvailable = !canPost && promotionPageAvailable(ctx),
             focusAllowed = focusAllowed,
             enabled = enabled(ctx),
             posts = posts(ctx),
@@ -585,6 +590,10 @@ object LiveActivity {
 
     private fun enabled(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(K_ENABLED, true)
 
+    private fun promotionPageAvailable(ctx: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+            settingsIntent(ctx).resolveActivity(ctx.packageManager) != null
+
     private fun canPromote(ctx: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
         runCatching { nm(ctx).canPostPromotedNotifications() }.getOrDefault(false)
 
@@ -723,13 +732,14 @@ object LiveActivity {
         } else {
             c.text
         }
-        val badgeSubText = if (processingApproval) null else liveBadgeSubText(c.badgeCount, locked)
         val expandedBody = formatLiveExpandedBody(bodyText, c.badgeCount, locked, processingApproval)
+        val badgeInBody = liveBadgeInBody(VendorSettings.vendorOf(Build.MANUFACTURER, Build.BRAND), Build.VERSION.SDK_INT)
+        val badgeSubText = if (processingApproval || badgeInBody) null else liveBadgeSubText(c.badgeCount, locked)
         val builder = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_dsh)
             .setColor(color)
             .setContentTitle(PhoneNotificationMarker.label(c.title))
-            .setContentText(bodyText.ifEmpty { null })
+            .setContentText((if (badgeInBody) expandedBody else bodyText).ifEmpty { null })
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(if (c.busy) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)

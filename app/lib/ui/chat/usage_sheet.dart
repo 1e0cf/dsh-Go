@@ -73,7 +73,7 @@ Future<void> showUsageSheet(
   required String sessionId,
   ModelSelection? model,
   String? speed,
-  VoidCallback? onCompact,
+  ValueChanged<String>? onCompact,
 }) {
   return showAppSheet<void>(
     context,
@@ -96,7 +96,7 @@ Future<void> showUsageSheet(
 class UsageSheet extends ConsumerWidget {
   const UsageSheet({super.key, required this.sessionId, this.model, this.speed, this.onCompact});
 
-  final VoidCallback? onCompact;
+  final ValueChanged<String>? onCompact;
 
   final String sessionId;
   final ModelSelection? model;
@@ -110,12 +110,14 @@ class UsageSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final usage = ref.watch(sessionUsageProvider(sessionId));
-    final canCompact =
-        onCompact != null &&
-        usage.contextNearlyFull &&
-        ref
-            .watch(slashCommandsProvider(sessionId))
-            .any((c) => c.name == 'compact' && c.kind == SlashCommandKind.host && c.hint == null);
+    final commands = onCompact != null && usage.contextNearlyFull
+        ? ref.watch(slashCommandsProvider(sessionId))
+        : const <SlashCommand>[];
+    // The palette may synthesize /compact when the context is full. Prefer
+    // the Host's explicit alternative, never a skill or plugin of that name.
+    final compact = const ['acompact', 'compact'].where((name) {
+      return commands.any((c) => c.name == name && c.kind == SlashCommandKind.host && !c.takesInput);
+    }).firstOrNull;
     final pricing = model == null ? null : knownPricing['${model!.provider}/${model!.model}'];
     final subscription = Subscription.fromWire(model?.provider);
     return SafeArea(
@@ -129,14 +131,14 @@ class UsageSheet extends ConsumerWidget {
             SheetTitleBar(l10n.activityUsage),
             SessionUsageSections(usage: usage, pricing: pricing, speed: speed, sheet: true, margin: _margin),
             const SizedBox(height: 16),
-            if (canCompact)
+            if (compact != null)
               TextButton.icon(
                 key: const ValueKey('usage-compact'),
                 icon: const Icon(AppIcons.compact),
-                label: Text('${l10n.stateCompactLabel} /compact'),
+                label: Text('${l10n.stateCompactLabel} /$compact'),
                 onPressed: () {
                   Navigator.pop(context);
-                  onCompact!();
+                  onCompact!('/$compact');
                 },
               ),
             if (subscription == null)

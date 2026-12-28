@@ -484,7 +484,7 @@ if [ "$MODE" = release ] && [ -f "$ABC_TEXT" ]; then
   python3 -I - "$ABC_TEXT" <<'PY_PASTEBOARD' || IDENTITY_RC=$?
 import re, sys
 text = open(sys.argv[1], errors="replace").read()
-functions = re.findall(r'^\.function [^\n]*\.util\.PasteboardUtils\.[^\n]*\{\n.*?^\}\n', text, re.M | re.S)
+functions = re.findall(r'^\.function [^\n]*\.util\.PasteboardUtils&[^\s#]*\.[^\n]*\{\n.*?^\}\n', text, re.M | re.S)
 settled = sum(len(re.findall(r'lda\.str ""\n\s*sta (v\d+)\n\s*lda v\d+\n\s*callarg1 0x[0-9a-f]+, \1\n', body)) for body in functions)
 if settled != 3:
     sys.exit(f"check-arkts: PasteboardUtils has {settled} resolve('') exits in the HAP's bytecode, not the prepared 3")
@@ -495,7 +495,7 @@ PY_PASTEBOARD
 import collections, re, sys
 text = open(sys.argv[1], errors="replace").read()
 def body(name):
-    found = re.findall(r'^\.function [^\n]*\.plugin\.PlatformPlugin\.#[^\n#]*#' + name + r'\([^\n]*\{\n.*?^\}\n', text, re.M | re.S)
+    found = re.findall(r'^\.function [^\n]*\.plugin\.PlatformPlugin&[^\s#]*\.#[^\n#]*#' + name + r'\([^\n]*\{\n.*?^\}\n', text, re.M | re.S)
     if len(found) != 1:
         sys.exit(f"check-arkts: {len(found)} PlatformPlugin {name} functions in the HAP's bytecode, not 1")
     return found[0]
@@ -561,14 +561,17 @@ missing = []
 if os.path.exists(abc_text):
     with open(abc_text, errors="replace") as f:
         records = set(re.findall(r"^\.record (\S+)", f.read(), re.M))
-    bundle = zipfile.ZipFile(hap).read("module.json")
-    bundle = json.loads(bundle)["app"]["bundleName"]
+    with zipfile.ZipFile(hap) as archive:
+        packages = json.loads(archive.read("pkgContextInfo.json")) if "pkgContextInfo.json" in archive.namelist() else {}
+    entry = packages.get("entry", {})
+    if entry.get("packageName") != "entry" or entry.get("entryPath") != "src/main/":
+        tool_errors.append(("CHECK_ENTRY", "pkgContextInfo.json must map entry to src/main/"))
     root = os.path.join(project, "entry/src/main")
     for base, _, names in os.walk(os.path.join(root, "ets")):
         for name in names:
             if name.endswith(".ets"):
                 rel = os.path.relpath(os.path.join(base, name), root)
-                if f"{bundle}.entry.{rel[:-4].replace(os.sep, '.')}" not in records:
+                if f"&entry.src.main.{rel[:-4].replace(os.sep, '.')}&" not in records:
                     missing.append("entry/src/main/" + rel)
 
 own = lambda d: d[0].startswith("entry/")

@@ -46,9 +46,8 @@ class LocalWebScreen extends ConsumerWidget {
     final phoneLayout = ref.watch(settingsProvider.select((s) => s.webPhoneLayout));
     if (status.isRunning) {
       return WebViewPage(
-        // A restart issues a new token, and the layout switch applies on
-        // load: rebuild the WebView for either.
-        key: ValueKey((status.token, phoneLayout)),
+        // A replacement listener can move ports without rotating its token.
+        key: ValueKey((status.baseUrl, status.token, phoneLayout)),
         url: localWebUri(status.baseUrl!, status.token!),
         title: context.l10n.webTitle,
         subtitle: context.l10n.commonThisPhone,

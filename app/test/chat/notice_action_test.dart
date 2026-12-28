@@ -97,6 +97,26 @@ void main() {
       expect(harness.controllers['s1']!.sent, isEmpty);
     });
   }
+  testWidgets('discarding a failed copy while running keeps the new draft and never withdraws', (tester) async {
+    final failed = PendingPrompt(requestId: 'lost', text: 'unsent', time: DateTime(2026), failureSeq: 7);
+    final harness = await mount(tester, ChatState(loading: false, running: true, items: [notice()], pending: [failed]));
+    await tester.enterText(find.byType(TextField), 'new draft');
+    await tester.pump();
+    await tester.tap(find.text('丢弃'));
+    await pumpFrames(tester, 4);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await pumpFrames(tester, 4);
+    expect(find.text('unsent'), findsOneWidget);
+    await tester.tap(find.text('丢弃'));
+    await pumpFrames(tester, 4);
+    await tester.tap(find.widgetWithText(FilledButton, '丢弃'));
+    await pumpFrames(tester, 8);
+    expect(find.text('未送达 · 已保留'), findsNothing);
+    expect(harness.controllers['s1']!.withdrawn, isEmpty);
+    expect(harness.controllers['s1']!.sent, isEmpty);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'new draft');
+  });
+
   testWidgets('a failed submission stays editable with attachments without overwriting a newer draft', (tester) async {
     final image = DraftAttachment.sniff('saved.png', tinyPng);
     final failed = PendingPrompt(

@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:dsh_app/ui/common/app_sheet.dart';
 import 'package:dsh_app/state/balance_state.dart';
 import 'package:dsh_app/state/chat_state.dart';
+import 'package:dsh_app/state/commands_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/state/usage_state.dart';
@@ -439,6 +440,28 @@ void main() {
       expect(chat.commandLines, ['/compact']);
       expect(chat.sent, isEmpty);
     });
+
+    for (final (name, hint, command) in [
+      ('acompact', null, '/acompact'),
+      ('acompact', 'arguments', '/compact'),
+      ('acp', null, '/compact'),
+    ]) {
+      testWidgets('usage shows the exact supported recovery command: $name ($hint)', (tester) async {
+        final harness = ChatHarness(
+          session: 's1',
+          hostCommands: [SlashCommand(name: name, label: name, description: '', hint: hint)],
+          usage: fullContext().usage,
+        );
+        await pumpChat(tester, harness);
+        await _openUsageSheet(tester);
+        final button = find.byKey(const ValueKey('usage-compact'));
+        expect(find.descendant(of: button, matching: find.textContaining(command)), findsOneWidget);
+        await tester.tap(button);
+        await pumpFrames(tester, 8);
+        expect(harness.controllers['s1']!.commandLines, [command]);
+        expect(harness.controllers['s1']!.sent, isEmpty);
+      });
+    }
 
     testWidgets('full context can compact from usage without losing a draft', (tester) async {
       final harness = fullContext();

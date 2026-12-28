@@ -6582,6 +6582,16 @@ class L10nEn extends L10n {
   String get chatFailedSubmission => 'Failed · Input kept';
 
   @override
+  String get chatDiscardSubmission => 'Discard';
+
+  @override
+  String get chatDiscardSubmissionTitle => 'Discard this undelivered message?';
+
+  @override
+  String get chatDiscardSubmissionBody =>
+      'Only the copy on this device will be removed. Messages received by the host stay there.';
+
+  @override
   String get chatEditFailedSubmission => 'Edit and resend';
 
   @override
@@ -17602,6 +17612,12 @@ class L10nEn extends L10n {
 
   @override
   String get hubPermissionPhoneConfirm => 'Phone control confirmation';
+
+  @override
+  String get hubStartNewChat => 'Start a new chat on launch';
+
+  @override
+  String get hubStartNewChatHint => 'Applies to native DSH chats. Existing chats and drafts are kept.';
 
   @override
   String get hubQueueDuringTurn => 'Queue messages while generating';
