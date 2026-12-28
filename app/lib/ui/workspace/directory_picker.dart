@@ -151,7 +151,6 @@ class _DirectoryLocationsSheetState extends ConsumerState<DirectoryLocationsShee
     DirectoryLevel? initialLevel,
     DshClient? initialOwner,
     Object? initialError,
-    String? createParent,
   }) async {
     if (_busy) return;
     final navigator = Navigator.of(context);
@@ -163,7 +162,6 @@ class _DirectoryLocationsSheetState extends ConsumerState<DirectoryLocationsShee
         initialLevel: initialLevel,
         initialOwner: initialOwner,
         initialError: initialError,
-        createParent: createParent,
       ),
       onRouteChanged: widget.onRouteChanged,
     );
@@ -188,17 +186,10 @@ class _DirectoryLocationsSheetState extends ConsumerState<DirectoryLocationsShee
     setState(() => _busy = true);
     DirectoryLevel? level;
     Object? error;
-    String? createParent;
     try {
       level = await client.browseDirectory(path);
     } catch (e) {
       error = e;
-      if (!conn.isLocal &&
-          client.canCreateDirectories &&
-          e is DshRemoteException &&
-          e.code == WorkspaceErrors.unreadable) {
-        createParent = await _missingChildParent(conn, path);
-      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -209,7 +200,7 @@ class _DirectoryLocationsSheetState extends ConsumerState<DirectoryLocationsShee
       Navigator.of(context).pop(path);
       return;
     }
-    await _browse(path, initialLevel: level, initialOwner: client, initialError: error, createParent: createParent);
+    await _browse(path, initialLevel: level, initialOwner: client, initialError: error);
   }
 
   @override
@@ -384,7 +375,6 @@ class DirectoryBrowserPage extends ConsumerStatefulWidget {
     this.initialLevel,
     this.initialOwner,
     this.initialError,
-    this.createParent,
   });
 
   /// Folder to open first; null opens the host's home folder.
@@ -394,7 +384,6 @@ class DirectoryBrowserPage extends ConsumerStatefulWidget {
   final DirectoryLevel? initialLevel;
   final DshClient? initialOwner;
   final Object? initialError;
-  final String? createParent;
 
   @override
   ConsumerState<DirectoryBrowserPage> createState() => _DirectoryBrowserPageState();
@@ -404,6 +393,7 @@ class _DirectoryBrowserPageState extends ConsumerState<DirectoryBrowserPage> {
   DirectoryLevel? _level;
   DshClient? _levelOwner;
   Object? _error;
+  String? _createParent;
   bool _busy = false;
   bool _pickingSystem = false;
   bool _showHidden = false;
@@ -420,7 +410,7 @@ class _DirectoryBrowserPageState extends ConsumerState<DirectoryBrowserPage> {
       _level = widget.initialLevel;
       _levelOwner = widget.initialOwner;
     } else if (widget.initialError != null) {
-      _error = widget.initialError;
+      unawaited(_showOpenError(widget.initialError!));
     } else {
       unawaited(_open(widget.start, record: false));
     }
@@ -428,10 +418,31 @@ class _DirectoryBrowserPageState extends ConsumerState<DirectoryBrowserPage> {
 
   void _toast(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
 
+  // A retry can observe a new parent listing or different write permissions.
+  Future<void> _showOpenError(Object error) async {
+    final conn = ref.read(activeConnectionProvider).value;
+    final path = widget.start;
+    String? parent;
+    if (error is DshRemoteException &&
+        error.code == WorkspaceErrors.unreadable &&
+        path != null &&
+        conn != null &&
+        conn.client == widget.initialOwner &&
+        !conn.isLocal &&
+        conn.client.canCreateDirectories) {
+      parent = await _missingChildParent(conn, path);
+    }
+    if (!mounted) return;
+    setState(() {
+      _error = error;
+      _createParent = parent;
+    });
+  }
+
   /// Lists [path]; keeps the current level on screen until it arrives.
   Future<void> _open(String? path, {bool record = true}) async {
     final client = _client;
-    if (client == null) return setState(() => _error = const DshTransportException('not connected'));
+    if (client == null) return _showOpenError(const DshTransportException('not connected'));
     if (_busy) return;
     setState(() => _busy = true);
     var launchSystemPicker = false;
@@ -450,7 +461,7 @@ class _DirectoryBrowserPageState extends ConsumerState<DirectoryBrowserPage> {
       if (_level == null) {
         final current = ref.read(activeConnectionProvider).value;
         launchSystemPicker = identical(current?.client, client) && _canUseSystemPickerFallback(e, current);
-        setState(() => _error = e);
+        await _showOpenError(e);
       } else {
         _toast(workspaceErrorText(e));
       }
@@ -535,9 +546,9 @@ class _DirectoryBrowserPageState extends ConsumerState<DirectoryBrowserPage> {
     final level = _level;
     final title = level == null ? l10n.remoteDirectoryPickerTitle : levelTitle(level, local: local);
     final confirmLabel = widget.confirmLabel ?? l10n.remoteDirectoryChoose;
-    final createParent = widget.createParent;
+    final createParent = _createParent;
     final start = widget.start;
-    final canOfferCreation = level == null && _error == widget.initialError && conn?.client == widget.initialOwner;
+    final canOfferCreation = level == null && conn?.client == widget.initialOwner;
     final canCreate =
         conn != null &&
         level != null &&

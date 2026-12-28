@@ -518,11 +518,14 @@ void main() {
         expect(host.argsOf('workspace/create'), isEmpty);
         expect(host.argsOf('directoryPicker/createDirectory'), isEmpty);
         final create = find.text('创建「new-app」');
-        if (!supported) {
-          expect(create, findsNothing);
-          expect(find.text('重试'), findsOneWidget);
-          return;
-        }
+        expect(create, supported ? findsOneWidget : findsNothing);
+        // Retrying must use the new listing, even when the parent was
+        // initially read-only or the previous error was a different object.
+        host.createByPath['/root/code'] = true;
+        await tester.tap(find.text('重试'));
+        await _settle(tester);
+        expect(create, findsOneWidget);
+        expect(host.argsOf('directoryPicker/createDirectory'), isEmpty);
         await tester.tap(create);
         await _settle(tester);
         expect(host.argsOf('directoryPicker/createDirectory').single, {'path': '/root/code', 'name': 'new-app'});
