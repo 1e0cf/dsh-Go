@@ -886,13 +886,15 @@ class ChatController extends Notifier<ChatState> {
   /// Deduplicated and bounded; only an applied fresh snapshot is success.
   Future<bool> resync() {
     if (_resyncFuture case final existing?) return existing;
+    // A lost host link has no client to follow: retry the link itself rather
+    // than leaving this action inert until the app is restarted.
+    final host = ref.read(activeHostProvider);
+    if (!host.isLocal) ref.read(remoteConnectionProvider(host).notifier).retry();
     final client = _client;
     if (client == null) return Future.value(false);
     final owner = ref;
     final attempt = _resyncOwner = Object();
     state = state.copyWith(resyncing: true);
-    final host = ref.read(activeHostProvider);
-    if (!host.isLocal) ref.read(remoteConnectionProvider(host).notifier).retry();
     _listen(client, ref.read(runPulseProvider(sessionId)));
     final listener = _listenOwner;
     if (client.mux.state != DshConnectionState.connected) client.mux.reconnect();

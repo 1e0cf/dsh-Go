@@ -233,7 +233,19 @@ class SshHostLink implements HostLink {
       _emit(step);
     }
 
-    final existing = _transport;
+    var existing = _transport;
+    if (existing != null && !existing.isClosed) {
+      // A socket that outlived a phone reboot, a freeze or a network change
+      // can still look open while nothing travels over it. Ask the peer before
+      // reusing it; a silent transport is dropped and replaced below.
+      try {
+        await existing.ping(timeout: const Duration(seconds: 5));
+      } catch (_) {
+        if (identical(_transport, existing)) _clearTransport(existing);
+        existing = null;
+      }
+      _checkOpen();
+    }
     final SshTransport transport;
     SshSecrets? secrets;
     if (existing != null && !existing.isClosed) {
@@ -326,16 +338,20 @@ class SshHostLink implements HostLink {
             .then((channel) => channel.destroy())
             .timeout(tunnelProbeTimeout);
       } catch (e) {
+        final diagnostic = e is TimeoutException
+            ? HostLinkDiagnosticCode.sshTunnelTimedOut
+            : e is TunnelRefused
+            ? HostLinkDiagnosticCode.sshTunnelRefused
+            : HostLinkDiagnosticCode.sshTunnelFailed;
         throw HostLinkError(
           HostLinkErrorKind.tunnelFailed,
           appL10n.remoteErrDshPort,
           detail: '$e',
-          retryable: _config.dshMode == SshDshMode.managed,
-          diagnosticCode: e is TimeoutException
-              ? HostLinkDiagnosticCode.sshTunnelTimedOut
-              : e is TunnelRefused
-              ? HostLinkDiagnosticCode.sshTunnelRefused
-              : HostLinkDiagnosticCode.sshTunnelFailed,
+          // A timed-out or dropped probe is transient in either host mode;
+          // only a refused port means nothing is listening there at all.
+          retryable:
+              _config.dshMode == SshDshMode.managed || diagnostic != HostLinkDiagnosticCode.sshTunnelRefused,
+          diagnosticCode: diagnostic,
         );
       }
       _checkOpen();
@@ -406,12 +422,23 @@ class SshHostLink implements HostLink {
         HostLinkErrorKind.loginFailed,
         e.statusCode == 401 ? appL10n.remoteErrDshTokenRejected : appL10n.remoteErrDshSignIn,
         detail: e.statusCode == 401 ? null : '$e',
-        retryable: _config.dshMode == SshDshMode.managed && e.statusCode != 401,
+        retryable:
+            e.statusCode != 401 &&
+            (_config.dshMode == SshDshMode.managed ||
+                e.statusCode == 408 ||
+                e.statusCode == 429 ||
+                e.statusCode >= 500),
       );
     } on DshException catch (e) {
       throw HostLinkError(
         HostLinkErrorKind.tunnelFailed, appL10n.remoteErrDshTunnel, detail: '$e',
-        retryable: _config.dshMode == SshDshMode.managed,
+        // A login or WebSocket attempt that lost its transport is transient in
+        // either host mode; the recovery loop is bounded.
+        retryable:
+            _config.dshMode == SshDshMode.managed ||
+            e is DshTransportException ||
+            e is DshCarrierLostException ||
+            e is DshCarrierRefusedException,
       );
     }
     if (_closed) {
