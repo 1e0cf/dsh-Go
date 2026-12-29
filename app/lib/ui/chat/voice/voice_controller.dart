@@ -1,8 +1,8 @@
-// Composer voice input. In the explicit host-recognizer mode on a Host that
-// serves the voice-messages plugin, a recording is uploaded as a long voice
-// message (`submitVoiceMessage`) and transcribed on the Host; a terminal
-// failure stays a client-visible notice and never wakes the agent. Other
-// modes use dictation: automatic mode uses DeepSeek's recognizer when someone
+// Composer voice input. When the host's explicit voice path setting is the
+// custom plugin path, a recording is uploaded as a long voice message
+// (`submitVoiceMessage`) and transcribed on the Host; a terminal failure stays
+// a client-visible notice and never wakes the agent. The default path uses
+// dictation: automatic mode uses DeepSeek's recognizer when someone
 // can pay for it (the signed-in account or the API key: speech/voice_cloud.dart),
 // then the engine's voice model when it is ready (the on-device SenseVoice
 // model, voice settings); otherwise the system
@@ -84,6 +84,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     required this.client,
     this.allowRemote,
     this.voiceSessionId,
+    this.voicePath,
     Object? Function()? inputOwner,
     Future<VoiceMode> Function()? mode,
     bool Function()? modelReady,
@@ -129,6 +130,11 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
   /// The DSH session receiving a server-side voice message upload. Null for
   /// non-session dictation (external agent chats, companion, pets, tavern).
   final String? Function()? voiceSessionId;
+
+  /// The explicit [VoicePath] choice for the active host. Null (or standard)
+  /// keeps the default recognition path; custom selects the host plugin path
+  /// with no automatic fallback.
+  final Future<VoicePath> Function()? voicePath;
 
   bool _allowed(DshClient client) => !client.isRemote || allowRemote?.call(client) == true;
 
@@ -176,9 +182,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
   _VoiceTarget? _target;
   DshClient? _probedClient;
   MuxGeneration? _probedGeneration;
-  DshClient? _voiceMessagesProbedClient;
-  MuxGeneration? _voiceMessagesProbedGeneration;
-  bool _voiceMessagesSupported = false;
+  VoicePath _currentPath = VoicePath.standard;
   Future<void>? _refreshing;
   Future<void>? _cancelling;
   int _catalogProbe = 0;
@@ -199,6 +203,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
   String? _runSessionId;
   bool _voiceMessageRun = false;
   String? _activeVoiceJobId;
+  DshHttpAbort? _voiceUploadAbort;
   StreamSubscription<VoiceEvent>? _events;
   Timer? _finalTimeout;
 
@@ -215,19 +220,21 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
   bool get holding => _holding;
   VoiceEngine? get engine => _engine;
   bool get engineReady => _caps.recorder && (_catalog?.current(client()) ?? false);
-  bool get _voiceMessagesReady {
+  bool get _customVoiceReady {
+    if (_currentPath != VoicePath.custom) return false;
     final c = client();
     return c != null &&
-        _voiceMessagesSupported &&
         _caps.recorder &&
+        c.supportsVoiceMessages &&
         _allowed(c) &&
         voiceSessionId?.call() != null;
   }
   bool get available =>
-      _caps.recognizer ||
-      engineReady ||
-      _voiceMessagesReady ||
-      (_caps.recorder && _cloud != null && (_cloudLikely?.call() ?? false));
+      _currentPath == VoicePath.custom
+          ? _customVoiceReady
+          : _caps.recognizer ||
+                engineReady ||
+                (_caps.recorder && _cloud != null && (_cloudLikely?.call() ?? false));
 
   bool _current(int operation) => !_disposed && active && operation == _operation;
   // Phone recognition belongs to the draft, not its Host transport. Starting
@@ -265,42 +272,31 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     // fallback and explicit Engine mode probe on demand, including on ROMs
     // that report a system service which fails as soon as it is called.
     if (!caps.recognizer && caps.recorder) await _readCatalog(c, generation);
-    if (caps.recorder && c != null && _allowed(c)) await _probeVoiceMessages(c, generation);
+    if (voicePath != null) await _readPath();
     if (!_disposed) notifyListeners();
   }
 
-  /// Probes the optional server-side voice-messages plugin once per Host
-  /// client generation. Only the HTTP carrier (local/SSH) can reach its exact
-  /// routes; a relay carrier and an older Host keep the legacy speech path.
-  Future<void> _probeVoiceMessages(DshClient? c, MuxGeneration? generation) async {
-    if (c == null || !identical(client(), c) || !identical(c.mux.generation, generation)) return;
-    if (_voiceMessagesSupported &&
-        identical(_voiceMessagesProbedClient, c) &&
-        identical(_voiceMessagesProbedGeneration, generation)) {
-      return;
+  /// Read the explicit per-host path choice; the default is the standard path.
+  Future<VoicePath> _readPath() async {
+    final read = voicePath;
+    if (read == null) {
+      _currentPath = VoicePath.standard;
+      return VoicePath.standard;
     }
-    _voiceMessagesProbedClient = c;
-    _voiceMessagesProbedGeneration = generation;
-    var supported = false;
-    if (c.supportsVoiceMessages) {
-      try {
-        supported = await c.voiceMessagesAvailable();
-      } catch (_) {
-        supported = false;
-      }
+    try {
+      _currentPath = await read();
+    } catch (_) {
+      // Keep the last known choice for this run.
     }
-    if (_disposed || !identical(client(), c) || !identical(c.mux.generation, generation)) return;
-    if (_voiceMessagesSupported != supported) {
-      _voiceMessagesSupported = supported;
-      notifyListeners();
-    }
+    return _currentPath;
   }
 
   /// Whether this run can upload a voice message to the connected Host.
-  bool _canSendVoiceMessage(DshClient? c) {
-    if (!_voiceMessagesSupported || !_caps.recorder) return false;
+  /// Requires the explicit custom path; there is no automatic fallback.
+  bool _canSendCustomVoice(DshClient? c) {
+    if (_currentPath != VoicePath.custom || !_caps.recorder) return false;
     if (c == null || !identical(c, client()) || !identical(c.mux.generation, _runGeneration)) return false;
-    if (!_allowed(c) || _runSessionId == null) return false;
+    if (!_allowed(c) || !c.supportsVoiceMessages || _runSessionId == null) return false;
     return voiceSessionId?.call() == _runSessionId;
   }
 
@@ -396,6 +392,27 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
       );
       return;
     }
+    final path = await _readPath();
+    if (!_current(operation)) return;
+    if (!_hostCurrent) {
+      await cancel();
+      return;
+    }
+    if (path == VoicePath.custom) {
+      await refresh();
+      if (!_current(operation)) return;
+      if (!_hostCurrent) {
+        await cancel();
+        return;
+      }
+      if (!_canSendCustomVoice(_runClient)) {
+        _finish();
+        _say(VoiceMessage(appL10n.voiceRemoteUnavailable, change: true));
+        return;
+      }
+      await _startVoiceMessageRecorder(operation);
+      return;
+    }
     final VoiceMode mode;
     try {
       mode = await _mode();
@@ -412,10 +429,6 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     if (!_current(operation)) return;
     if (!_hostCurrent) {
       await cancel();
-      return;
-    }
-    if (_runMode == VoiceMode.engine && _canSendVoiceMessage(_runClient)) {
-      await _startVoiceMessageRecorder(operation);
       return;
     }
     // A cloud recognizer first: DeepSeek's in automatic mode when someone pays for it.
@@ -583,7 +596,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     if (!_current(operation) || _phase != VoicePhase.starting) return;
-    if (!_hostCurrent || !_canSendVoiceMessage(_runClient)) {
+    if (!_hostCurrent || !_canSendCustomVoice(_runClient)) {
       await cancel();
       return;
     }
@@ -594,6 +607,8 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _transcribeVoiceMessage(int operation) async {
     final c = _runClient;
     final sessionId = _runSessionId;
+    final uploadAbort = DshHttpAbort();
+    _voiceUploadAbort = uploadAbort;
     Uint8List? wav;
     try {
       wav = await bridge.stop();
@@ -605,7 +620,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     if (!_current(operation)) return;
-    if (c == null || !_canSendVoiceMessage(c) || sessionId == null) {
+    if (c == null || !_canSendCustomVoice(c) || sessionId == null) {
       _finish();
       _say(VoiceMessage(appL10n.commonEngineUnreachable));
       return;
@@ -616,12 +631,25 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     try {
-      final job = await c.submitVoiceMessage(sessionId: sessionId, audio: wav, name: 'voice-message.wav');
+      final job = await c.submitVoiceMessage(
+        sessionId: sessionId,
+        audio: wav,
+        name: 'voice-message.wav',
+        abort: uploadAbort,
+      );
       if (!_current(operation)) return;
       if (!job.terminal) {
         _activeVoiceJobId = job.voiceId;
         await _waitVoiceMessage(operation, c, job.voiceId);
       }
+    } on DshHttpException catch (error) {
+      if (!_current(operation)) return;
+      _finish();
+      _say(VoiceMessage(
+        error.statusCode == 404 ? appL10n.voiceRemoteUnavailable : appL10n.chatVoiceTranscriptionFailed,
+        change: true,
+      ));
+      return;
     } catch (_) {
       if (!_current(operation)) return;
       _finish();
@@ -639,7 +667,14 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
       if (!identical(client(), c) || !identical(c.mux.generation, _runGeneration)) return;
       try {
         final job = await c.voiceMessageJob(voiceId);
-        if (job == null || job.terminal) return;
+        if (job == null) {
+          if (_current(operation)) {
+            _finish();
+            _say(VoiceMessage(appL10n.voiceRemoteUnavailable, change: true));
+          }
+          return;
+        }
+        if (job.terminal) return;
         failures = 0;
       } catch (_) {
         failures++;
@@ -876,6 +911,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     if (_phase == VoicePhase.listening) Feel.moment(Haptic.micOff, Cue.micOff);
     _restoreDraft();
     if (_voiceMessageRun && _phase == VoicePhase.transcribing) {
+      _voiceUploadAbort?.abort();
       final client = _runClient;
       final voiceId = _activeVoiceJobId;
       if (client != null && voiceId != null) {
@@ -1003,6 +1039,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     _runSessionId = null;
     _voiceMessageRun = false;
     _activeVoiceJobId = null;
+    _voiceUploadAbort = null;
     _finalTimeout?.cancel();
     _finalTimeout = null;
     unawaited(_events?.cancel());

@@ -123,28 +123,6 @@ extension VoiceMessagesApi on DshClient {
   /// (A relay carrier cannot; the feature stays unavailable there.)
   bool get supportsVoiceMessages => _voiceHttp != null;
 
-  /// Probes whether the connected Host serves the voice-messages plugin.
-  /// Only an HTTP 200 `{ok: true}` envelope counts; a 404 from an older Host
-  /// (or any refusal) leaves the caller on the legacy speech path.
-  Future<bool> voiceMessagesAvailable({Duration timeout = const Duration(seconds: 5)}) async {
-    final http = _voiceHttp;
-    if (http == null) return false;
-    try {
-      final response = await http.connection.get(
-        '$_voiceMessagesBase/list',
-        query: const {'limit': '1'},
-        followRedirects: false,
-        timeout: timeout,
-        maxResponseBytes: 64 * 1024,
-      );
-      if (response.statusCode != 200) return false;
-      final envelope = asMap(tryDecodeJson(response.text));
-      return envelope?['ok'] == true;
-    } on Object {
-      return false;
-    }
-  }
-
   /// Uploads one original audio recording (any ffmpeg-decodable format; the
   /// app records canonical 16 kHz mono PCM16 WAV) and returns its queued job.
   /// The exact original bytes are persisted by the Host before transcription

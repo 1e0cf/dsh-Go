@@ -38068,6 +38068,27 @@ class L10nZh extends L10n {
   String get voiceCloudModelHelper => '例如 whisper-1、FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voicePathSection => '语音消息';
+
+  @override
+  String get voicePathDefault => '默认路径';
+
+  @override
+  String get voicePathCustom => '自定义插件';
+
+  @override
+  String get voicePathDefaultHint => '按上面的识别方式识别，并把文字填入输入框';
+
+  @override
+  String get voicePathCustomHint => '把录音作为长语音消息上传，由主机识别后发到当前对话';
+
+  @override
+  String get voicePathFooter => '选择在这台主机上发送语音消息的方式。自定义插件路径不会回退到默认路径。';
+
+  @override
+  String get voicePathUnavailable => '这台主机不支持自定义插件路径';
+
+  @override
   String get voiceScribeReadFailed => '没能读取语音设置，请重试。';
 
   @override

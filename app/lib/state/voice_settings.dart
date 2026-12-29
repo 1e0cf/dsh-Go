@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +12,14 @@ import 'hosts_state.dart';
 /// the API key); [cloud]: an OpenAI-compatible service set up in 设置 › 语音; auto
 /// uses DeepSeek's when someone can pay for it, else as before.
 enum VoiceMode { auto, deepseek, system, engine, cloud }
+
+/// How a recorded voice message is sent for the active host.
+///
+/// [standard] is the default: the chosen [VoiceMode] recognizes the recording
+/// and inserts text into the composer (or the cloud/system path). [custom]
+/// sends the recording to the host's voice-messages plugin as a long voice
+/// message and never falls back to [standard].
+enum VoicePath { standard, custom }
 
 /// Remote hosts whose DSH engine can recognize speech for this phone.
 ///
@@ -154,3 +164,75 @@ class VoiceSettingsController extends Notifier<VoiceMode> {
 }
 
 final voiceSettingsProvider = NotifierProvider<VoiceSettingsController, VoiceMode>(VoiceSettingsController.new);
+
+/// Hosts whose DSH connection exposes the shared HTTP channel where the
+/// voice-messages plugin routes live. A Remote Relay host has a fixed RPC
+/// allow-list and stays on the default path.
+bool supportsCustomVoicePath(HostKind kind) => kind == HostKind.local || kind == HostKind.ssh;
+
+/// Explicit per-host voice message path. The default is [VoicePath.standard];
+/// [VoicePath.custom] is stored only for the hosts the person picked, never
+/// inferred from what a host happens to support.
+class VoicePathController extends Notifier<VoicePath> {
+  static const preferenceKey = 'voice_message_path_custom_hosts';
+  late Future<void> _loaded;
+  final Set<String> _customHosts = {};
+  ProviderSubscription<HostRef>? _hostChanges;
+
+  @override
+  VoicePath build() {
+    _loaded = _load();
+    return VoicePath.standard;
+  }
+
+  Future<void> _load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted) return;
+      final raw = prefs.getString(preferenceKey);
+      if (raw != null) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) _customHosts.addAll(decoded.whereType<String>());
+      }
+      _syncHost();
+      _hostChanges ??= ref.listen(activeHostProvider, (_, _) => _syncHost(), weak: true);
+    } catch (_) {
+      // Unreadable preferences: the standard path for this run.
+    }
+  }
+
+  void _syncHost() {
+    if (!ref.mounted) return;
+    final host = ref.read(activeHostProvider);
+    final next = _customHosts.contains(host.encode()) ? VoicePath.custom : VoicePath.standard;
+    if (state != next) state = next;
+  }
+
+  Future<VoicePath> ready() async {
+    await _loaded;
+    return ref.mounted ? state : VoicePath.standard;
+  }
+
+  Future<void> setPath(VoicePath path) async {
+    await _loaded;
+    if (!ref.mounted) return;
+    final host = ref.read(activeHostProvider);
+    if (path == VoicePath.custom) {
+      _customHosts.add(host.encode());
+    } else {
+      _customHosts.remove(host.encode());
+    }
+    state = path;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hosts = _customHosts.toList()..sort();
+      await prefs.setString(preferenceKey, jsonEncode(hosts));
+    } catch (_) {
+      // Kept for this run only.
+    }
+  }
+
+  bool isCustomFor(HostRef host) => _customHosts.contains(host.encode());
+}
+
+final voicePathProvider = NotifierProvider<VoicePathController, VoicePath>(VoicePathController.new);

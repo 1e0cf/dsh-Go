@@ -41906,6 +41906,29 @@ class L10nRu extends L10n {
   String get voiceCloudModelHelper => 'Например, whisper-1 или FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voicePathSection => 'Голосовые сообщения';
+
+  @override
+  String get voicePathDefault => 'Обычный путь';
+
+  @override
+  String get voicePathCustom => 'Свой плагин';
+
+  @override
+  String get voicePathDefaultHint => 'Использовать выбранный способ распознавания и вставлять текст в поле ввода';
+
+  @override
+  String get voicePathCustomHint =>
+      'Отправлять запись как длинное голосовое сообщение; хост распознает её и опубликует в этом чате';
+
+  @override
+  String get voicePathFooter =>
+      'Выберите, как отправлять голосовые сообщения на этом хосте. Свой плагин не переключается на обычный путь.';
+
+  @override
+  String get voicePathUnavailable => 'На этом хосте свой плагин недоступен';
+
+  @override
   String get voiceScribeReadFailed => 'Не удалось загрузить настройки голоса. Повторите попытку.';
 
   @override

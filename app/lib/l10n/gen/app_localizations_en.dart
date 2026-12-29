@@ -39924,6 +39924,29 @@ class L10nEn extends L10n {
   String get voiceCloudModelHelper => 'For example whisper-1 or FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voicePathSection => 'Voice messages';
+
+  @override
+  String get voicePathDefault => 'Default path';
+
+  @override
+  String get voicePathCustom => 'Custom plugin';
+
+  @override
+  String get voicePathDefaultHint => 'Use the selected recognition method and insert the transcript into the message';
+
+  @override
+  String get voicePathCustomHint =>
+      'Upload the recording as a long voice message; the host transcribes it and posts it to this chat';
+
+  @override
+  String get voicePathFooter =>
+      'Choose how voice messages are sent on this host. The custom plugin path never falls back to the default path.';
+
+  @override
+  String get voicePathUnavailable => 'The custom plugin path isn’t available on this host';
+
+  @override
   String get voiceScribeReadFailed => 'Could not read voice settings. Retry.';
 
   @override

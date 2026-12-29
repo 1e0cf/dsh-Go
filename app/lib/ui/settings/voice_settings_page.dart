@@ -34,6 +34,16 @@ String voiceModeLabel(L10n l10n, VoiceMode mode) => switch (mode) {
   VoiceMode.cloud => l10n.voiceModeCloud,
 };
 
+String voicePathLabel(L10n l10n, VoicePath path) => switch (path) {
+  VoicePath.standard => l10n.voicePathDefault,
+  VoicePath.custom => l10n.voicePathCustom,
+};
+
+String voicePathHint(L10n l10n, VoicePath path) => switch (path) {
+  VoicePath.standard => l10n.voicePathDefaultHint,
+  VoicePath.custom => l10n.voicePathCustomHint,
+};
+
 /// The 朗读 voice in a few words, for its row.
 String speechVoiceLabel(L10n l10n, CompanionVoiceSettings? voice) => switch (voice) {
   null => '',
@@ -150,6 +160,9 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
     final host = remote ? ref.watch(activeConnectionProvider).asData?.value : null;
     final stored = ref.watch(voiceSettingsProvider);
     final settings = ref.read(voiceSettingsProvider.notifier);
+    final path = ref.watch(voicePathProvider);
+    final pathSettings = ref.read(voicePathProvider.notifier);
+    final customPathAvailable = supportsCustomVoicePath(activeHost.kind);
     final catalog = host != null ? ref.watch(remoteSpeechCatalogProvider).asData?.value : null;
     final ready = catalog?.selected?.usable == true;
     final VoiceMode? selected;
@@ -226,6 +239,29 @@ class _VoiceSettingsPageState extends ConsumerState<VoiceSettingsPage> {
                   onTap: remote && mode == VoiceMode.engine && !ready
                       ? null
                       : () => unawaited(settings.setMode(mode, remote: host?.client)),
+                ),
+              ),
+          ],
+        ),
+        SettingsSection(
+          title: l10n.voicePathSection,
+          footer: Text(customPathAvailable ? l10n.voicePathFooter : l10n.voicePathUnavailable),
+          children: [
+            for (final option in VoicePath.values)
+              Semantics(
+                checked: path == option,
+                inMutuallyExclusiveGroup: true,
+                child: SettingsTile(
+                  key: ValueKey('voice-path-${option.name}'),
+                  title: voicePathLabel(l10n, option),
+                  subtitle: voicePathHint(l10n, option),
+                  trailing: SizedBox.square(
+                    dimension: 32,
+                    child: Icon(path == option ? AppIcons.radioOn : AppIcons.radioOff, size: 24),
+                  ),
+                  onTap: option == VoicePath.custom && !customPathAvailable
+                      ? null
+                      : () => unawaited(pathSettings.setPath(option)),
                 ),
               ),
           ],

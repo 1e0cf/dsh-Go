@@ -78,5 +78,12 @@
   "voiceCloudSection": "Servicio de reconocimiento en la nube",
   "voiceCloudFooter": "Las grabaciones se envían a este servicio. La clave se guarda solo en este teléfono.",
   "voiceCloudBaseHelper": "Hasta /v1; la app solicitará …/audio/transcriptions",
-  "voiceCloudModelHelper": "Por ejemplo: whisper-1 o FunAudioLLM/SenseVoiceSmall"
+  "voiceCloudModelHelper": "Por ejemplo: whisper-1 o FunAudioLLM/SenseVoiceSmall",
+  "voicePathSection": "Mensajes de voz",
+  "voicePathDefault": "Ruta predeterminada",
+  "voicePathCustom": "Plugin personalizado",
+  "voicePathDefaultHint": "Usa el método de reconocimiento seleccionado e inserta la transcripción en el mensaje",
+  "voicePathCustomHint": "Sube la grabación como un mensaje de voz largo; el host la transcribe y la publica en este chat",
+  "voicePathFooter": "Elige cómo se envían los mensajes de voz en este host. La ruta del plugin personalizado nunca vuelve a la ruta predeterminada.",
+  "voicePathUnavailable": "La ruta del plugin personalizado no está disponible en este host"
 }

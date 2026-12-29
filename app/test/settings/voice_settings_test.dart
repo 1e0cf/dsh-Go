@@ -42,6 +42,61 @@ void main() {
     expect(await container.read(voiceSettingsProvider.notifier).ready(), VoiceMode.auto);
   });
 
+  test('voice message path is an explicit per-host choice defaulting to standard', () async {
+    SharedPreferences.setMockInitialValues({});
+    ProviderContainer forHost(HostRef host) => ProviderContainer(
+      overrides: [activeHostProvider.overrideWith(() => FixedActiveHost(host))],
+    );
+    final ssh = forHost(const HostRef.ssh('pc'));
+    addTearDown(ssh.dispose);
+    expect(await ssh.read(voicePathProvider.notifier).ready(), VoicePath.standard);
+    await ssh.read(voicePathProvider.notifier).setPath(VoicePath.custom);
+    expect(ssh.read(voicePathProvider), VoicePath.custom);
+    expect(await ssh.read(voicePathProvider.notifier).ready(), VoicePath.custom);
+
+    final local = forHost(HostRef.local);
+    addTearDown(local.dispose);
+    expect(await local.read(voicePathProvider.notifier).ready(), VoicePath.standard);
+
+    final restarted = forHost(const HostRef.ssh('pc'));
+    addTearDown(restarted.dispose);
+    expect(await restarted.read(voicePathProvider.notifier).ready(), VoicePath.custom);
+    await restarted.read(voicePathProvider.notifier).setPath(VoicePath.standard);
+    expect((await SharedPreferences.getInstance()).getString(VoicePathController.preferenceKey), isNot(contains('"pc"')));
+    expect(supportsCustomVoicePath(HostKind.local), isTrue);
+    expect(supportsCustomVoicePath(HostKind.ssh), isTrue);
+    expect(supportsCustomVoicePath(HostKind.relay), isFalse);
+  });
+
+  testWidgets('voice path setting is explicit on the voice settings page', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 2400);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      testApp(
+        const VoiceSettingsPage(),
+        overrides: [
+          activeHostProvider.overrideWith(() => FixedActiveHost(const HostRef.ssh('pc'))),
+          hostsProvider.overrideWith(FixedHosts.new),
+          voiceBridgeProvider.overrideWithValue(
+            FakeVoiceBridge(caps: const VoiceCapabilities(recognizer: true, recorder: true)),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('voice-path-standard')), findsOneWidget);
+    expect(find.byKey(const ValueKey('voice-path-custom')), findsOneWidget);
+    final container = ProviderScope.containerOf(tester.element(find.byType(VoiceSettingsPage)));
+    expect(container.read(voicePathProvider), VoicePath.standard);
+    await tester.ensureVisible(find.byKey(const ValueKey('voice-path-custom')));
+    await tester.tap(find.byKey(const ValueKey('voice-path-custom')));
+    await tester.pumpAndSettle();
+    expect(container.read(voicePathProvider), VoicePath.custom);
+    expect((await SharedPreferences.getInstance()).getString(VoicePathController.preferenceKey), isNotNull);
+  });
+
   group('语音模型 on HarmonyOS', () {
     final zh = lookupL10n(AppLocale.zhCN);
     Future<void> page(

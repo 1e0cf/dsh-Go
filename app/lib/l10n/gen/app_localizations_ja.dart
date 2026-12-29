@@ -38181,6 +38181,27 @@ class L10nJa extends L10n {
   String get voiceCloudModelHelper => '例：whisper-1、FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voicePathSection => '音声メッセージ';
+
+  @override
+  String get voicePathDefault => 'デフォルトの経路';
+
+  @override
+  String get voicePathCustom => 'カスタムプラグイン';
+
+  @override
+  String get voicePathDefaultHint => '上で選んだ認識方式を使い、文字起こしを入力欄へ挿入します';
+
+  @override
+  String get voicePathCustomHint => '録音を長い音声メッセージとしてアップロードし、ホストが認識してこのチャットへ投稿します';
+
+  @override
+  String get voicePathFooter => 'このホストで音声メッセージを送る方法を選びます。カスタムプラグインの経路がデフォルトへ切り替わることはありません。';
+
+  @override
+  String get voicePathUnavailable => 'このホストではカスタムプラグインの経路は利用できません';
+
+  @override
   String get voiceScribeReadFailed => '音声設定を読み込めませんでした。もう一度お試しください。';
 
   @override

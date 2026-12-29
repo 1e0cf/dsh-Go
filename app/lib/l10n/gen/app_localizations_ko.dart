@@ -38240,6 +38240,27 @@ class L10nKo extends L10n {
   String get voiceCloudModelHelper => '예: whisper-1, FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voicePathSection => '음성 메시지';
+
+  @override
+  String get voicePathDefault => '기본 경로';
+
+  @override
+  String get voicePathCustom => '사용자 플러그인';
+
+  @override
+  String get voicePathDefaultHint => '위에서 선택한 인식 방식으로 인식해 입력창에 글자를 넣어요';
+
+  @override
+  String get voicePathCustomHint => '녹음을 긴 음성 메시지로 업로드하면 호스트가 인식해 이 채팅에 게시해요';
+
+  @override
+  String get voicePathFooter => '이 호스트에서 음성 메시지를 보내는 방식을 선택하세요. 사용자 플러그인 경로는 기본 경로로 되돌아가지 않아요.';
+
+  @override
+  String get voicePathUnavailable => '이 호스트에서는 사용자 플러그인 경로를 사용할 수 없어요';
+
+  @override
   String get voiceScribeReadFailed => '음성 설정을 불러오지 못했어요. 다시 시도해 주세요.';
 
   @override

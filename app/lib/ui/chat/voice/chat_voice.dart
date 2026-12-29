@@ -38,6 +38,10 @@ VoiceInputController chatVoiceInput(
     bridge: ref.read(voiceBridgeProvider),
     allowRemote: ref.read(voiceSettingsProvider.notifier).allowsRemote,
     voiceSessionId: voiceSessionId,
+    voicePath: () async {
+      if (!mounted()) return VoicePath.standard;
+      return ref.read(voicePathProvider.notifier).ready();
+    },
     mode: () async {
       final mode = await ref.read(voiceSettingsProvider.notifier).ready();
       return mounted() && ref.read(harmonyLocalVoiceProvider) ? voiceModeOnHarmonyLocal(mode) : mode;
@@ -83,6 +87,10 @@ VoiceInputController chatVoiceInput(
     if (mounted() && isRemoteVoiceHostKind(ref.read(passiveActiveConnectionProvider)?.kind ?? HostKind.local)) {
       unawaited(voice.refreshAfterModelChange());
     }
+  });
+  // Changing the explicit voice message path updates the microphone choice.
+  ref.listenManual(voicePathProvider, (_, _) {
+    if (mounted()) unawaited(voice.refreshAfterModelChange());
   });
   return voice;
 }

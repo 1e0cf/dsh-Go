@@ -40595,6 +40595,30 @@ class L10nEs extends L10n {
   String get voiceCloudModelHelper => 'Por ejemplo: whisper-1 o FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voicePathSection => 'Mensajes de voz';
+
+  @override
+  String get voicePathDefault => 'Ruta predeterminada';
+
+  @override
+  String get voicePathCustom => 'Plugin personalizado';
+
+  @override
+  String get voicePathDefaultHint =>
+      'Usa el método de reconocimiento seleccionado e inserta la transcripción en el mensaje';
+
+  @override
+  String get voicePathCustomHint =>
+      'Sube la grabación como un mensaje de voz largo; el host la transcribe y la publica en este chat';
+
+  @override
+  String get voicePathFooter =>
+      'Elige cómo se envían los mensajes de voz en este host. La ruta del plugin personalizado nunca vuelve a la ruta predeterminada.';
+
+  @override
+  String get voicePathUnavailable => 'La ruta del plugin personalizado no está disponible en este host';
+
+  @override
   String get voiceScribeReadFailed => 'No se pudo leer la configuración de voz. Inténtalo de nuevo.';
 
   @override

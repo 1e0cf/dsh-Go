@@ -69157,6 +69157,48 @@ abstract class L10n {
   /// **'例如 whisper-1、FunAudioLLM/SenseVoiceSmall'**
   String get voiceCloudModelHelper;
 
+  /// No description provided for @voicePathSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音消息'**
+  String get voicePathSection;
+
+  /// No description provided for @voicePathDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认路径'**
+  String get voicePathDefault;
+
+  /// No description provided for @voicePathCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义插件'**
+  String get voicePathCustom;
+
+  /// No description provided for @voicePathDefaultHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按上面的识别方式识别，并把文字填入输入框'**
+  String get voicePathDefaultHint;
+
+  /// No description provided for @voicePathCustomHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'把录音作为长语音消息上传，由主机识别后发到当前对话'**
+  String get voicePathCustomHint;
+
+  /// No description provided for @voicePathFooter.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择在这台主机上发送语音消息的方式。自定义插件路径不会回退到默认路径。'**
+  String get voicePathFooter;
+
+  /// No description provided for @voicePathUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'这台主机不支持自定义插件路径'**
+  String get voicePathUnavailable;
+
   /// No description provided for @voiceScribeReadFailed.
   ///
   /// In zh, this message translates to:
