@@ -557,6 +557,7 @@ class ChatController extends Notifier<ChatState> {
   Completer<bool> _syncReady = Completer<bool>();
   Future<bool>? _resyncFuture;
   Object? _resyncOwner;
+  Timer? _syncWatchdog;
   bool _autoApprove = false;
   Set<String> _autoAnswered = const {};
   HostRef? _approvalHost;
@@ -653,6 +654,8 @@ class ChatController extends Notifier<ChatState> {
     _syncScope = Object();
     _resyncFuture = null;
     _resyncOwner = null;
+    _syncWatchdog?.cancel();
+    _syncWatchdog = null;
     // Kept a minute after the last screen leaves (a quick switch back reuses
     // it), and as long as a turn, an unechoed prompt or auto-approve still
     // needs the stream.
@@ -684,6 +687,7 @@ class ChatController extends Notifier<ChatState> {
       _finishUsageTurn(UsageOutcome.unknown);
       _followEpoch?.retire();
       if (!_syncReady.isCompleted) _syncReady.complete(false);
+      _syncWatchdog?.cancel();
       release?.cancel();
       _flush?.cancel();
       _flush = null;
@@ -752,6 +756,9 @@ class ChatController extends Notifier<ChatState> {
   /// How long the app may be out of sight before a running conversation on a
   /// remote host stops streaming tokens ([_quiet]).
   static const quietAfter = Duration(seconds: 30);
+  /// Upper bound on waiting for a follow snapshot before showing the lost
+  /// state instead of keeping the composer disabled indefinitely.
+  static const syncSnapshotTimeout = Duration(seconds: 30);
   Timer? _awayTimer;
   bool _awayLong = false;
 
@@ -826,6 +833,30 @@ class ChatController extends Notifier<ChatState> {
         clearConversationContinuation: true,
       );
     }
+    _armSyncWatchdog();
+  }
+
+  void _armSyncWatchdog() {
+    _syncWatchdog ??= Timer(syncSnapshotTimeout, _onSyncTimeout);
+  }
+
+  void _disarmSyncWatchdog() {
+    _syncWatchdog?.cancel();
+    _syncWatchdog = null;
+  }
+
+  void _onSyncTimeout() {
+    _syncWatchdog = null;
+    if (!ref.mounted || _synchronized || _watchEnded) return;
+    _listenOwner = Object();
+    _watchEnded = true;
+    _followEpoch?.retire();
+    _followEpoch = null;
+    _syncScope = Object();
+    _synchronized = false;
+    if (!_syncReady.isCompleted) _syncReady.complete(false);
+    unawaited(_sub?.cancel());
+    state = state.copyWith(syncing: true, streamLost: true, loading: false);
   }
 
   /// A first prompt may arrive immediately after session/create. Wait for the
@@ -860,6 +891,8 @@ class ChatController extends Notifier<ChatState> {
     final owner = ref;
     final attempt = _resyncOwner = Object();
     state = state.copyWith(resyncing: true);
+    final host = ref.read(activeHostProvider);
+    if (!host.isLocal) ref.read(remoteConnectionProvider(host).notifier).retry();
     _listen(client, ref.read(runPulseProvider(sessionId)));
     final listener = _listenOwner;
     if (client.mux.state != DshConnectionState.connected) client.mux.reconnect();
@@ -906,6 +939,7 @@ class ChatController extends Notifier<ChatState> {
     bool current() => owner.mounted && identical(listener, _listenOwner) && identical(client, _client);
     if (!_syncReady.isCompleted) _syncReady.complete(false);
     _syncReady = Completer<bool>();
+    _disarmSyncWatchdog();
     _markSyncing(building: building);
     unawaited(_sub?.cancel());
     // A new watch replays its own mux's pending requests. It cannot retract
@@ -947,6 +981,7 @@ class ChatController extends Notifier<ChatState> {
                 final generation = client.mux.generation;
                 if (generation == null || !identical(epoch.generation, generation)) return;
               }
+              _disarmSyncWatchdog();
             }
             _trackClock(event);
             pulse.observe(event, skew: _sameClock ? Duration.zero : _skew);

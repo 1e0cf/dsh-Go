@@ -112,6 +112,7 @@ class SshHostLink implements HostLink {
   Future<DshClient>? _recovery;
   bool _needsRelogin = false;
   bool _forceRestart = false;
+  bool _forceNewClient = false;
 
   SshHostConfig get config => _config;
 
@@ -387,7 +388,7 @@ class SshHostLink implements HostLink {
   Future<DshClient> _ensureClient(RemoteDshEndpoint endpoint, RemoteDshEndpoint? previous) async {
     final existing = _client;
     final sameServer = previous != null && previous.port == endpoint.port && previous.token == endpoint.token;
-    if (existing != null && sameServer && !_needsRelogin) {
+    if (existing != null && sameServer && !_needsRelogin && !_forceNewClient) {
       // Same process behind the same port: the cookie still works and the mux
       // reconnects through the forwarder by itself. Skip its backoff.
       existing.mux.reconnect();
@@ -418,6 +419,7 @@ class SshHostLink implements HostLink {
       throw StateError('link closed');
     }
     _needsRelogin = false;
+    _forceNewClient = false;
     _client = client;
     _watchMux(client);
     if (existing != null) {
@@ -437,21 +439,44 @@ class SshHostLink implements HostLink {
     });
   }
 
-  /// SSH answers but the mux cannot get through: reconnect if the DSH port
-  /// stops answering. Managed mode can replace a dead process; attach-only
-  /// reconnects to the same endpoint without starting anything.
+  /// Checks that the DSH client is actually usable, not only that the SSH
+  /// transport answers. A socket can still look connected while requests sent
+  /// on it no longer arrive, so a healthy endpoint gets a fresh mux generation
+  /// and an unhealthy one is rebuilt with a fresh login.
   Future<void> _probeDsh() async {
     final transport = _transport;
     final endpoint = _endpoint;
     if (transport == null || endpoint == null || !_status.isConnected) return;
-    try {
-      // A channel that opens after the timeout is still closed.
-      final probe = transport.openTunnel('127.0.0.1', endpoint.port).then((channel) => channel.destroy());
-      await probe.timeout(const Duration(seconds: 5));
-    } catch (_) {
-      if (!identical(transport, _transport)) return;
+    final client = _client;
+    if (client == null) return;
+    if (client.mux.state != DshConnectionState.connected) {
       _backoff.reset();
       _lostDsh(HostLinkError(HostLinkErrorKind.dshStartFailed, appL10n.remoteErrDshStopped, retryable: true));
+      return;
+    }
+    if (client.carrier is DshHttpCarrier) {
+      DshHealth health;
+      try {
+        health = await client.connection.checkHealth(timeout: const Duration(seconds: 4));
+      } catch (_) {
+        health = DshHealth.unreachable;
+      }
+      if (_closed ||
+          !identical(client, _client) ||
+          !identical(transport, _transport) ||
+          _status.phase != HostLinkPhase.connected) {
+        return;
+      }
+      if (health != DshHealth.ok) {
+        _backoff.reset();
+        _lostDsh(HostLinkError(HostLinkErrorKind.dshStartFailed, appL10n.remoteErrDshStopped, retryable: true));
+        return;
+      }
+    }
+    if (!_closed && identical(client, _client) && _status.phase == HostLinkPhase.connected) {
+      // Replace the WebSocket generation even though the probe answered: only
+      // a fresh follow stream can prove the old socket is still delivering.
+      client.mux.reconnect();
     }
   }
 
@@ -568,6 +593,7 @@ class SshHostLink implements HostLink {
   void _lostDsh(HostLinkError reason) {
     if (_closed || _recovery != null || _status.phase == HostLinkPhase.failed) return;
     if (_status.phase != HostLinkPhase.connected) return;
+    _forceNewClient = true;
     _teardownDsh();
     unawaited(_recover(reason).then((_) {}, onError: (_) {}));
   }
@@ -667,6 +693,12 @@ class SshHostLink implements HostLink {
                 diagnosticCode: HostLinkDiagnosticCode.sshKickProbeFailed,
               ),
             );
+            return;
+          }
+          // A live SSH transport does not prove that the DSH connection over
+          // it survived the freeze.
+          if (hasDsh) {
+            await _probeDsh();
           }
         }());
       case HostLinkPhase.reconnecting:
