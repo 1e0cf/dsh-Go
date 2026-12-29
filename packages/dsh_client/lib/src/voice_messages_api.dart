@@ -14,6 +14,7 @@ import 'connection.dart';
 import 'errors.dart';
 import 'json.dart';
 import 'models.dart' show FileAttachment;
+import 'session_api.dart';
 
 /// Why a queued voice message failed.
 class VoiceMessageFailure {
