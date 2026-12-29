@@ -88,6 +88,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
     for (final entry in (widget.existing?.headers ?? const <String, String>{}).entries)
       _HeaderDraft(entry.key, entry.value, locked: isReservedProviderHeader(entry.key)),
   ];
+  late bool _useSystemRole = widget.existing?.useSystemRole ?? false;
   bool _headersOpen = false;
 
   /// The provider being edited; set after a create whose key failed, so the
@@ -165,6 +166,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
     _baseUrl.text,
     _key.text,
     _api.name,
+    _useSystemRole,
     _headersSignature(),
     [for (final model in _models) model.toJson()],
   ]);
@@ -347,6 +349,9 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
       api: _api,
       baseUrl: _baseUrlForRequest(_baseUrl.text, _api),
       apiKey: key,
+      useSystemRole: _api == ProviderApi.anthropicMessages || _useSystemRole == (_editing?.useSystemRole ?? false)
+          ? null
+          : _useSystemRole,
       models: _models,
       headers: _headersForRequest(),
     );
@@ -368,6 +373,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
             defaults: _editing?.defaults ?? const ModelDefaults(),
             headers: draft.headers ?? _editing?.headers ?? const {},
             apiKeyEnv: _editing?.keyRef ?? deriveProviderKeyRef(id),
+            useSystemRole: draft.useSystemRole ?? _editing?.useSystemRole ?? false,
           );
         }
       });
@@ -498,6 +504,13 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
             ),
             SettingsSection(
               children: [
+                if (!anthropic)
+                  SettingsSwitchTile(
+                    title: l10n.engineProviderSystemRole,
+                    subtitle: l10n.engineProviderSystemRoleHint,
+                    value: _useSystemRole,
+                    onChanged: busy ? null : (value) => setState(() => _useSystemRole = value),
+                  ),
                 SettingsTile(
                   key: _fieldKeys[_F.headers],
                   title: l10n.engineProviderHeaders,

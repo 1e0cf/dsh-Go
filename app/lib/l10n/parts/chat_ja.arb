@@ -477,5 +477,9 @@
   "chatMarkRegion": "範囲を強調",
   "chatMarkRegionHint": "赤枠の辺または角をドラッグして調整します。画像全体が送信されます。",
   "chatPreviousPrompt": "前の質問に移動",
-  "chatIncompleteToolCall": "モデルは不完全なツール呼び出しの記号だけを返しました。回答を再生成できます。"
+  "chatIncompleteToolCall": "モデルは不完全なツール呼び出しの記号だけを返しました。回答を再生成できます。",
+  "chatFoldLongMessages": "長いメッセージを折りたたむ",
+  "chatFoldLongMessagesHint": "長い質問と完了した回答を折りたたみます。タップすると全文を表示します。",
+  "chatSandboxUnavailable": "サンドボックスが使えず、コマンドは未実行です",
+  "chatSandboxUnavailableHint": "現在のファイルポリシーではサンドボックスが必要ですが、このホストでは作成できません。承認だけでは隔離できません。ファイルツールの使用を依頼するか、対応ホストに切り替えてください。"
 }

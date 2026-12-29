@@ -1079,5 +1079,7 @@
   "botsTeamModeTurnOff": "关闭团队模式",
   "botsTeamModeOffDone": "已关闭团队模式，队友和任务都还在",
   "botsTeamModeFailed": "没切换成，请重试",
-  "botsTeamModeUnsupported": "这条连接还切换不了团队模式"
+  "botsTeamModeUnsupported": "这条连接还切换不了团队模式",
+  "botsPetAnimateIdle": "待机时持续播放动画",
+  "botsPetAnimateIdleHint": "悬浮像素宠物会一直播放待机动作，可能增加耗电。休眠和减弱动画不受影响。"
 }

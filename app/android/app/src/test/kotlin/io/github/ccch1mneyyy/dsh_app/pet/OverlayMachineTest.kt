@@ -232,6 +232,18 @@ class OverlayMachineTest {
         assertNull(m.takeAlert(t0 + 70))
     }
 
+    @Test fun aContinuousIdleLoopIsOptInAndKeepsSleepAndReducedMotionCalm() {
+        fun pushFor(state: String, loop: Boolean, reduce: Boolean = false) = PetPush.fromMap(
+            mapOf("state" to state, "animateIdle" to loop, "reduceMotion" to reduce), t0,
+        )
+        assertTrue(push("idle").calm)
+        assertFalse(pushFor("idle", true).calm)
+        assertFalse(pushFor("roam", true).calm)
+        assertTrue(pushFor("sleeping", true).calm)
+        assertTrue(pushFor("idle", true, reduce = true).calm)
+        assertFalse(pushFor("working", false).calm)
+    }
+
     @Test fun withFadeOffItStaysLitHoweverLongNothingGoesOn() {
         val m = ready().apply { alwaysShow = true }
         m.decide(t0)

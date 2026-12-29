@@ -3,8 +3,8 @@
 // the Quick Settings tile (routed by lib/ui/shell/system_entry_host.dart).
 //
 // The chat screen takes the head of the queue once its saved drafts are in
-// ([readyComposeProvider]). Pet screenshots and Android drops can target an existing
-// conversation. [mergeIntoDraft] fills the composer without sending.
+// ([readyComposeProvider]). Shared items, pet screenshots and Android drops
+// can target an existing conversation. [mergeIntoDraft] fills it without sending.
 
 import 'dart:async';
 import 'dart:convert';
@@ -47,7 +47,7 @@ class ComposeRequest {
       note = null,
       targetDraftKey = null;
 
-  /// A pet screenshot or Android drop can target the conversation open at intake.
+  /// A chosen share destination or the conversation open at screenshot/drop time.
   /// If the destination changed during intake, use a new draft.
   final String? targetDraftKey;
   final String text;
@@ -62,6 +62,15 @@ class ComposeRequest {
 
   /// Start dictation instead of showing the keyboard.
   final bool voice;
+
+  ComposeRequest forDraft(String key) => ComposeRequest(
+    text: text,
+    attachments: attachments,
+    problems: problems,
+    voice: voice,
+    note: note,
+    targetDraftKey: key,
+  );
 
   /// Reads a share's files (copied into the app cache by the native side)
   /// into attachments, then deletes the copies: the bytes live in the draft.

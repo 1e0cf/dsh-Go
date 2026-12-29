@@ -128,5 +128,7 @@
   "iosPetPipErrorClosed": "화면 속 화면이 닫혔어요",
   "iosPetPipErrorOther": "화면 속 화면이 중지되었어요({code})",
   "iosPetPipChoosePetHint": "펫 설정에서 선택해 주세요",
-  "iosPetPipReopen": "화면 속 화면 다시 준비"
+  "iosPetPipReopen": "화면 속 화면 다시 준비",
+  "iosPhoneLinkPickerHelp": "페어링 파일을 선택할 수 없나요?",
+  "iosPhoneLinkPickerHelpBody": "파일 앱의 ‘나의 iPhone’ 또는 ‘나의 iPad’ 아래 DSH Go 폴더에 페어링 파일을 복사하고 사본 이름을 pairingFile.plist로 지정하세요. 이 화면으로 돌아와 ‘마이그레이션’을 탭하세요. 마이그레이션이 완료되면 사본이 삭제됩니다."
 }

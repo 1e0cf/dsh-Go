@@ -446,5 +446,7 @@
   "botsTeamModeTurnOff": "チームモードをオフにする",
   "botsTeamModeOffDone": "チームモードをオフにしました（仲間とタスクは保持されます）",
   "botsTeamModeFailed": "切り替えできませんでした。もう一度お試しください",
-  "botsTeamModeUnsupported": "この接続ではまだチームモードを切り替えられません"
+  "botsTeamModeUnsupported": "この接続ではまだチームモードを切り替えられません",
+  "botsPetAnimateIdle": "待機アニメをループ",
+  "botsPetAnimateIdleHint": "フロート中のドット絵ペットが待機中も動き続けます。バッテリー消費が増える場合があります。睡眠や動きを減らす設定には影響しません。"
 }

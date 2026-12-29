@@ -128,5 +128,7 @@
   "iosPetPipErrorClosed": "Se cerró la imagen en imagen",
   "iosPetPipErrorOther": "Imagen en imagen se detuvo ({code})",
   "iosPetPipChoosePetHint": "Elige una en la configuración de mascotas",
-  "iosPetPipReopen": "Volver a preparar imagen en imagen"
+  "iosPetPipReopen": "Volver a preparar imagen en imagen",
+  "iosPhoneLinkPickerHelp": "¿No puedes seleccionar el archivo de emparejamiento?",
+  "iosPhoneLinkPickerHelpBody": "En Archivos, copia el archivo de emparejamiento en la carpeta DSH Go de «En mi iPhone» o «En mi iPad». Llama a la copia pairingFile.plist. Vuelve aquí y toca «Migrar». La copia se eliminará cuando la migración termine correctamente."
 }

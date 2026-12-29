@@ -6466,6 +6466,13 @@ class L10nRu extends L10n {
   String get botsTeamModeUnsupported => 'Это подключение ещё не поддерживает переключение режима команды';
 
   @override
+  String get botsPetAnimateIdle => 'Повторять анимацию ожидания';
+
+  @override
+  String get botsPetAnimateIdleHint =>
+      'Плавающий пиксельный питомец продолжает двигаться в покое. Это может увеличить расход батареи. Сон и уменьшение движения сохраняются.';
+
+  @override
   String get brandXiaomi => 'Xiaomi / Redmi';
 
   @override
@@ -8743,6 +8750,20 @@ class L10nRu extends L10n {
   @override
   String get chatIncompleteToolCall =>
       'Модель вернула только часть разметки вызова инструмента. Можно сгенерировать ответ заново.';
+
+  @override
+  String get chatFoldLongMessages => 'Сворачивать длинные сообщения';
+
+  @override
+  String get chatFoldLongMessagesHint =>
+      'Показывать начало длинных запросов и готовых ответов. Нажмите, чтобы прочитать целиком.';
+
+  @override
+  String get chatSandboxUnavailable => 'Нет доступной песочницы. Команда не выполнена';
+
+  @override
+  String get chatSandboxUnavailableHint =>
+      'Политика файлов требует песочницы, но этот хост не может её создать. Одобрение не обеспечивает изоляцию. Попросите ассистента использовать файловые инструменты или выберите хост с поддержкой песочницы.';
 
   @override
   String get commonCancel => 'Отмена';
@@ -14800,6 +14821,26 @@ class L10nRu extends L10n {
   String get engineActionCardsHint => 'Карточки рекомендаций под ответами';
 
   @override
+  String get engineProviderSystemRole => 'Использовать роль system';
+
+  @override
+  String get engineProviderSystemRoleHint => 'Для совместимых с OpenAI API, которые не принимают роль developer';
+
+  @override
+  String get engineUbuntuTools => 'Установка основных утилит Ubuntu';
+
+  @override
+  String get engineUbuntuToolsHint =>
+      'В новом терминале появится команда для установки curl, unzip, zstd, jq, less и file. Нажмите Enter для загрузки и установки.';
+
+  @override
+  String get engineExitUnconfirmed => 'Движок завершил работу по неизвестной причине';
+
+  @override
+  String get engineExitUnconfirmedHint =>
+      'Код выхода 0 не указывает на причину. Повторите попытку. Если это повторится, экспортируйте журналы в разделе «Диагностика».';
+
+  @override
   String get featuresCordisSubtitle => 'Динамические плагины · Очищаются при перезапуске движка';
 
   @override
@@ -18889,6 +18930,12 @@ class L10nRu extends L10n {
   String get themeApplyFontToUiAndTavern => 'Использовать этот шрифт в интерфейсе и Таверне';
 
   @override
+  String get hubSessionJumpByTurn => 'Перейти к ходу';
+
+  @override
+  String get hubSessionTurnNotFound => 'Запрос для этого хода не найден';
+
+  @override
   String get iosSaveToFiles => 'Сохранить в «Файлы»';
 
   @override
@@ -19320,6 +19367,13 @@ class L10nRu extends L10n {
 
   @override
   String get iosPetPipReopen => 'Снова подготовить «Картинку в картинке»';
+
+  @override
+  String get iosPhoneLinkPickerHelp => 'Не удаётся выбрать файл сопряжения?';
+
+  @override
+  String get iosPhoneLinkPickerHelpBody =>
+      'В приложении «Файлы» скопируйте файл сопряжения в папку DSH Go в разделе «На iPhone» или «На iPad». Назовите копию pairingFile.plist. Вернитесь сюда и нажмите «Перенести». После успешного переноса копия будет удалена.';
 
   @override
   String get launchScreenTitle => 'Экран запуска';
@@ -25052,6 +25106,16 @@ class L10nRu extends L10n {
   String get seamsDetailPage => 'Расширение карточки плагина';
 
   @override
+  String get seamsChatPages => 'Показывать веб-плагин в чатах';
+
+  @override
+  String get seamsChatPagesNote =>
+      'Скройте веб-элементы в чате и сведениях о нём. На других страницах плагин останется доступен.';
+
+  @override
+  String get seamsOpenPluginPages => 'Открыть страницы плагинов';
+
+  @override
   String get pluginsOperationHostChanged => 'Хост переключён — действие не выполнено';
 
   @override
@@ -29522,6 +29586,13 @@ class L10nRu extends L10n {
       'При следующем подключении сначала попробовать LAN или P2P. При неудаче перейти к Relay.';
 
   @override
+  String get remoteCellularRelay => 'Только Relay в мобильной сети';
+
+  @override
+  String get remoteCellularRelayHint =>
+      'При следующем подключении через мобильную сеть пропускать прямое соединение и TURN. В Wi-Fi и Ethernet сохранится автовыбор.';
+
+  @override
   String get remotePairEntry => 'Сопрячь компьютер по QR';
 
   @override
@@ -32091,6 +32162,16 @@ class L10nRu extends L10n {
 
   @override
   String get autoResumeUntitled => 'Безымянная сессия';
+
+  @override
+  String get shellChooseShareChat => 'Выбирать чат при получении файлов и текста';
+
+  @override
+  String get shellChooseShareChatHint =>
+      'В нативном интерфейсе добавляйте полученные файлы или текст в черновик нового или существующего чата.';
+
+  @override
+  String get shellChooseShareChatTitle => 'В какой чат добавить полученное?';
 
   @override
   String get skydiveTitle => 'Skydive';
@@ -34999,6 +35080,13 @@ class L10nRu extends L10n {
 
   @override
   String get stateForumTlsFailed => 'Не удалось установить защищённое соединение с форумом.';
+
+  @override
+  String get stateCredentialWriteRejected =>
+      'Движок не смог сохранить учётные данные. Проверьте файл учётных данных и права на запись.';
+
+  @override
+  String get stateMissingProviderCredential => 'Не задан ключ API (MISSING_CREDENTIAL)';
 
   @override
   String get systemActionsTitle => 'Системные действия';
@@ -42927,6 +43015,16 @@ class L10nRu extends L10n {
   String get voiceCloudModelHelper => 'Например, whisper-1 или FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voiceSlideCancel => 'Проведите вверх для отмены';
+
+  @override
+  String get voiceSendOnRelease => 'Отправлять текст, когда отпускаю кнопку';
+
+  @override
+  String get voiceSendOnReleaseHint =>
+      'В пустом черновике нажмите и удерживайте, чтобы говорить. Отпустите для отправки текста или проведите вверх для отмены.';
+
+  @override
   String get voiceScribeReadFailed => 'Не удалось загрузить настройки голоса. Повторите попытку.';
 
   @override
@@ -43118,7 +43216,7 @@ class L10nRu extends L10n {
 
   @override
   String get webRelayUnavailable =>
-      'Через ретрансляцию DSH Remote веб-версия недоступна — откройте её на том компьютере';
+      'На этой платформе открыть DSH Web через DSH Remote нельзя. Откройте его на компьютере или подключитесь к тому же хосту по SSH.';
 
   @override
   String get webLegacyEngine =>
@@ -43262,6 +43360,9 @@ class L10nRu extends L10n {
   @override
   String get webSshUnauthorized =>
       'SSH подключён, но войти в веб-версию не удалось. Проверьте токен DSH Web этого экземпляра. Токен SSH настольного приложения может работать только в нативном интерфейсе.';
+
+  @override
+  String get webPageBlank => 'Страница по-прежнему пуста. Повторите попытку или вернитесь к нативному интерфейсу.';
 
   @override
   String get workshopTitle => 'Мастерская';

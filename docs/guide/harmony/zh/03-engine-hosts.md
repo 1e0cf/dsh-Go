@@ -106,6 +106,8 @@ gitee、华为云等国内源始终直连。代理只保存在这台手机上，
 
 ## 添加 SSH 主机
 
+Windows 主机使用 Windows 自带的 OpenSSH 服务时，启动脚本由 PowerShell 交给 Git Bash 运行。请在主机上安装 Git for Windows，并确认 SSH 登录的用户在 Git Bash 里能运行 `dsh`。仅装 WSL 提供的 `bash.exe` 不满足此条件。
+
 那台主机需要开着 SSH，并装好 DSH（`npm i -g @deepseek-ai/dsh`）。
 
 1. 在远程主机页点**添加 SSH 主机**。
@@ -175,3 +177,5 @@ DSH Remote 一次只连一台主机，切换会断开上一台。经 DSH Remote 
 ## Remote 主机的网页版
 
 鸿蒙版经 DSH Remote 连接时暂时打不开网页版，网页版入口会说明原因。原生对话、工作区和对话备份不受影响。
+
+主机即使报告了 `dsh.web.v1`，鸿蒙版也不能通过这条连接加载纯网页插件。可直接在主机上打开 DSH Web，或通过 SSH 连接同一个 DSH 实例再打开网页。

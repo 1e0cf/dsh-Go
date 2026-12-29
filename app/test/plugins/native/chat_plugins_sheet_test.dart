@@ -322,7 +322,7 @@ void main() {
   });
 
   group('the side panel\'s pane', () {
-    Finder otherPages() => find.widgetWithText(ListPageRow, '插件');
+    Finder otherPages() => find.widgetWithText(ListPageRow, '查看插件页面');
 
     Future<void> pane(WidgetTester tester, Map<String, List<SlotOccupant>> web, {VoidCallback? onOtherPages}) async {
       usePhoneView(tester);

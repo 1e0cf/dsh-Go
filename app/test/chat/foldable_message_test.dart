@@ -1,0 +1,119 @@
+import 'package:dsh_app/state/chat_state.dart';
+import 'package:dsh_app/state/settings_state.dart';
+import 'package:dsh_app/ui/chat/chat_screen.dart';
+import 'package:dsh_app/ui/chat/widgets/assistant_message.dart';
+import 'package:dsh_app/ui/chat/widgets/foldable_message.dart';
+import 'package:dsh_app/ui/chat/widgets/message_selection.dart';
+import 'package:dsh_app/ui/chat/widgets/thinking_pill.dart';
+import 'package:dsh_app/ui/chat/widgets/user_bubble.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/harness.dart';
+import 'support/sample_chat.dart';
+
+void main() {
+  setUpAll(loadTestFonts);
+
+  final text = List.generate(12, (i) => 'Paragraph $i').join('\n\n');
+
+  Future<void> show(WidgetTester tester, Widget child) async {
+    await tester.pumpWidget(testApp(Scaffold(body: SingleChildScrollView(child: child))));
+    await pumpFrames(tester);
+  }
+
+  testWidgets('toggling folding updates cached prompts and final replies in an open chat', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    usePhoneView(tester);
+    mockClipboard(tester);
+    final harness = ChatHarness(
+      session: 's1',
+      states: {
+        's1': ChatState(loading: false, items: [user(1, text), assistant(2, text, isFinalAnswer: true)]),
+      },
+    );
+    await tester.pumpWidget(testApp(const ChatScreen(), overrides: harness.overrides));
+    await pumpFrames(tester);
+    final scope = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+    final settings = scope.read(settingsProvider.notifier);
+    expect(find.byType(FoldableMessage), findsNothing);
+    await settings.setFoldAfterLines(4);
+    await pumpFrames(tester);
+    expect(find.text('展开全文'), findsNWidgets(2));
+    await settings.setFoldAfterLines(0);
+    await pumpFrames(tester);
+    expect(find.byType(FoldableMessage), findsNothing);
+  });
+
+  for (final isUser in [true, false]) {
+    testWidgets('fold long bodies in place without replacing the source (user: $isUser)', (tester) async {
+      final message = isUser
+          ? UserBubble(text: text, foldAfterLines: 4)
+          : AssistantMessage(item: assistant(1, text), showActions: true, foldAfterLines: 4);
+      await show(tester, message);
+      final fold = find.byType(FoldableMessage);
+      final folded = tester.getSize(fold).height;
+      expect(tester.widget<MessageSelection>(find.byType(MessageSelection)).text, text);
+      await tester.tap(find.text('展开全文'));
+      await pumpFrames(tester);
+      expect(tester.getSize(fold).height, greaterThan(folded));
+      await tester.ensureVisible(find.text('收起'));
+      await tester.tap(find.text('收起'));
+      await pumpFrames(tester);
+      expect(tester.getSize(fold).height, folded);
+    });
+  }
+
+  testWidgets('short prompts, streams and intermediate replies have no fold action', (tester) async {
+    for (final message in [
+      const UserBubble(text: '1\n2\n3\n4', foldAfterLines: 4),
+      UserBubble(text: text),
+      AssistantMessage(item: assistant(1, text, streaming: true), showActions: true, foldAfterLines: 4),
+      AssistantMessage(item: assistant(2, text), foldAfterLines: 4),
+    ]) {
+      await show(tester, message);
+      expect(find.text('展开全文'), findsNothing);
+    }
+  });
+
+  testWidgets('a leading thinking block joins native reasoning without changing the stored item', (tester) async {
+    const raw = '<thinking>\nsecond part\n</thinking>\n\nanswer';
+    final item = assistant(1, raw, reasoning: 'first part');
+    await show(tester, AssistantMessage(item: item));
+    expect(tester.widget<ThinkingPill>(find.byType(ThinkingPill)).reasoning, 'first part\n\nsecond part');
+    expect(tester.widget<MessageSelection>(find.byType(MessageSelection)).text, 'answer');
+    expect(item.text, raw);
+  });
+
+  testWidgets('streamed reasoning keeps Markdown indentation and avoids repeating native content', (tester) async {
+    await show(tester, AssistantMessage(item: assistant(1, '<thinking>progress', streaming: true)));
+    expect(tester.widget<ThinkingPill>(find.byType(ThinkingPill)).active, isTrue);
+    expect(find.byType(MessageSelection), findsNothing);
+
+    const response = '<thinking>progress</thinking>\r\n\r\n    answer';
+    await show(tester, AssistantMessage(item: assistant(1, response, reasoning: 'progress')));
+    expect(tester.widget<ThinkingPill>(find.byType(ThinkingPill)).reasoning, 'progress');
+    expect(tester.widget<MessageSelection>(find.byType(MessageSelection)).text, '    answer');
+  });
+
+  testWidgets('literal markup, incomplete answers and ordinary prose stay visible', (tester) async {
+    for (final message in [
+      '<thinking>sample</thinking> is a pair of tags.',
+      'Use <thinking>sample</thinking>\nwhen testing.',
+      '<thinking>\nA malformed response',
+      '用户问：如何展示这个示例？',
+    ]) {
+      await show(tester, AssistantMessage(item: assistant(1, message)));
+      expect(find.byType(ThinkingPill), findsNothing);
+      expect(tester.widget<MessageSelection>(find.byType(MessageSelection)).text, message);
+    }
+  });
+
+  test('the compact reasoning preview follows headings and ignores fenced examples', () {
+    const steps = '前言\n\n**检查输入**\n内容\n~~~\n## 示例\n~~~\n## 找出差异\n内容\n**确认结果**\n完成';
+    expect(thinkingPreview(steps), '检查输入 → 找出差异 → 确认结果');
+    expect(thinkingPreview('保留首行\n不是小标题'), '保留首行');
+  });
+}

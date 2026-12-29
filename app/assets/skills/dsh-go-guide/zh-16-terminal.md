@@ -26,6 +26,13 @@
 
 跨页复制时，点当前终端的「更多」→「选择文字」。这里显示打开时保留的输出，可滚动选字或点「全部复制」。此后到达的新输出仍在终端里，不会打断选区。
 
+## 安装常用 Ubuntu 工具
+
+<!-- nav: commonSettings,hubSettingsEngine,engineUbuntuTools -->
+`设置 › 本机引擎 › 安装常用 Ubuntu 工具`
+
+在 Android 上连接已启动的**本机**引擎。主机支持独立终端时，在**更多**一栏点**安装常用 Ubuntu 工具**，会在新终端里预填 `apt-get update && apt-get install curl unzip zstd jq less file`。可以先修改包名，再按回车联网安装。安装时请检查 APT 列出的包和占用空间，再确认。
+
 ## 在 Android 本机终端使用 GitHub
 
 确认当前是**本机**，并已安装 Git 和 GitHub CLI。要在这个环境中让 Git HTTPS 复用 GitHub 登录，可依次运行以下命令，并按浏览器提示授权。
@@ -39,6 +46,8 @@ gh auth status --hostname github.com
 这份登录由当前环境的 [GitHub CLI](https://cli.github.com/manual/gh_auth_login) 管理。系统凭据库不可用时，凭据可能以明文保存到配置文件。只在信任的环境登录，不要把授权码、令牌或配置文件发到对话里。参见 [Git HTTPS 凭据配置](https://cli.github.com/manual/gh_auth_setup-git) 与 [退出登录](https://cli.github.com/manual/gh_auth_logout)。
 
 ## 注意
+
+Android 本机引擎需要通过 HTTP 代理访问外部服务时，可在引擎自己的 `/root/.dsh/.env` 中按需填写 `HTTP_PROXY`、`HTTPS_PROXY` 和 `NO_PROXY`，保留文件里的其他设置。代理地址使用服务方提供的 `http://` 或 `https://` 地址。保存后重启本机引擎。工作目录下的 `.env` 不接受这些代理设置。这些变量只控制使用引擎代理的请求，App 内的市场、下载和远程连接有各自的网络路径。
 
 - 终端里的命令以主机上的用户身份运行，能读写主机上的文件；App 不会逐条替你确认命令。
 - 远程主机断开后，终端还在主机上跑；重新连上再打开页面就能接回。

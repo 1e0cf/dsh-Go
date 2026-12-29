@@ -435,6 +435,23 @@ void main() {
       expect(() => client.updateProvider('custom-mygw'), throwsArgumentError);
     });
 
+    test('system role round trips, and restoring detection preserves sibling compat fields', () async {
+      const profile = ProviderProfile(route: 'custom-role', useSystemRole: true);
+      expect(ProviderProfile.fromJson('custom-role', profile.toJson()).useSystemRole, isTrue);
+      final client = await connect();
+      await client.updateProvider('custom-mygw', useSystemRole: true);
+      await client.updateProvider('custom-mygw', useSystemRole: false);
+      const path = ['providers', 'custom-mygw', 'compat', 'supportsDeveloperRole'];
+      expect(mutations.map((m) => m['ops']), [
+        [
+          {'op': 'set', 'path': path, 'value': false},
+        ],
+        [
+          {'op': 'unset', 'path': path},
+        ],
+      ]);
+    });
+
     for (final headers in [
       <String, String>{'x-opencode-session': 'synthetic-route'},
       <String, String>{},

@@ -25,6 +25,13 @@ import io.github.ccch1mneyyy.dsh_app.nativemedia.TurnPause
 internal fun voiceUsage(forCall: Boolean, active: Boolean, speaker: Boolean): Int =
     if (forCall && active && !speaker) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
 
+// Android may still report the old device while a successful request takes
+// effect. Only consult it when the target was absent or the request failed.
+internal fun speakerAfterRoute(previous: Boolean, acceptedType: Int?, currentType: () -> Int?): Boolean {
+    val device = acceptedType ?: currentType() ?: return previous
+    return device == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+}
+
 /**
  * Speech audio for 朗读 and 语音通话: MethodChannel `dsh/speech` (lib/speech/speech_audio.dart).
  *
@@ -163,8 +170,7 @@ class SpeechPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
                 result.success(null)
             }
             "callSpeaker" -> {
-                speaker = call.argument<Boolean>("on") != false
-                if (capture != null) route()
+                if (capture != null) route(call.argument<Boolean>("on") != false)
                 result.success(speaker)
             }
             else -> result.notImplemented()
@@ -351,24 +357,26 @@ class SpeechPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         capture?.setPlaying(playing)
     }
 
-    /** Loudspeaker, or the headset when one is there and the person did not ask for the speaker. */
+    /** Keep headset priority. Report the selected output rather than echoing the toggle. */
     @Suppress("DEPRECATION")
-    private fun route() {
+    private fun route(loud: Boolean = speaker) {
         val am = audio ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val devices = runCatching { am.availableCommunicationDevices }.getOrDefault(emptyList())
             val headset = devices.firstOrNull { it.type in HEADSETS }
-            val target = if (speaker && headset == null) {
+            val target = if (loud && headset == null) {
                 devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
             } else {
                 headset ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
             }
-            if (target != null) runCatching { am.setCommunicationDevice(target) }
+            val accepted = target?.takeIf { runCatching { am.setCommunicationDevice(it) }.getOrDefault(false) }
+            speaker = speakerAfterRoute(speaker, accepted?.type) { runCatching { am.communicationDevice?.type }.getOrNull() }
         } else {
             val wired = runCatching {
                 am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in HEADSETS }
             }.getOrDefault(false)
-            runCatching { am.isSpeakerphoneOn = speaker && !wired }
+            val requested = loud && !wired
+            if (runCatching { am.isSpeakerphoneOn = requested }.isSuccess) speaker = requested
         }
     }
 

@@ -164,7 +164,7 @@ void main() {
         expect(find.byKey(const ValueKey('chat-title-pill')).hitTestable(), findsNothing);
         // The last row of the run, whole, between the status bar and the
         // composer.
-        final last = tester.getRect(find.text('运行').last);
+        final last = tester.getRect(find.text('运行全部测试'));
         expect(last.bottom, lessThanOrEqualTo(composer.top));
         expect(last.top, greaterThanOrEqualTo(win.top));
         // Not just the last row: the header's 64 is the chat's now, about

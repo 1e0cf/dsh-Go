@@ -118,13 +118,9 @@ class _QuestionCardState extends State<_QuestionForm> {
   void _toggle(int q, int option, bool multi) {
     setState(() {
       final picked = _picked[q];
-      if (multi) {
-        picked.contains(option) ? picked.remove(option) : picked.add(option);
-      } else {
-        picked
-          ..clear()
-          ..add(option);
-      }
+      if (picked.remove(option)) return;
+      if (!multi) picked.clear();
+      picked.add(option);
     });
     _saveDraft();
   }

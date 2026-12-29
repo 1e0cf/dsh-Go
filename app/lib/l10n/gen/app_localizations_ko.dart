@@ -5955,6 +5955,12 @@ class L10nKo extends L10n {
   String get botsTeamModeUnsupported => '이 연결에서는 아직 팀 모드를 전환할 수 없어요';
 
   @override
+  String get botsPetAnimateIdle => '대기 애니메이션 반복';
+
+  @override
+  String get botsPetAnimateIdleHint => '떠 있는 픽셀 펫이 대기 중에도 계속 움직여 배터리 사용량이 늘 수 있어요. 수면과 동작 줄이기 설정은 유지돼요.';
+
+  @override
   String get brandXiaomi => '샤오미 / Redmi';
 
   @override
@@ -7926,6 +7932,19 @@ class L10nKo extends L10n {
 
   @override
   String get chatIncompleteToolCall => '모델이 불완전한 도구 호출 표시만 반환했습니다. 답변을 다시 생성할 수 있습니다.';
+
+  @override
+  String get chatFoldLongMessages => '긴 메시지 접기';
+
+  @override
+  String get chatFoldLongMessagesHint => '긴 질문과 완료된 답변을 접습니다. 탭하면 전체 내용을 볼 수 있습니다.';
+
+  @override
+  String get chatSandboxUnavailable => '샌드박스를 사용할 수 없어 명령이 실행되지 않았어요';
+
+  @override
+  String get chatSandboxUnavailableHint =>
+      '현재 파일 정책에는 샌드박스가 필요하지만 이 호스트에서는 만들 수 없어요. 승인만으로는 격리할 수 없어요. 파일 도구를 사용하도록 요청하거나 샌드박스를 지원하는 호스트로 전환하세요.';
 
   @override
   String get commonCancel => '취소';
@@ -13630,6 +13649,25 @@ class L10nKo extends L10n {
   String get engineActionCardsHint => '답변 아래에 추천 카드를 표시해요';
 
   @override
+  String get engineProviderSystemRole => 'system 역할 사용';
+
+  @override
+  String get engineProviderSystemRoleHint => 'developer 역할을 지원하지 않는 OpenAI 호환 API에 사용합니다';
+
+  @override
+  String get engineUbuntuTools => '자주 쓰는 Ubuntu 도구 설치';
+
+  @override
+  String get engineUbuntuToolsHint =>
+      '새 터미널에 curl, unzip, zstd, jq, less, file 설치 명령이 입력돼요. Enter를 누르면 다운로드와 설치가 시작돼요.';
+
+  @override
+  String get engineExitUnconfirmed => '엔진이 종료됐어요. 원인은 확인되지 않았어요';
+
+  @override
+  String get engineExitUnconfirmedHint => '종료 코드 0만으로는 원인을 알 수 없어요. 다시 시도한 후 문제가 반복되면 진단에서 로그를 내보내세요.';
+
+  @override
   String get featuresCordisSubtitle => '동적 플러그인 · 엔진 재시작 시 초기화됨';
 
   @override
@@ -17374,6 +17412,12 @@ class L10nKo extends L10n {
   String get themeApplyFontToUiAndTavern => '화면과 태번에도 이 글꼴 사용';
 
   @override
+  String get hubSessionJumpByTurn => '턴 번호로 이동';
+
+  @override
+  String get hubSessionTurnNotFound => '이 턴의 질문을 찾을 수 없습니다';
+
+  @override
   String get iosSaveToFiles => '\'파일\'에 저장';
 
   @override
@@ -17782,6 +17826,13 @@ class L10nKo extends L10n {
 
   @override
   String get iosPetPipReopen => '화면 속 화면 다시 준비';
+
+  @override
+  String get iosPhoneLinkPickerHelp => '페어링 파일을 선택할 수 없나요?';
+
+  @override
+  String get iosPhoneLinkPickerHelpBody =>
+      '파일 앱의 ‘나의 iPhone’ 또는 ‘나의 iPad’ 아래 DSH Go 폴더에 페어링 파일을 복사하고 사본 이름을 pairingFile.plist로 지정하세요. 이 화면으로 돌아와 ‘마이그레이션’을 탭하세요. 마이그레이션이 완료되면 사본이 삭제됩니다.';
 
   @override
   String get launchScreenTitle => '시작 화면';
@@ -23189,6 +23240,15 @@ class L10nKo extends L10n {
   String get seamsDetailPage => '플러그인 상세 확장';
 
   @override
+  String get seamsChatPages => '대화에 웹 플러그인 표시';
+
+  @override
+  String get seamsChatPagesNote => '끄면 채팅 및 대화 세부정보에서 웹 항목이 숨겨집니다. 다른 화면에서는 플러그인을 계속 사용할 수 있습니다.';
+
+  @override
+  String get seamsOpenPluginPages => '플러그인 페이지 보기';
+
+  @override
   String get pluginsOperationHostChanged => '호스트가 바뀌어 작업을 실행하지 않았어요';
 
   @override
@@ -27187,6 +27247,12 @@ class L10nKo extends L10n {
   String get remoteTransportSkipTurnHint => '다음 연결에서는 LAN이나 P2P로 직접 연결을 시도하고 실패하면 Relay를 사용해요.';
 
   @override
+  String get remoteCellularRelay => '모바일 데이터에서는 Relay만 사용';
+
+  @override
+  String get remoteCellularRelayHint => '다음 모바일 연결 시 직접 연결과 TURN을 건너뜁니다. Wi-Fi와 이더넷에서는 자동으로 선택합니다.';
+
+  @override
   String get remotePairEntry => 'QR 코드로 컴퓨터 페어링';
 
   @override
@@ -29490,6 +29556,15 @@ class L10nKo extends L10n {
 
   @override
   String get autoResumeUntitled => '제목 없는 세션';
+
+  @override
+  String get shellChooseShareChat => '공유를 받을 때 대화 선택';
+
+  @override
+  String get shellChooseShareChatHint => '네이티브 화면에서 받은 파일이나 텍스트를 새 대화 또는 기존 대화의 초안에 추가하세요.';
+
+  @override
+  String get shellChooseShareChatTitle => '어느 대화에 공유 내용을 추가할까요?';
 
   @override
   String get skydiveTitle => 'Skydive';
@@ -32232,6 +32307,12 @@ class L10nKo extends L10n {
 
   @override
   String get stateForumTlsFailed => '포럼에 보안 연결을 설정할 수 없어요.';
+
+  @override
+  String get stateCredentialWriteRejected => '엔진에서 인증 정보를 저장하지 못했습니다. 인증 정보 파일과 쓰기 권한을 확인하세요.';
+
+  @override
+  String get stateMissingProviderCredential => 'API 키가 없습니다(MISSING_CREDENTIAL)';
 
   @override
   String get systemActionsTitle => '시스템 작업';
@@ -39187,6 +39268,15 @@ class L10nKo extends L10n {
   String get voiceCloudModelHelper => '예: whisper-1, FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voiceSlideCancel => '위로 밀어 취소';
+
+  @override
+  String get voiceSendOnRelease => '손을 떼면 인식한 텍스트 전송';
+
+  @override
+  String get voiceSendOnReleaseHint => '빈 입력란에서 길게 눌러 말하세요. 손을 떼면 인식된 텍스트를 보내고 위로 밀면 취소합니다.';
+
+  @override
   String get voiceScribeReadFailed => '음성 설정을 불러오지 못했어요. 다시 시도해 주세요.';
 
   @override
@@ -39364,7 +39454,7 @@ class L10nKo extends L10n {
   String get webSshAppOnly => 'SSH 터널 주소는 앱 안에서만 열 수 있어요';
 
   @override
-  String get webRelayUnavailable => 'DSH Remote 릴레이로 연결 중에는 DSH Web을 열 수 없어요. 해당 컴퓨터에서 직접 열어 주세요';
+  String get webRelayUnavailable => '이 플랫폼에서는 DSH Remote를 통해 DSH Web을 열 수 없어요. 컴퓨터에서 열거나 SSH로 같은 호스트에 연결하세요.';
 
   @override
   String get webLegacyEngine => '웹 엔진이 오래되어 DSH 웹을 불러오지 못할 수 있습니다. Android 시스템 WebView를 업데이트하거나 기본 화면으로 전환하세요.';
@@ -39504,6 +39594,9 @@ class L10nKo extends L10n {
   @override
   String get webSshUnauthorized =>
       'SSH에 연결했지만 웹 로그인에 실패했어요. 같은 인스턴스의 DSH Web 토큰을 확인하세요. 데스크톱 SSH 토큰은 기본 앱에서만 작동할 수 있어요.';
+
+  @override
+  String get webPageBlank => '아직 페이지에 내용이 표시되지 않아요. 다시 시도하거나 네이티브 화면으로 돌아가세요.';
 
   @override
   String get workshopTitle => '워크숍';

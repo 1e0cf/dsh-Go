@@ -379,5 +379,11 @@
   "enginePersonaSuffix": "Sufijo de personalidad",
   "enginePersonaFooter": "Se añade al principio y al final del prompt del sistema a partir del siguiente turno. Las llaves dobles referencian una variable; si se escribe mal, el turno fallará.",
   "engineActionCards": "Recomendaciones personalizadas",
-  "engineActionCardsHint": "Tarjetas debajo de las respuestas"
+  "engineActionCardsHint": "Tarjetas debajo de las respuestas",
+  "engineProviderSystemRole": "Usar el rol system",
+  "engineProviderSystemRoleHint": "Para API compatibles con OpenAI que rechazan el rol developer",
+  "engineUbuntuTools": "Instalar herramientas habituales de Ubuntu",
+  "engineUbuntuToolsHint": "Se abrirá una terminal con el comando para instalar curl, unzip, zstd, jq, less y file. Pulsa Intro para iniciar la descarga y la instalación.",
+  "engineExitUnconfirmed": "El motor se cerró por un motivo desconocido",
+  "engineExitUnconfirmedHint": "El código de salida 0 no indica la causa. Inténtalo de nuevo. Si se repite, exporta los registros desde Diagnóstico."
 }

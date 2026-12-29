@@ -947,6 +947,23 @@ class _WebViewPageState extends State<WebViewPage> {
   void _onSidebar(JavaScriptMessage message) {
     // Plugin boot can fail before the official sidebar ever mounts. Keep the
     // page and its controls available; no external browser handoff.
+    if (message.message == 'emptyRoot') {
+      if (_loading || _error != null || ModalRoute.isCurrentOf(context) == false) return;
+      final controller = _controller;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.webPageBlank),
+          persist: false,
+          action: SnackBarAction(
+            label: context.l10n.commonRetry,
+            onPressed: () {
+              if (mounted && !_gone && controller == _controller) unawaited(_load(controller));
+            },
+          ),
+        ),
+      );
+      return;
+    }
     if (message.message == 'missingStructuredClone' || message.message == 'legacyWebView') {
       if (defaultTargetPlatform == TargetPlatform.android) {
         final hint = message.message == 'legacyWebView' ? context.l10n.webLegacyEngine : context.l10n.webMissingStructuredClone;

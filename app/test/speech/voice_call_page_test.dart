@@ -9,6 +9,7 @@ import 'package:dsh_app/speech/speech_settings.dart';
 import 'package:dsh_app/speech/call/voice_call.dart';
 import 'package:dsh_app/speech/voice_cloud.dart';
 import 'package:dsh_app/state/app_notes.dart';
+import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/notify_state.dart' show voiceCallOpenProvider;
 import 'package:dsh_app/state/streaming_asr_state.dart';
@@ -21,6 +22,7 @@ import 'package:dsh_app/state/android_features.dart' show operatingSystemProvide
 import 'package:dsh_app/ui/speech/call/call_visuals.dart';
 import 'package:dsh_app/voice/streaming_asr.dart';
 import 'package:dsh_app/voice/streaming_pcm.dart';
+import 'package:dsh_client/dsh_client.dart' show ApprovalDecision, ApprovalRequest;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -215,20 +217,28 @@ void main() {
     expect(container.read(voiceEntriesProvider), (input: true, call: true));
   });
 
-  Future<(ProviderContainer, FakeAudio)> openCallRoute(WidgetTester tester) async {
+  Future<(ProviderContainer, FakeAudio)> openCallRoute(WidgetTester tester, {String? existingSession}) async {
     final audio = FakeAudio();
     await tester.pumpWidget(
       testApp(
         Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () => openVoiceCall(context, title: 'call', conversation: FakeConversation()),
+              onPressed: () => existingSession == null
+                  ? openVoiceCall(context, title: 'call', conversation: FakeConversation())
+                  : openChatCall(
+                      context,
+                      title: 'call',
+                      existingSession: existingSession,
+                      session: () async => existingSession,
+                    ),
               child: const Text('open'),
             ),
           ),
         ),
         overrides: [
           activeHostProvider.overrideWith(FakeCallHost.new),
+          if (existingSession != null) chatProvider.overrideWith2((id) => FakeChatController(id, const ChatState())),
           speechAudioProvider.overrideWithValue(audio),
           callRecognizerProvider.overrideWithValue(() async => FakeCloud()),
           voiceBridgeProvider.overrideWithValue(FakeVoiceBridge()),
@@ -244,6 +254,36 @@ void main() {
     expect(container.read(voiceCallOpenProvider), isTrue);
     return (container, audio);
   }
+
+  testWidgets('system back minimizes an active call and leaves hang up to the call controls', (tester) async {
+    final (container, audio) = await openCallRoute(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('call-restore')), findsOneWidget);
+    expect(container.read(voiceCallOpenProvider), isTrue);
+    expect(audio.calls, isNot(contains('callStop')));
+    await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(voiceCallOpenProvider), isFalse);
+  });
+
+  testWidgets('a call shows and answers its chat approval even before the first utterance', (tester) async {
+    final (container, _) = await openCallRoute(tester, existingSession: 'one');
+    final chat = container.read(chatProvider('one').notifier) as FakeChatController;
+    const request = ApprovalRequest(eventId: 'first', sessionId: 'one', toolName: 'bash');
+    chat.emit(const ChatState(loading: false, running: true, approvals: [request]));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(chat.responses, isEmpty);
+    await tester.tap(find.byType(OutlinedButton));
+    expect(chat.responses, [(request, ApprovalDecision.reject)]);
+    expect(chat.sent, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('call-hang-up')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+  });
 
   testWidgets('switching hosts under a minimized call releases the microphone', (tester) async {
     final (container, audio) = await openCallRoute(tester);

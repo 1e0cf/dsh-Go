@@ -80,5 +80,8 @@
   "voiceCloudSection": "클라우드 인식 서비스",
   "voiceCloudFooter": "녹음이 인식을 위해 이 서비스로 전송돼요. 키는 이 기기에만 저장돼요.",
   "voiceCloudBaseHelper": "/v1까지만 입력하세요. 앱이 …/audio/transcriptions를 요청해요",
-  "voiceCloudModelHelper": "예: whisper-1, FunAudioLLM/SenseVoiceSmall"
+  "voiceCloudModelHelper": "예: whisper-1, FunAudioLLM/SenseVoiceSmall",
+  "voiceSlideCancel": "위로 밀어 취소",
+  "voiceSendOnRelease": "손을 떼면 인식한 텍스트 전송",
+  "voiceSendOnReleaseHint": "빈 입력란에서 길게 눌러 말하세요. 손을 떼면 인식된 텍스트를 보내고 위로 밀면 취소합니다."
 }

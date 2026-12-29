@@ -26,6 +26,13 @@ To copy across screens, choose **More**, then **Select text** on the current ter
 
 To copy across screens, choose **More**, then **Select text** on the current terminal. Scroll to select text or tap **Copy all**. This view keeps a snapshot of the available scrollback, so new output in the terminal leaves your selection intact.
 
+## Install common Ubuntu tools
+
+<!-- nav: commonSettings,hubSettingsEngine,engineUbuntuTools -->
+`Settings › Local engine › Install common Ubuntu tools`
+
+On Android, connect to the running local engine. If it supports standalone terminals, tap **Install common Ubuntu tools** under **More**. A fresh terminal opens with `apt-get update && apt-get install curl unzip zstd jq less file` already typed. Edit the package list if needed, then press Enter to start the online installation. Review the packages and disk space shown by APT before confirming.
+
 ## Use GitHub in the local Android terminal
 
 Select **This phone** and make sure Git and GitHub CLI are installed. Run these commands in order and follow the browser prompts to use the same sign-in for Git over HTTPS in this environment.
@@ -39,6 +46,8 @@ gh auth status --hostname github.com
 [GitHub CLI](https://cli.github.com/manual/gh_auth_login) manages this sign-in in the current environment. It may write the token to a plain text file when a credential store is unavailable. Use a trusted environment and keep codes, tokens and configuration files out of chats. See [Git HTTPS credentials](https://cli.github.com/manual/gh_auth_setup-git) and [signing out](https://cli.github.com/manual/gh_auth_logout).
 
 ## Notes
+
+For HTTP proxy access from the local Android engine, set `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` as needed in the engine’s `/root/.dsh/.env`. Keep the other settings in that file. Use the `http://` or `https://` URL from your proxy provider and restart the local engine. The workspace `.env` cannot set these variables. This applies to requests using the engine’s proxy. The app’s marketplace, downloads and remote connections have separate network paths.
 
 - Commands run as the host's user and can read and write files there; the app doesn't ask you to confirm each command.
 - If a remote host disconnects, its terminal keeps running; reconnect and open the page to attach again.

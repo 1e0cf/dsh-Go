@@ -4,8 +4,7 @@
 //   share sheet        a lone `.dshgo` file or a share link → the share-code
 //                      importer (as if opened); a hosted conversation link →
 //                      its replay; a lone character card → 酒馆; anything
-//                      else → 新对话 with the text and attachments in the
-//                      composer, not sent
+//                      else → a draft (新对话 by default, or choose a chat)
 //   Android drop       add files to the visible chat draft captured at drop time
 //   launcher shortcut  新对话 / 语音输入 → 新对话 (listening) · a recent
 //                      conversation → that conversation, on its host
@@ -13,7 +12,7 @@
 //   pet screenshot     新对话 with the image attached, focused and unsent
 //   companion phone    back to her room when the task was asked for there;
 //   task               otherwise the app as it was
-//   a file opened with the app that no feature claims → 新对话 with it attached
+//   a file opened with the app that no feature claims → the same draft choice
 //
 // and keeps the launcher's recent conversations current. Bridges:
 // lib/links/share_intake.dart, lib/links/launcher_entries.dart; the composer
@@ -44,11 +43,13 @@ import '../../state/draft_store.dart';
 import '../../state/hosts_state.dart';
 import '../../state/phone_skill_draft_target.dart';
 import '../../state/sessions_state.dart';
+import '../../state/settings_state.dart';
 import '../common/discard_guard.dart';
 import '../companion/companion_page.dart';
 import '../companion/companion_tasks_page.dart';
 import '../tavern/tavern_deepseek_import.dart';
 import '../tavern/tavern_intake.dart';
+import 'share_chat_sheet.dart';
 
 /// Draws nothing. Put it once in the home shell's stack, next to [LinkHost].
 class SystemEntryHost extends ConsumerStatefulWidget {
@@ -138,7 +139,17 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
     // Android's native side keeps only a few unread shares, dropping the oldest
     // as the next arrives, with no way to say one is still wanted: read it now.
     final os = ref.read(operatingSystemProvider);
-    if (os != 'ohos' && os != 'ios') {
+    final deferred = os == 'ohos' || os == 'ios';
+    if (share.dropTarget == null && _chooseShareChat) {
+      // Android's short-lived cache must be read even while a previous
+      // destination picker is up. The actual draft budget is checked at merge.
+      final eager = deferred ? null : ComposeRequest.fromShare(share);
+      return _placeShare(
+        (held) => eager ?? ComposeRequest.fromShare(share, heldBytes: held),
+        discard: deferred ? () => ComposeRequest.discardShare(share) : null,
+      );
+    }
+    if (!deferred) {
       // Only a real Android drop can name a draft. A slow copy must not
       // attach to a different chat selected while the provider was reading.
       final target = share.dropTarget != null && share.dropTarget == _dropTarget() ? share.dropTarget : null;
@@ -160,8 +171,46 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
     if (mounted) ref.read(composeInboxProvider.notifier).push(request);
   }
 
-  // Ordinary shares and opened files always land in a new chat. Its existing
-  // attachments count against intake even when a different chat is open.
+  bool get _chooseShareChat =>
+      ref.read(settingsProvider).chooseShareChat && ref.read(activeAgentBackendProvider) == null;
+
+  // Destination sheets take turns: opening a second one would dismiss the
+  // first via _showChat, losing the first share.
+  Future<void>? _lastChoice;
+
+  Future<void> _placeShare(Future<ComposeRequest> Function(int held) read, {VoidCallback? discard}) async {
+    final previous = _lastChoice;
+    final done = Completer<void>();
+    _lastChoice = done.future;
+    try {
+      if (previous != null) await previous;
+      final revealed = await _showChat();
+      if (!mounted) return discard?.call();
+      final choice = revealed
+          ? await chooseShareChat(context)
+          : (owner: ref.read(chatDraftOwnerProvider), session: null);
+      if (!mounted || choice == null) return discard?.call();
+
+      final key = choice.owner.keyFor(choice.session);
+      final draft = ref.read(draftStoreProvider).drafts[key];
+      final request = await read(totalAttachmentBytes(draft?.attachments ?? const []));
+      if (!mounted) return;
+      final session = choice.session;
+      if (session != null &&
+          choice.owner == ref.read(chatDraftOwnerProvider) &&
+          ref.read(activeAgentBackendProvider) == null &&
+          (request.text.isNotEmpty || request.attachments.isNotEmpty)) {
+        if (session != ref.read(currentSessionProvider)) ref.read(currentSessionProvider.notifier).select(session);
+        ref.read(composeInboxProvider.notifier).push(request.forDraft(key));
+      } else {
+        ref.read(composeInboxProvider.notifier).push(request);
+      }
+    } finally {
+      done.complete();
+    }
+  }
+
+  // Without a choice, the new draft's existing attachments count against intake.
   int get _heldDraftBytes =>
       totalAttachmentBytes(ref.read(draftStoreProvider).drafts['new']?.attachments ?? const []);
 
@@ -195,11 +244,11 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
         final share = IncomingShare(files: [SharedFile(path: path, name: path.split('/').last)]);
         await ref.read(petPrefsProvider.notifier).ready;
         if (!mounted) return ComposeRequest.discardShare(share);
-        final target =
-            ref.read(petPrefsProvider).screenshotHere && session != null && ref.read(activeAgentBackendProvider) == null
-            ? owner.keyFor(session)
-            : null;
-        final draft = ref.read(draftStoreProvider).drafts[target ?? 'new'];
+        // A screenshot shortcut explicitly asks to open a draft, even when
+        // the cached file is gone. A regular share has no such destination.
+        final here = ref.read(petPrefsProvider).screenshotHere && ref.read(activeAgentBackendProvider) == null;
+        final target = owner.keyFor(here ? session : null);
+        final draft = ref.read(draftStoreProvider).drafts[target];
         // Reuse share intake's validation and cache cleanup; unlike an opened
         // file, this copy belongs only to this pending attachment.
         final request = await ComposeRequest.fromShare(
@@ -274,6 +323,10 @@ class _SystemEntryHostState extends ConsumerState<SystemEntryHost> {
   /// A file opened with the app that no feature registered for.
   Future<bool> _onFile(Uri uri) async {
     if (uri.scheme != 'file') return false;
+    if (_chooseShareChat) {
+      await _placeShare((held) => ComposeRequest.fromFile(uri.toFilePath(), heldBytes: held));
+      return true;
+    }
     final request = await ComposeRequest.fromFile(uri.toFilePath(), heldBytes: _heldDraftBytes);
     if (!mounted) return false;
     await _compose(request);

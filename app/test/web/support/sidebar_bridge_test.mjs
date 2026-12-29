@@ -21,7 +21,12 @@ function page({ mounted = true, collapsed = true, layout = '', clone = true, use
   }
   let current = root ? frame(root, collapsed) : null;
   let boot = null;
-  const document = { documentElement: html, querySelector(selector) {
+  const app = { textContent: '' };
+  let delayed;
+  const document = { documentElement: html, getElementById(id) {
+    assert.equal(id, 'root');
+    return app;
+  }, querySelector(selector) {
     if (selector === '[data-dsh-boot]') return boot;
     if (selector === '[data-slot="root"]') return root;
     assert.equal(selector, '[data-slot="root"] > [class*="_frame"]');
@@ -47,11 +52,12 @@ function page({ mounted = true, collapsed = true, layout = '', clone = true, use
     mutate(target, 'attributes', name);
   }
   const context = vm.createContext({ document, MutationObserver,
-    window: { navigator: { userAgent }, structuredClone: clone ? structuredClone : undefined,
+    window: { setTimeout(fn) { delayed = fn; }, navigator: { userAgent }, structuredClone: clone ? structuredClone : undefined,
       DshAppSidebar: { postMessage(value) { messages.push(value); } } } });
   const inject = () => vm.runInContext(source, context);
   inject();
-  return { messages, inject,
+  return { messages, inject, app, document,
+    tick() { const fn = delayed; delayed = undefined; fn?.(); },
     boot(textContent) {
       boot = { textContent };
       mutate(html, 'childList');
@@ -102,6 +108,33 @@ test('an unmounted app on old Chromium gets one fixed notice without forwarding 
   assert.deepEqual(page({ userAgent }).messages, []);
   assert.deepEqual(page({ mounted: false, userAgent: 'Chrome/80.0' }).messages, []);
   assert.deepEqual(page({ mounted: false, userAgent: 'Safari/603.1.30' }).messages, []);
+});
+
+test('one delayed warning for an empty mount point, without reporting page contents', () => {
+  const p = page({ mounted: false, userAgent: 'Safari/604.1' });
+  p.app.textContent = '  ';
+  assert.deepEqual(p.messages, []);
+  p.tick();
+  p.inject();
+  p.tick();
+  assert.deepEqual(p.messages, ['emptyRoot']);
+});
+
+test('no empty-page warning if there is content, another diagnosis or a late mount', () => {
+  for (const change of [
+    p => p.mount(),
+    p => { p.app.textContent = 'private error'; },
+    p => { p.app.firstElementChild = {}; },
+    p => { p.document.hidden = true; },
+  ]) {
+    const p = page({ mounted: false });
+    change(p);
+    p.tick();
+    assert.deepEqual(p.messages, []);
+  }
+  const old = page({ mounted: false, userAgent: 'Chrome/59.0' });
+  old.tick();
+  assert.deepEqual(old.messages, ['legacyWebView']);
 });
 
 test('only a missing browser API plus the matching boot failure triggers one fixed diagnostic', () => {

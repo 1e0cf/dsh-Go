@@ -425,5 +425,7 @@
   "whaleIslandCardVerseSunsetAmber": "As the sun went down,\nthe little house lit up.",
   "whaleIslandCardVerseDeepseaCabin": "Outside, the deep sea.\nInside, a warm lamp.",
   "whaleIslandCardVerseSakuraLoft": "The tea half cold,\nthe blossoms still falling.",
-  "themeApplyFontToUiAndTavern": "Also use this font for the interface and Tavern"
+  "themeApplyFontToUiAndTavern": "Also use this font for the interface and Tavern",
+  "hubSessionJumpByTurn": "Go to turn",
+  "hubSessionTurnNotFound": "No prompt found for this turn"
 }

@@ -321,5 +321,7 @@
   "whaleIslandCardVerseSunsetAmber": "陽が沈むころ、\n小さな部屋に灯りがともった。",
   "whaleIslandCardVerseDeepseaCabin": "キャビンの外は深い海、\n中にはあたたかな灯り。",
   "whaleIslandCardVerseSakuraLoft": "お茶がぬるくなっても、\n花びらはまだ舞っている。",
-  "themeApplyFontToUiAndTavern": "画面とタバーンにもこのフォントを使う"
+  "themeApplyFontToUiAndTavern": "画面とタバーンにもこのフォントを使う",
+  "hubSessionJumpByTurn": "ターン番号で移動",
+  "hubSessionTurnNotFound": "このターンの質問が見つかりません"
 }

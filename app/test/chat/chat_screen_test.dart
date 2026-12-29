@@ -726,6 +726,10 @@ void main() {
       await pumpScreen(tester, harness);
       expect(find.text('需要授权后才能执行'), findsOneWidget);
       expect(find.byIcon(AppIcons.lock), findsOneWidget);
+      await tester.tap(find.text('需要授权后才能执行'));
+      await pumpFrames(tester, 6);
+      expect(find.text('沙箱不可用，命令未执行'), findsOneWidget);
+      expect(find.textContaining('审批也无法替代隔离'), findsOneWidget);
       expect(find.textContaining('no sandbox backend'), findsNothing);
     });
 
@@ -786,6 +790,28 @@ void main() {
       expect(request.eventId, 'q1');
       expect(answers.single.id, 'db');
       expect(answers.single.selected, ['PostgreSQL']);
+    });
+
+    testWidgets('a command description starting with the verb is read only once', (tester) async {
+      final harness = ChatHarness(
+        session: 's1',
+        states: {
+          's1': ChatState(
+            items: [
+              user(1, '检查'),
+              tool('check', 'bash', {'command': 'flutter test', 'description': '运行全部测试'}, result: 'ok'),
+            ],
+            loading: false,
+          ),
+        },
+      );
+      await pumpScreen(tester, harness);
+      expect(find.text('运行全部测试'), findsOneWidget);
+      expect(find.text('运行'), findsNothing);
+      await tester.tap(find.text('运行全部测试'));
+      await pumpFrames(tester, 6);
+      expect(find.text('运行'), findsOneWidget);
+      expect(find.text('flutter test'), findsOneWidget);
     });
 
     testWidgets('tool row expands to arguments and output', (tester) async {
@@ -903,6 +929,12 @@ void main() {
       );
       await pumpScreen(tester, harness);
       expect(find.text(transcript.title!), findsOneWidget);
+      final description = find.text('Echo hi for approval UI test');
+      expect(description, findsOneWidget);
+      await tester.ensureVisible(description);
+      await tester.pump();
+      await tester.tap(description);
+      await pumpFrames(tester, 6);
       expect(find.text('echo hi'), findsOneWidget);
     });
   });

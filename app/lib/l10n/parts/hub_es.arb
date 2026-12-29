@@ -321,5 +321,7 @@
   "whaleIslandCardVerseSunsetAmber": "Al ponerse el sol,\nla casita se iluminó.",
   "whaleIslandCardVerseDeepseaCabin": "Fuera, el mar profundo.\nDentro, una lámpara cálida.",
   "whaleIslandCardVerseSakuraLoft": "El té medio frío,\nlas flores siguen cayendo.",
-  "themeApplyFontToUiAndTavern": "Usar también esta fuente en la interfaz y la Taberna"
+  "themeApplyFontToUiAndTavern": "Usar también esta fuente en la interfaz y la Taberna",
+  "hubSessionJumpByTurn": "Ir al turno",
+  "hubSessionTurnNotFound": "No se encontró la pregunta de este turno"
 }

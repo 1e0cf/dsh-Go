@@ -17,7 +17,6 @@ import '../../l10n/question_text.dart';
 import '../../notify/chat_alerts.dart' show AlertKind, approvalText, questionText;
 import '../../plugins/native/native_model.dart';
 import '../../plugins/native/native_state.dart';
-import '../../plugins/native/native_surface.dart';
 import '../../speech/read_aloud.dart';
 import '../../state/agent_backend_state.dart';
 import '../../state/agent_settings_state.dart' show agentChatControlsProvider, agentChatDefaultsProvider;
@@ -33,7 +32,6 @@ import '../../state/connection_state.dart';
 import '../../state/draft_store.dart';
 import '../../state/hosts_state.dart' show activeHostProvider, hostLabel;
 import '../../state/mention_state.dart';
-import '../../state/plugins_state.dart';
 import '../../state/run_activity.dart';
 import '../../state/session_search.dart' show folderLabel;
 import '../../state/settings_state.dart';
@@ -53,7 +51,6 @@ import '../plugins/native/composer_capsules.dart';
 import '../plugins/native/composer_strip.dart';
 import '../plugins/native/native_before_send_guard.dart';
 import '../plugins/native/native_capability_scope.dart';
-import '../plugins/native/native_panel.dart';
 import '../plugins/native/native_taps.dart';
 import '../plugins/native/rise_reveal.dart';
 import '../remote/agent_inventory_pages.dart';
@@ -1330,6 +1327,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                     focusNode: _focus,
                     groupId: _composerGroup,
                     holdEmptyFieldToTalk: ref.watch(settingsProvider.select((s) => s.holdEmptyFieldToTalk)),
+                    sendVoiceOnRelease: ref.watch(settingsProvider.select((s) => s.sendVoiceOnRelease)),
                     hardwareEnterSends: ref.watch(settingsProvider.select((s) => s.hardwareEnterSends)),
                     // The send sound plays from _send, once the message has gone.
                     sendSound: false,
@@ -1495,158 +1493,10 @@ class _AgentNativeComposerBarState extends ConsumerState<_AgentNativeComposerBar
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _AgentComposerStripSlot(sessionId: widget.sessionId, backend: widget.backend, visible: widget.visible),
+          ComposerStripSlot(sessionId: widget.sessionId, backend: widget.backend, visible: widget.visible),
           _AgentComposerCapsuleBar(sessionId: widget.sessionId, backend: widget.backend, visible: widget.visible),
         ],
       ),
-    );
-  }
-}
-
-class _AgentComposerStripSlot extends ConsumerStatefulWidget {
-  const _AgentComposerStripSlot({required this.sessionId, required this.backend, required this.visible});
-
-  final String? sessionId;
-  final String backend;
-  final bool visible;
-
-  @override
-  ConsumerState<_AgentComposerStripSlot> createState() => _AgentComposerStripSlotState();
-}
-
-class _AgentComposerStripSlotState extends ConsumerState<_AgentComposerStripSlot> with WidgetsBindingObserver {
-  Timer? _turn;
-  int _index = 0;
-  int _readyCount = 0;
-  bool _tickerEnabled = true;
-  bool _routeCurrent = true;
-  ({NativeStrip strip, String text, String? icon, String? tone})? _last;
-
-  bool get _canRotate {
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    return widget.visible &&
-        _tickerEnabled &&
-        _routeCurrent &&
-        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _tickerEnabled = TickerMode.valuesOf(context).enabled;
-    _routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
-    _schedule(_readyCount);
-  }
-
-  @override
-  void didUpdateWidget(_AgentComposerStripSlot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.visible != widget.visible) _schedule(_readyCount);
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) => _schedule(_readyCount);
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _turn?.cancel();
-    super.dispose();
-  }
-
-  void _schedule(int count) {
-    _readyCount = count;
-    if (count < 2 || !_canRotate) {
-      _turn?.cancel();
-      _turn = null;
-      return;
-    }
-    _turn ??= Timer.periodic(StripMetrics.turn, (_) {
-      if (mounted) setState(() => _index++);
-    });
-  }
-
-  void _tap(NativeStrip strip) {
-    final plugin = ref.read(nativeContributionsProvider).plugin(strip.package);
-    final panel = plugin?.panels.where((p) => p.id == strip.panel).firstOrNull;
-    if (panel != null) {
-      unawaited(openNativePanel(context, panel, sessionId: widget.sessionId, backend: widget.backend));
-    } else if (strip.tappable) {
-      unawaited(
-        runNativeTap(
-          context,
-          ref,
-          package: strip.package,
-          surface: NativeSurface.composerStrip,
-          id: strip.id,
-          scope: DshGoScope(sessionId: widget.sessionId, backend: widget.backend),
-        ),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final strips = ref.watch(nativeStripsForBackendProvider(widget.backend)).take(StripMetrics.live).toList();
-    final scope = DshGoScope(sessionId: widget.sessionId, backend: widget.backend);
-    final ready = <({NativeStrip strip, String text, String? icon, String? tone})>[];
-    for (final strip in strips) {
-      final state = ref.watch(
-        nativeSurfaceProvider(
-          NativeSurfaceKey(
-            package: strip.package,
-            surface: NativeSurface.composerStrip,
-            id: strip.id,
-            scope: scope,
-            live: strip.live,
-          ),
-        ),
-      );
-      final line = nativeStripLine(strip, state);
-      if (line.text.isNotEmpty) ready.add((strip: strip, text: line.text, icon: line.icon, tone: line.tone));
-    }
-    _schedule(ready.length);
-    final shown = ready.isEmpty ? null : ready[_index % ready.length];
-    if (shown != null) _last = shown;
-    final last = _last;
-    Widget? strip;
-    if (last != null) {
-      final package = last.strip.package;
-      final plugin = ref.watch(nativeContributionsProvider.select((c) => c.plugin(package)));
-      final bundle = ref.watch(
-        installedPluginsProvider.select((s) => s.value?.where((b) => b.name == package).firstOrNull),
-      );
-      final opens = plugin?.panels.any((p) => p.id == last.strip.panel) ?? false;
-      strip = Padding(
-        padding: const EdgeInsets.only(bottom: StripMetrics.below),
-        child: PetPerch(
-          kind: PerchKind.plugin,
-          active: widget.visible && shown != null,
-          child: AnimatedSwitcher(
-            duration: AppMotion.of(context, AppMotion.standard),
-            child: ComposerStrip(
-              key: ValueKey('${last.strip.package}#${last.strip.id}'),
-              package: package,
-              title: ref.watch(nativePluginTitleProvider(package)),
-              icon: last.icon ?? plugin?.icon,
-              avatar: bundle?.meta?.icon,
-              tone: last.tone,
-              text: last.text,
-              onTap: opens || last.strip.tappable ? () => _tap(last.strip) : null,
-            ),
-          ),
-        ),
-      );
-    }
-    return RiseReveal(
-      open: widget.visible && shown != null,
-      child: strip ?? const SizedBox(width: double.infinity),
     );
   }
 }

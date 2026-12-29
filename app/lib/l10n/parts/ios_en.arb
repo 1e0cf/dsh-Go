@@ -129,5 +129,7 @@
   "iosPetPipErrorClosed": "Picture-in-picture was closed",
   "iosPetPipErrorOther": "Picture-in-picture stopped ({code})",
   "iosPetPipChoosePetHint": "Pick one in pet settings",
-  "iosPetPipReopen": "Get picture-in-picture ready again"
+  "iosPetPipReopen": "Get picture-in-picture ready again",
+  "iosPhoneLinkPickerHelp": "Can’t select a pairing file?",
+  "iosPhoneLinkPickerHelpBody": "In Files, copy the pairing file to the DSH Go folder under On My iPhone or On My iPad. Name the copy pairingFile.plist. Return here and tap Move. The copy is deleted after a successful move."
 }

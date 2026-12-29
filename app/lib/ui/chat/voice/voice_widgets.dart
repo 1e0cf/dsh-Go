@@ -31,6 +31,9 @@ class VoicePressTarget extends StatelessWidget {
             supportedDevices: const {PointerDeviceKind.touch},
             excludeFromSemantics: true,
             onLongPress: onStart,
+            onLongPressMoveUpdate: (details) {
+              if (details.offsetFromOrigin.dy <= -64) onEnd(true);
+            },
             onLongPressUp: () => onEnd(false),
             onLongPressCancel: () => onEnd(true),
           ),

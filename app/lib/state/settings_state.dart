@@ -25,14 +25,17 @@ class AppSettings {
     this.phoneStorage = false,
     this.webPhoneLayout = true,
     this.webHybridComposition = false,
+    this.chooseShareChat = false,
     this.chatSuggestions = true,
     this.hardwareEnterSends = false,
     this.queueDuringTurn = false,
     this.startNewChat = false,
     this.holdEmptyFieldToTalk = true,
+    this.sendVoiceOnRelease = false,
     this.chatTextScale = 1.0,
     this.foldCompletedTurns = true,
     this.keepFoldedReplies = false,
+    this.foldAfterLines = 0,
     this.expandProcessDetails = false,
     this.chatFollowWindow = false,
     this.assistantAvatarSize = AssistantAvatarSize.standard,
@@ -70,12 +73,16 @@ class AppSettings {
   final bool webPhoneLayout;
   final bool webHybridComposition;
 
+  /// Ask which native chat draft receives a regular share or opened file.
+  final bool chooseShareChat;
+
   /// Show the fixed suggestion cards on the native chat's start page.
   final bool chatSuggestions;
 
   /// Hardware Enter sends; Shift+Enter and the software keyboard still insert newlines.
   final bool hardwareEnterSends;
   final bool holdEmptyFieldToTalk;
+  final bool sendVoiceOnRelease;
 
   /// Ordinary composer sends in a running DSH chat wait for the next turn.
   final bool queueDuringTurn;
@@ -87,6 +94,9 @@ class AppSettings {
   /// A normally finished turn folds its process into a summary above the answer.
   final bool foldCompletedTurns;
   final bool keepFoldedReplies;
+
+  /// Preview height of long prompts and completed answers. Zero keeps the full body.
+  final int foldAfterLines;
 
   /// In the native conversation only, while completed turns stay unfolded.
   final bool expandProcessDetails;
@@ -143,14 +153,17 @@ class AppSettings {
     bool? phoneStorage,
     bool? webPhoneLayout,
     bool? webHybridComposition,
+    bool? chooseShareChat,
     bool? chatSuggestions,
     bool? hardwareEnterSends,
     bool? queueDuringTurn,
     bool? startNewChat,
     bool? holdEmptyFieldToTalk,
+    bool? sendVoiceOnRelease,
     double? chatTextScale,
     bool? foldCompletedTurns,
     bool? keepFoldedReplies,
+    int? foldAfterLines,
     bool? expandProcessDetails,
     bool? chatFollowWindow,
     double? assistantAvatarSize,
@@ -172,14 +185,17 @@ class AppSettings {
     phoneStorage: phoneStorage ?? this.phoneStorage,
     webPhoneLayout: webPhoneLayout ?? this.webPhoneLayout,
     webHybridComposition: webHybridComposition ?? this.webHybridComposition,
+    chooseShareChat: chooseShareChat ?? this.chooseShareChat,
     chatSuggestions: chatSuggestions ?? this.chatSuggestions,
     hardwareEnterSends: hardwareEnterSends ?? this.hardwareEnterSends,
     queueDuringTurn: queueDuringTurn ?? this.queueDuringTurn,
     startNewChat: startNewChat ?? this.startNewChat,
     holdEmptyFieldToTalk: holdEmptyFieldToTalk ?? this.holdEmptyFieldToTalk,
+    sendVoiceOnRelease: sendVoiceOnRelease ?? this.sendVoiceOnRelease,
     chatTextScale: chatTextScale ?? this.chatTextScale,
     foldCompletedTurns: foldCompletedTurns ?? this.foldCompletedTurns,
     keepFoldedReplies: keepFoldedReplies ?? this.keepFoldedReplies,
+    foldAfterLines: foldAfterLines ?? this.foldAfterLines,
     expandProcessDetails: expandProcessDetails ?? this.expandProcessDetails,
     chatFollowWindow: chatFollowWindow ?? this.chatFollowWindow,
     assistantAvatarSize: assistantAvatarSize ?? this.assistantAvatarSize,
@@ -220,14 +236,18 @@ class SettingsController extends Notifier<AppSettings> {
   static const _phoneStorageKey = 'phone_storage';
   static const _webPhoneLayoutKey = 'web_phone_layout';
   static const _webHybridKey = 'web_hybrid_composition';
+  static const _chooseShareChatKey = 'choose_share_chat';
   static const _chatSuggestionsKey = 'chat_suggestions';
   static const _holdEmptyFieldKey = 'hold_empty_field_to_talk';
+  static const _sendVoiceOnReleaseKey = 'send_voice_on_release';
   static const _queueDuringTurnKey = 'queue_during_turn';
   static const startNewChatKey = 'start_new_chat_on_launch';
   static const _hardwareEnterKey = 'hardware_enter_sends';
   static const _chatTextScaleKey = 'chat_text_scale';
   static const _foldTurnsKey = 'fold_completed_turns';
   static const _keepFoldedRepliesKey = 'keep_folded_replies';
+  static const _foldAfterLinesKey = 'chat_fold_after_lines';
+  static const foldLineOptions = [0, 4, 8, 12];
   static const _expandDetailsKey = 'expand_process_details';
   static const _chatFollowWindowKey = 'chat_follow_window';
   static const _assistantAvatarSizeKey = 'assistant_avatar_size';
@@ -308,6 +328,7 @@ class SettingsController extends Notifier<AppSettings> {
     final prefs = results[1] as SharedPreferences?;
     final explicitAutoStart = prefs?.containsKey(_autoStartKey) ?? false;
     final scale = prefs?.get(_chatTextScaleKey);
+    final lines = prefs?.get(_foldAfterLinesKey);
     final avatarSize = prefs?.get(_assistantAvatarSizeKey);
     state = AppSettings(
       apiKey: creds.apiKey,
@@ -322,15 +343,18 @@ class SettingsController extends Notifier<AppSettings> {
       phoneStorage: prefs?.getBool(_phoneStorageKey) ?? false,
       webPhoneLayout: prefs?.getBool(_webPhoneLayoutKey) ?? true,
       webHybridComposition: prefs?.getBool(_webHybridKey) ?? false,
+      chooseShareChat: prefs?.getBool(_chooseShareChatKey) ?? false,
       chatSuggestions: prefs?.getBool(_chatSuggestionsKey) ?? true,
       startNewChat: prefs?.getBool(startNewChatKey) ?? false,
       queueDuringTurn: prefs?.getBool(_queueDuringTurnKey) ?? false,
       // A computer's keyboard: Enter sends, Shift+Enter breaks the line.
       hardwareEnterSends: prefs?.getBool(_hardwareEnterKey) ?? isDesktop,
       holdEmptyFieldToTalk: prefs?.getBool(_holdEmptyFieldKey) ?? true,
+      sendVoiceOnRelease: prefs?.getBool(_sendVoiceOnReleaseKey) ?? false,
       chatTextScale: scale is double && ChatTextSize.isValidScale(scale) ? scale : 1.0,
       foldCompletedTurns: prefs?.getBool(_foldTurnsKey) ?? true,
       keepFoldedReplies: prefs?.getBool(_keepFoldedRepliesKey) ?? false,
+      foldAfterLines: lines is int && foldLineOptions.contains(lines) ? lines : 0,
       expandProcessDetails: prefs?.getBool(_expandDetailsKey) ?? false,
       chatFollowWindow: prefs?.getBool(_chatFollowWindowKey) ?? false,
       assistantAvatarSize:
@@ -484,6 +508,14 @@ class SettingsController extends Notifier<AppSettings> {
     return prefs.setDouble(_assistantAvatarSizeKey, size);
   }
 
+  Future<bool> setFoldAfterLines(int value) async {
+    if (!state.loaded) await _loaded;
+    final prefs = await SharedPreferences.getInstance();
+    final saved = await prefs.setInt(_foldAfterLinesKey, value);
+    if (ref.mounted) state = state.copyWith(foldAfterLines: value);
+    return saved;
+  }
+
   Future<bool> setKeepFoldedReplies(bool value) async {
     if (!state.loaded) await _loaded;
     final prefs = await SharedPreferences.getInstance();
@@ -542,6 +574,14 @@ class SettingsController extends Notifier<AppSettings> {
     return saved;
   }
 
+  Future<bool> setChooseShareChat(bool value) async {
+    await _loaded;
+    if (!ref.mounted) return false;
+    state = state.copyWith(chooseShareChat: value);
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.setBool(_chooseShareChatKey, value);
+  }
+
   Future<void> setWebHybridComposition(bool value) async {
     await _loaded;
     final prefs = await SharedPreferences.getInstance();
@@ -579,6 +619,14 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(holdEmptyFieldToTalk: value);
     final prefs = await SharedPreferences.getInstance();
     return prefs.setBool(_holdEmptyFieldKey, value);
+  }
+
+  Future<bool> setSendVoiceOnRelease(bool value) async {
+    await _loaded;
+    if (!ref.mounted) return false;
+    state = state.copyWith(sendVoiceOnRelease: value);
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.setBool(_sendVoiceOnReleaseKey, value);
   }
 
   Future<bool> setChatSuggestions(bool value) async {

@@ -731,5 +731,11 @@
   "enginePersonaSuffix": "人设后缀",
   "enginePersonaFooter": "加在系统提示词的最前和最后，下一轮对话生效。可以用双花括号引用变量，变量名写错这一轮会失败。",
   "engineActionCards": "个性化推荐",
-  "engineActionCardsHint": "回答下方给出推荐卡片"
+  "engineActionCardsHint": "回答下方给出推荐卡片",
+  "engineProviderSystemRole": "使用 system 角色",
+  "engineProviderSystemRoleHint": "兼容不接受 developer 角色的 OpenAI 接口",
+  "engineUbuntuTools": "安装常用 Ubuntu 工具",
+  "engineUbuntuToolsHint": "在新终端预填 curl、unzip、zstd、jq、less、file 的安装命令。按回车后联网安装。",
+  "engineExitUnconfirmed": "引擎已退出，原因未确认",
+  "engineExitUnconfirmedHint": "退出码为 0，无法据此判断原因。请重试，若反复出现，可从「诊断」导出日志。"
 }

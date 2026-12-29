@@ -62,6 +62,7 @@ class PetPrefs {
     this.floatY = 0,
     this.overlayOpacity = 100,
     this.fade = true,
+    this.animateIdle = false,
     this.screenshotHere = false,
     this.loaded = false,
   });
@@ -98,6 +99,7 @@ class PetPrefs {
 
   /// 「闲着时变淡」: out of the app, the pet (or her float) fades back when nothing goes on.
   final bool fade;
+  final bool animateIdle;
   final bool screenshotHere;
   final bool loaded;
 
@@ -119,6 +121,7 @@ class PetPrefs {
     double? floatY,
     int? overlayOpacity,
     bool? fade,
+    bool? animateIdle,
     bool? screenshotHere,
     bool? loaded,
   }) => PetPrefs(
@@ -134,6 +137,7 @@ class PetPrefs {
     floatY: floatY ?? this.floatY,
     overlayOpacity: overlayOpacity ?? this.overlayOpacity,
     fade: fade ?? this.fade,
+    animateIdle: animateIdle ?? this.animateIdle,
     screenshotHere: screenshotHere ?? this.screenshotHere,
     loaded: loaded ?? this.loaded,
   );
@@ -153,12 +157,13 @@ class PetPrefs {
       other.floatY == floatY &&
       other.overlayOpacity == overlayOpacity &&
       other.fade == fade &&
+      other.animateIdle == animateIdle &&
       other.screenshotHere == screenshotHere &&
       other.loaded == loaded;
 
   @override
   int get hashCode => Object.hash(packId, packExplicit, size, customHeight, quiet, position, hiddenUntil,
-      overlayRenderer, floatZoom, floatY, overlayOpacity, fade, screenshotHere, loaded);
+      overlayRenderer, floatZoom, floatY, overlayOpacity, fade, animateIdle, screenshotHere, loaded);
 }
 
 class PetPrefsController extends Notifier<PetPrefs> {
@@ -173,6 +178,7 @@ class PetPrefsController extends Notifier<PetPrefs> {
     framing: 'pet.overlay_framing',
     overlayOpacity: 'pet.overlay_opacity',
     fade: 'pet.overlay_fade',
+    animateIdle: 'pet.overlay_animate_idle',
     screenshotHere: 'pet.screenshot_here',
   );
 
@@ -233,6 +239,7 @@ class PetPrefsController extends Notifier<PetPrefs> {
         floatY: y,
         overlayOpacity: (prefs.getInt(keys.overlayOpacity) ?? 100).clamp(5, 100),
         fade: prefs.getBool(keys.fade) ?? true,
+        animateIdle: prefs.getBool(keys.animateIdle) ?? false,
         screenshotHere: prefs.getBool(keys.screenshotHere) ?? false,
         loaded: true,
       );
@@ -293,6 +300,8 @@ class PetPrefsController extends Notifier<PetPrefs> {
     (p) => p.setInt(keys.overlayOpacity, percent),
   );
 
+  Future<void> setAnimateIdle(bool v) =>
+      _save((s) => s.copyWith(animateIdle: v), (p) => p.setBool(keys.animateIdle, v));
   Future<void> setFade(bool v) => _save((s) => s.copyWith(fade: v), (p) => p.setBool(keys.fade, v));
   Future<void> setOverlayRenderer(PetOverlayRenderer value) =>
       _save((s) => s.copyWith(overlayRenderer: value), (p) => p.setString(keys.renderer, value.name));

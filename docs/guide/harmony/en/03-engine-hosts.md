@@ -106,6 +106,8 @@ On launch, the app reconnects to the host you used last. To start on this phone 
 
 ## Add an SSH host
 
+For a Windows host running the built-in OpenSSH server, PowerShell passes the startup script to Git Bash. Install Git for Windows on the host and check that your SSH user can run `dsh` in Git Bash. The WSL launcher alone does not provide the shell this script uses.
+
 The host needs SSH enabled and DSH installed (`npm i -g @deepseek-ai/dsh`).
 
 1. On the remote hosts page, tap **Add SSH host**.
@@ -175,3 +177,5 @@ Open the inbox to see pending requests. Bots keep their own alerts. Updates requ
 ## DSH Web on a Remote host
 
 On HarmonyOS, DSH Web can't open over DSH Remote yet; the web entries say so. Native conversations, workspaces and conversation backups are unaffected.
+
+Even when the host advertises `dsh.web.v1`, HarmonyOS cannot load web-only plugins over this tunnel. Open DSH Web on the host or connect to the same DSH instance over SSH.

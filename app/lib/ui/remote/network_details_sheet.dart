@@ -15,6 +15,7 @@ String transportHint(L10n l10n, RemoteTransportPreference? preference, {bool det
   RemoteTransportPreference.skipTurn => l10n.remoteTransportSkipTurnHint,
   RemoteTransportPreference.turnFirst => l10n.remoteTransportTurnHint,
   RemoteTransportPreference.relayOnly => l10n.remoteTransportRelayHint,
+  RemoteTransportPreference.cellularRelay => l10n.remoteCellularRelayHint,
   _ => details ? l10n.remoteNetworkAutomatic : l10n.remoteTransportAutoHint,
 };
 

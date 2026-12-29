@@ -48,3 +48,5 @@
 - **本机**：引擎没有运行时，点**启动引擎**；还没装本机环境时，点**安装运行环境**。
 - **SSH 主机**：连上之后网页版自动出现。
 - DSH Remote 主机：需要主机的 DS Harness Remote 插件 0.6.6 或更新版本，并已启动 DSH Web，见[打开 Remote 主机的网页版](03-engine-hosts.md#打开-remote-主机的网页版)。
+
+Android 和 iPhone 通过 DSH Remote 打开网页需要当前连接支持 `dsh.web.v1`。启动电脑端 DSH Web 后请重新连接主机。鸿蒙版暂不支持这个网页隧道，网页插件可在电脑上打开，或改用 SSH 连接同一实例。

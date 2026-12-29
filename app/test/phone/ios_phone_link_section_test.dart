@@ -319,6 +319,19 @@ void main() {
     expect(link.calls, ['cancelPreparation']);
   }, variant: ios);
 
+  testWidgets('manual picker help gives way to migration without importing on its own', (tester) async {
+    link = _Link(_status());
+    await show(tester);
+    await tester.tap(find.text('无法选择配对文件？'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('pairingFile.plist'), findsOneWidget);
+    link.emit(_status(legacy: true));
+    await tester.pumpAndSettle();
+    expect(find.text('无法选择配对文件？'), findsNothing);
+    expect(find.text('迁移'), findsOneWidget);
+    expect(link.calls, isEmpty);
+  }, variant: ios);
+
   testWidgets('an old plain-text record is offered for moving, never used silently', (tester) async {
     link = _Link(_status(legacy: true));
     await show(tester);

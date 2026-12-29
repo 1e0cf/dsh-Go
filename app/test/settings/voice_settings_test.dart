@@ -41,6 +41,33 @@ void main() {
     expect((await SharedPreferences.getInstance()).getString(VoiceSettingsController.preferenceKey), 'system');
   });
 
+  test('iOS starts with system dictation and keeps an explicitly selected cloud', () async {
+    ProviderContainer open() => ProviderContainer(overrides: [operatingSystemProvider.overrideWithValue('ios')]);
+    final first = open();
+    addTearDown(first.dispose);
+    expect(first.read(voiceSettingsProvider), VoiceMode.system);
+    expect(await first.read(voiceSettingsProvider.notifier).ready(), VoiceMode.system);
+    await first.read(voiceSettingsProvider.notifier).setMode(VoiceMode.cloud);
+    final next = open();
+    addTearDown(next.dispose);
+    expect(await next.read(voiceSettingsProvider.notifier).ready(), VoiceMode.cloud);
+  });
+
+  test('iOS on-device dictation resolves a remote model to system without overwriting the preference', () async {
+    SharedPreferences.setMockInitialValues({VoiceSettingsController.preferenceKey: 'engine'});
+    for (final host in [HostRef.local, const HostRef.ssh('office')]) {
+      final scope = ProviderContainer(
+        overrides: [
+          operatingSystemProvider.overrideWithValue('ios'),
+          activeHostProvider.overrideWith(() => FixedActiveHost(host)),
+        ],
+      );
+      addTearDown(scope.dispose);
+      expect(await scope.read(voiceSettingsProvider.notifier).ready(), VoiceMode.engine);
+      expect(scope.read(dictationModeProvider), host.isLocal ? VoiceMode.system : VoiceMode.engine);
+    }
+  });
+
   test('an unknown stored route safely resolves to automatic', () async {
     SharedPreferences.setMockInitialValues({VoiceSettingsController.preferenceKey: 'future-mode'});
     final container = ProviderContainer();
@@ -124,6 +151,11 @@ void main() {
       await tester.tap(find.text(zh.voiceHoldEmptyField));
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).holdEmptyFieldToTalk, isFalse);
+      expect(container.read(settingsProvider).sendVoiceOnRelease, isFalse);
+      await tester.tap(find.text(zh.voiceSendOnRelease));
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).sendVoiceOnRelease, isTrue);
+      expect((await SharedPreferences.getInstance()).getBool('send_voice_on_release'), isTrue);
       expect(container.read(voiceSettingsProvider), mode);
     });
 

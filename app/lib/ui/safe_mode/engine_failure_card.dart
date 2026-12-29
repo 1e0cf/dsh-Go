@@ -90,8 +90,8 @@ class FailureCardModel {
           return _unclean(f, lkgUseful: lkgUseful, hasThirdPartyPlugins: hasThirdPartyPlugins, held: held);
         }
         return FailureCardModel(
-          title: appL10n.phoneFailureKilled,
-          body: appL10n.phoneFailureKilledHint,
+          title: f.unconfirmedProcessExit ? appL10n.engineExitUnconfirmed : appL10n.phoneFailureKilled,
+          body: f.unconfirmedProcessExit ? appL10n.engineExitUnconfirmedHint : appL10n.phoneFailureKilledHint,
           primary: FailureAction.retry,
           secondary: const [FailureAction.background, FailureAction.showLog],
           tone: StatusTone.warn,

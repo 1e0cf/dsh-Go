@@ -1053,11 +1053,23 @@ abstract final class Spots {
     title: (l) => l.hubStartNewChat,
     keywords: (l) => l.hubStartNewChatHint,
   );
+  static final foldAfterLines = SettingSpot(
+    'fold-after-lines',
+    page: SettingsPageId.interface,
+    title: (l) => l.chatFoldLongMessages,
+    keywords: (l) => l.chatFoldLongMessagesHint,
+  );
   static final queueDuringTurn = SettingSpot(
     'queue-during-turn',
     page: SettingsPageId.interface,
     title: (l) => l.hubQueueDuringTurn,
     keywords: (l) => l.hubQueueDuringTurnHint,
+  );
+  static final chooseShareChat = SettingSpot(
+    'choose-share-chat',
+    page: SettingsPageId.interface,
+    title: (l) => l.shellChooseShareChat,
+    keywords: (l) => l.shellChooseShareChatHint,
   );
   static final hardwareEnterSends = SettingSpot(
     'hardware-enter-sends',
@@ -1402,6 +1414,14 @@ abstract final class Spots {
     keywords: (l) => l.searchKwOpenDocumentsUi,
     androidOnly: true,
   );
+  static final engineUbuntuTools = SettingSpot(
+    'engine-ubuntu-tools',
+    page: SettingsPageId.engine,
+    title: (l) => l.engineUbuntuTools,
+    keywords: (l) => 'apt,apt-get,curl,unzip,zstd,jq,less,file',
+    condition: SpotCondition.localHost,
+    androidOnly: true,
+  );
   static final engineReset = SettingSpot(
     'engine-reset',
     page: SettingsPageId.engine,
@@ -1448,6 +1468,15 @@ abstract final class Spots {
     page: SettingsPageId.remote,
     title: (l) => l.remoteTransportTitle,
     keywords: (l) => 'LAN,P2P,WebRTC,TURN,Relay,${l.remoteTransportTurn},${l.remoteTransportRelay}',
+    androidOnly: true,
+    iosToo: true,
+  );
+
+  static final remoteCellularRelay = SettingSpot(
+    'remote-cellular-relay',
+    page: SettingsPageId.remote,
+    title: (l) => l.remoteCellularRelay,
+    keywords: (l) => 'Wi-Fi,5G,4G,LTE,${l.remoteTransportAuto}',
     androidOnly: true,
     iosToo: true,
   );
@@ -1576,7 +1605,9 @@ final _rows = <SettingSpot>[
   Spots.slimMode,
   Spots.uiMode,
   Spots.startNewChat,
+  Spots.foldAfterLines,
   Spots.queueDuringTurn,
+  Spots.chooseShareChat,
   Spots.hardwareEnterSends,
   Spots.composerShortcut,
   Spots.chatSuggestions,
@@ -1627,12 +1658,14 @@ final _rows = <SettingSpot>[
   Spots.workspaceShare,
   Spots.rootMaintenance,
   Spots.openDocumentsUi,
+  Spots.engineUbuntuTools,
   Spots.engineReset,
   Spots.engineUninstall,
   Spots.pairComputer,
   Spots.addSshHost,
   Spots.remoteAutoConnect,
   Spots.remoteTransport,
+  Spots.remoteCellularRelay,
   Spots.remoteCompactHistory,
   Spots.remoteSessionBackup,
   Spots.subagentDepth,

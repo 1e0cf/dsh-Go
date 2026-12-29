@@ -142,7 +142,7 @@ class _ToolStep extends StatelessWidget {
       ),
       ToolStatus.succeeded when view.searchIncomplete => (l10n.activityStepIncomplete, dsh.warning),
       ToolStatus.succeeded => (l10n.activityStepSuccess, dsh.success),
-      ToolStatus.failed when view.sandboxBlocked => (l10n.activityStepNeedsPermission, dsh.textTertiary),
+      ToolStatus.failed when view.sandboxBlocked => (l10n.chatSandboxUnavailable, dsh.textTertiary),
       ToolStatus.failed => (l10n.commonFailed, dsh.danger),
       ToolStatus.denied => (l10n.commonDeclined, dsh.warning),
       ToolStatus.cancelled => (l10n.commonCancelled, dsh.textTertiary),
@@ -167,7 +167,11 @@ class _ToolStep extends StatelessWidget {
       (l10n.activityStepLocation, _plain(context, l10n.activityStepPosition(trace.turn, span.step))),
     ];
 
-    final sections = <Widget>[FactsCard(facts: facts), ..._toolBody(context, view)];
+    final sections = <Widget>[
+      FactsCard(facts: facts),
+      if (view.sandboxBlocked) Text(l10n.chatSandboxUnavailableHint, style: theme.textTheme.bodySmall),
+      ..._toolBody(context, view),
+    ];
 
     return AppPage(
       title: title,

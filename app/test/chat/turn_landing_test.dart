@@ -62,6 +62,7 @@ class _PagedChat extends FakeChatController {
   _PagedChat() : super('p1', ChatState(items: _turns(30, 40), hasMoreHistory: true, loading: false));
 
   int _oldest = 61;
+  List<TurnTrace> olderTurns = const [];
   Completer<void>? hold;
 
   @override
@@ -72,7 +73,7 @@ class _PagedChat extends FakeChatController {
     loadOlderCalls++;
     if (hold != null) await hold!.future;
     _oldest = 1;
-    emit(ChatState(items: [..._turns(0, 30), ...state.items], loading: false));
+    emit(ChatState(items: [..._turns(0, 30), ...state.items], turns: olderTurns, loading: false));
   }
 }
 
@@ -310,6 +311,22 @@ void main() {
       for (final fade in tester.widgetList<FadeTransition>(fading)) {
         expect(fade.opacity.value, 1, reason: 'not left faded out');
       }
+    });
+
+    testWidgets('a numbered turn resolves its prompt after paging history', (tester) async {
+      final chat = _PagedChat()
+        ..olderTurns = [TurnTrace(turn: 96, startSeq: 10, endSeq: 12, start: _today, end: _today, spans: const [])];
+      final container = await _pump(
+        tester,
+        ChatState(items: _turns(0, 2), loading: false),
+        overrides: [chatProvider('p1').overrideWith(() => chat)],
+      );
+      container.read(currentSessionProvider.notifier).select('p1');
+      await pumpFrames(tester);
+      container.read(chatRevealProvider.notifier).reveal('p1', turnNumber: 96, toTurn: true);
+      await pumpFrames(tester, 12);
+      expect(chat.loadOlderCalls, 1);
+      expect(find.text('Prompt 5').hitTestable(), findsOneWidget);
     });
 
     testWidgets('a turn not loaded yet: older pages first, then the landing', (tester) async {

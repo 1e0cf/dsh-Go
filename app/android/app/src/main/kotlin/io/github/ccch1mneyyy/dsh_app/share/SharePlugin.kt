@@ -19,7 +19,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry
 import java.io.File
-import java.io.IOException
+import java.io.FileNotFoundException
 import java.util.concurrent.Executors
 
 /**
@@ -227,42 +227,35 @@ class SharePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
         )
         val target = ShareNames.unique(slot, shown)
 
-        if (ShareImages.scalable(mime)) {
-            try {
-                ShareImages.prepare(resolver, uri, target)?.let { return Item(it, shown, ShareImages.mimeOf(it), null) }
-            } catch (_: Throwable) {
-                // Undecodable here: sent as it is.
-            }
-        }
-        if (size > MAX_FILE_BYTES) return Item(null, shown, mime, "too_large")
-        val input = try {
-            resolver.openInputStream(uri)
-        } catch (_: Exception) {
+        val image = ShareImages.scalable(mime)
+        fun resized(source: Uri): File? = try {
+            ShareImages.prepare(resolver, source, target)
+        } catch (_: Throwable) {
+            // Undecodable here: keep the original when it fits.
             null
-        } ?: return Item(null, shown, mime, "unreadable")
-        try {
-            input.use { stream ->
-                target.outputStream().use { out ->
-                    val buffer = ByteArray(64 * 1024)
-                    var copied = 0L
-                    while (true) {
-                        val read = stream.read(buffer)
-                        if (read < 0) break
-                        copied += read
-                        if (copied > MAX_FILE_BYTES) {
-                            out.close()
-                            target.delete()
-                            return Item(null, shown, mime, "too_large")
-                        }
-                        out.write(buffer, 0, read)
-                    }
+        }
+        val copy = try {
+            if (size > MAX_FILE_BYTES) null else copySharedFile(
+                target, MAX_FILE_BYTES,
+                prepare = if (image) { raw -> resized(Uri.fromFile(raw)) } else null,
+            ) {
+                try {
+                    resolver.openInputStream(uri)
+                } catch (missing: FileNotFoundException) {
+                    // A virtual image may only be available through its typed representation.
+                    if (!image) throw missing
+                    resolver.openTypedAssetFileDescriptor(uri, "image/*", null)?.createInputStream()
                 }
             }
-        } catch (_: IOException) {
-            target.delete()
+        } catch (_: Exception) {
             return Item(null, shown, mime, "unreadable")
         }
-        return Item(target, shown, mime)
+        if (copy == null) {
+            // Oversize photos can still fit after sampling directly from the source.
+            if (image) resized(uri)?.let { return Item(it, shown, ShareImages.mimeOf(it)) }
+            return Item(null, shown, mime, "too_large")
+        }
+        return Item(copy.file, shown, if (copy.resized) ShareImages.mimeOf(copy.file) else mime)
     }
 
     private fun extensionOf(mime: String?): String? = when (mime) {

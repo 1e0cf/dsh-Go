@@ -312,6 +312,20 @@ void main() {
       expect(_platform.controller.scripts.any((s) => s.contains('__dshAppSidebar')), isTrue);
     });
 
+    testWidgets('an empty DSH mount point offers an explicit retry without showing the URL', (tester) async {
+      await _pump(tester, _phonePortrait);
+      final web = _platform.controller;
+      web.post('DshAppSidebar', 'emptyRoot');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('网页仍未显示内容'), findsOneWidget);
+      expect(find.textContaining(_url.toString()), findsNothing);
+      expect(web.loads, [_url]);
+      await tester.tap(find.text('重试'));
+      await tester.pumpAndSettle();
+      expect(web.loads, [_url, _url]);
+    }, variant: TargetPlatformVariant(<TargetPlatform>{TargetPlatform.iOS, TargetPlatform.android}));
+
     testWidgets('Android explains an old WebView without navigating or sharing the launch URL', (tester) async {
       await _pump(tester, _phonePortrait);
       final web = _platform.controller;

@@ -462,6 +462,7 @@ void main() {
           installResult(application: 'restart-required', restartReason: 'no-hmr');
       await openCommunity(tester);
       await openSheet(tester, 'novel-writer');
+      carrier.handlers['pluginManager/listBundles'] = (_) => [bundleJson('novel-writer', version: '1.0.2')];
       await tapSheetAction(tester, '安装到本机');
       await tester.pumpAndSettle();
       expect(find.text('需要重启引擎'), findsOneWidget);
@@ -469,6 +470,8 @@ void main() {
       await tester.tap(find.text('稍后'));
       await tester.pumpAndSettle();
       expect(find.text('需要重启引擎'), findsNothing);
+      expect(find.text('已安装，重启后生效'), findsOneWidget);
+      expect(find.text('安装到本机'), findsNothing);
     });
 
     for (final remote in [false, true]) {

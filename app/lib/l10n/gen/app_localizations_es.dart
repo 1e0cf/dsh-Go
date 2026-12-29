@@ -6264,6 +6264,13 @@ class L10nEs extends L10n {
   String get botsTeamModeUnsupported => 'Esta conexión aún no admite cambiar el modo equipo';
 
   @override
+  String get botsPetAnimateIdle => 'Repetir la animación en reposo';
+
+  @override
+  String get botsPetAnimateIdleHint =>
+      'La mascota flotante de píxeles sigue moviéndose en reposo y puede consumir más batería. Se respetan el sueño y la reducción de movimiento.';
+
+  @override
   String get brandXiaomi => 'Xiaomi / Redmi';
 
   @override
@@ -8397,6 +8404,20 @@ class L10nEs extends L10n {
   @override
   String get chatIncompleteToolCall =>
       'El modelo solo devolvió marcadores incompletos de llamada a una herramienta. Puedes volver a generar la respuesta.';
+
+  @override
+  String get chatFoldLongMessages => 'Contraer mensajes largos';
+
+  @override
+  String get chatFoldLongMessagesHint =>
+      'Muestra una vista previa de preguntas largas y respuestas completas. Toca para leer el mensaje entero.';
+
+  @override
+  String get chatSandboxUnavailable => 'Entorno aislado no disponible. El comando no se ejecutó';
+
+  @override
+  String get chatSandboxUnavailableHint =>
+      'La política de archivos exige un entorno aislado que este host no puede crear. La aprobación por sí sola no proporciona aislamiento. Pide al asistente que use herramientas de archivos o cambia a un host compatible.';
 
   @override
   String get commonCancel => 'Cancelar';
@@ -14386,6 +14407,26 @@ class L10nEs extends L10n {
   String get engineActionCardsHint => 'Tarjetas debajo de las respuestas';
 
   @override
+  String get engineProviderSystemRole => 'Usar el rol system';
+
+  @override
+  String get engineProviderSystemRoleHint => 'Para API compatibles con OpenAI que rechazan el rol developer';
+
+  @override
+  String get engineUbuntuTools => 'Instalar herramientas habituales de Ubuntu';
+
+  @override
+  String get engineUbuntuToolsHint =>
+      'Se abrirá una terminal con el comando para instalar curl, unzip, zstd, jq, less y file. Pulsa Intro para iniciar la descarga y la instalación.';
+
+  @override
+  String get engineExitUnconfirmed => 'El motor se cerró por un motivo desconocido';
+
+  @override
+  String get engineExitUnconfirmedHint =>
+      'El código de salida 0 no indica la causa. Inténtalo de nuevo. Si se repite, exporta los registros desde Diagnóstico.';
+
+  @override
   String get featuresCordisSubtitle => 'Plugins dinámicos · Se borran al reiniciar el motor';
 
   @override
@@ -18350,6 +18391,12 @@ class L10nEs extends L10n {
   String get themeApplyFontToUiAndTavern => 'Usar también esta fuente en la interfaz y la Taberna';
 
   @override
+  String get hubSessionJumpByTurn => 'Ir al turno';
+
+  @override
+  String get hubSessionTurnNotFound => 'No se encontró la pregunta de este turno';
+
+  @override
   String get iosSaveToFiles => 'Guardar en Archivos';
 
   @override
@@ -18780,6 +18827,13 @@ class L10nEs extends L10n {
 
   @override
   String get iosPetPipReopen => 'Volver a preparar imagen en imagen';
+
+  @override
+  String get iosPhoneLinkPickerHelp => '¿No puedes seleccionar el archivo de emparejamiento?';
+
+  @override
+  String get iosPhoneLinkPickerHelpBody =>
+      'En Archivos, copia el archivo de emparejamiento en la carpeta DSH Go de «En mi iPhone» o «En mi iPad». Llama a la copia pairingFile.plist. Vuelve aquí y toca «Migrar». La copia se eliminará cuando la migración termine correctamente.';
 
   @override
   String get launchScreenTitle => 'Pantalla de inicio';
@@ -24472,6 +24526,16 @@ class L10nEs extends L10n {
   String get seamsDetailPage => 'Extensión de detalles del plugin';
 
   @override
+  String get seamsChatPages => 'Mostrar el complemento web en las conversaciones';
+
+  @override
+  String get seamsChatPagesNote =>
+      'Oculta los accesos web en el chat y en sus detalles. El complemento sigue disponible en otras páginas.';
+
+  @override
+  String get seamsOpenPluginPages => 'Ver páginas de complementos';
+
+  @override
   String get pluginsOperationHostChanged => 'Cambió el host; no se realizó ninguna acción';
 
   @override
@@ -28724,6 +28788,13 @@ class L10nEs extends L10n {
   String get remoteTransportSkipTurnHint => 'En la próxima conexión se probará LAN o P2P y, si falla, se usará Relay.';
 
   @override
+  String get remoteCellularRelay => 'Solo Relay con datos móviles';
+
+  @override
+  String get remoteCellularRelayHint =>
+      'En la próxima conexión con datos móviles se omitirán la conexión directa y TURN. Wi-Fi y Ethernet seguirán en modo automático.';
+
+  @override
   String get remotePairEntry => 'Emparejar equipo con QR';
 
   @override
@@ -31221,6 +31292,16 @@ class L10nEs extends L10n {
 
   @override
   String get autoResumeUntitled => 'Sesión sin título';
+
+  @override
+  String get shellChooseShareChat => 'Elegir un chat al recibir contenido';
+
+  @override
+  String get shellChooseShareChatHint =>
+      'En la interfaz nativa, añade los archivos o el texto que recibas al borrador de un chat nuevo o existente.';
+
+  @override
+  String get shellChooseShareChatTitle => '¿A qué chat quieres añadir el contenido?';
 
   @override
   String get skydiveTitle => 'Skydive';
@@ -34088,6 +34169,13 @@ class L10nEs extends L10n {
 
   @override
   String get stateForumTlsFailed => 'No se pudo establecer una conexión segura con el foro.';
+
+  @override
+  String get stateCredentialWriteRejected =>
+      'El motor no pudo guardar la credencial. Revisa el archivo de credenciales y los permisos de escritura.';
+
+  @override
+  String get stateMissingProviderCredential => 'Falta la clave de API (MISSING_CREDENTIAL)';
 
   @override
   String get systemActionsTitle => 'Acciones del sistema';
@@ -41638,6 +41726,16 @@ class L10nEs extends L10n {
   String get voiceCloudModelHelper => 'Por ejemplo: whisper-1 o FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voiceSlideCancel => 'Desliza hacia arriba para cancelar';
+
+  @override
+  String get voiceSendOnRelease => 'Enviar el texto dictado al soltar';
+
+  @override
+  String get voiceSendOnReleaseHint =>
+      'Mantén pulsado para hablar en un borrador vacío. Suelta para enviar la transcripción o desliza hacia arriba para cancelar.';
+
+  @override
   String get voiceScribeReadFailed => 'No se pudo leer la configuración de voz. Inténtalo de nuevo.';
 
   @override
@@ -41821,7 +41919,8 @@ class L10nEs extends L10n {
   String get webSshAppOnly => 'Los enlaces por túnel SSH solo se abren en la app';
 
   @override
-  String get webRelayUnavailable => 'DSH Web no está disponible a través de DSH Remote. Ábrelo en ese equipo.';
+  String get webRelayUnavailable =>
+      'Esta plataforma no permite abrir DSH Web a través de DSH Remote. Ábrelo en el ordenador o conéctate al mismo equipo por SSH.';
 
   @override
   String get webLegacyEngine =>
@@ -41966,6 +42065,9 @@ class L10nEs extends L10n {
   @override
   String get webSshUnauthorized =>
       'SSH está conectado, pero no se pudo iniciar sesión en la web. Revisa el token de DSH Web de esta instancia. Es posible que el token SSH de escritorio solo funcione en la app nativa.';
+
+  @override
+  String get webPageBlank => 'La página sigue en blanco. Vuelve a intentarlo o usa la interfaz nativa.';
 
   @override
   String get workshopTitle => 'Taller';

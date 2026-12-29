@@ -379,5 +379,11 @@
   "enginePersonaSuffix": "ペルソナ接尾辞",
   "enginePersonaFooter": "システムプロンプトの先頭と末尾に追加され、次のターンから反映されます。二重中括弧で変数を参照できますが、変数名を誤るとそのターンは失敗します。",
   "engineActionCards": "パーソナライズおすすめ",
-  "engineActionCardsHint": "回答の下におすすめカードを表示します"
+  "engineActionCardsHint": "回答の下におすすめカードを表示します",
+  "engineProviderSystemRole": "system ロールを使う",
+  "engineProviderSystemRoleHint": "developer ロールに対応しない OpenAI 互換 API 向け",
+  "engineUbuntuTools": "よく使う Ubuntu ツールをインストール",
+  "engineUbuntuToolsHint": "新しいターミナルに curl、unzip、zstd、jq、less、file のインストールコマンドを入力します。Enter でダウンロードとインストールが始まります。",
+  "engineExitUnconfirmed": "エンジンが終了しました。原因は不明です",
+  "engineExitUnconfirmedHint": "終了コード 0 だけでは原因を特定できません。再試行し、繰り返し発生する場合は「診断」からログをエクスポートしてください。"
 }

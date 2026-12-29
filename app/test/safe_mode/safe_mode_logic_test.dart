@@ -124,6 +124,26 @@ void main() {
       expect(description, contains('不会卸载插件'));
     });
 
+    test('zero exit after readiness alone cannot identify a system kill', () {
+      final failure = RuntimeFailure.fromMap({
+        'kind': 'killed',
+        'exitCode': 0,
+        'at': 1,
+        'upSeconds': 46,
+        'recent': ['recent-unrelated-plugin'],
+      })!;
+      final m = FailureCardModel.of(failure, lkgUseful: true);
+      expect(m.title, '引擎已退出，原因未确认');
+      expect(m.body, contains('退出码为 0'));
+      expect(m.primary, FailureAction.retry);
+      expect(m.secondary, contains(FailureAction.showLog));
+      expect(failureOneLiner(failure), m.title);
+      final status = RuntimeStatus(phase: RuntimePhase.error, failure: failure);
+      expect(EngineStatusView.of(LocalRuntimeState(loaded: true, status: status)).label, m.title);
+      final killed = RuntimeFailure(kind: FailureKind.killed, at: failedAt, exitCode: 137, upSeconds: 46);
+      expect(FailureCardModel.of(killed, lkgUseful: true).title, '引擎被系统结束了');
+    });
+
     test('killed by the system: restart, no safe mode', () {
       final m = FailureCardModel.of(RuntimeFailure(kind: FailureKind.killed, at: failedAt), lkgUseful: true);
       expect(m.primary, FailureAction.retry);

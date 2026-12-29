@@ -590,5 +590,7 @@
   "remotePasteSsh": "SSH アドレスを貼り付け",
   "remoteSshPasteFormat": "パスワードを含めずに user@host:2222 または ssh -p 2222 user@host を貼り付けてください。",
   "remoteTransportSkipTurn": "TURN なし",
-  "remoteTransportSkipTurnHint": "次回は LAN または P2P で直接接続を試し、失敗したら Relay を使用します。"
+  "remoteTransportSkipTurnHint": "次回は LAN または P2P で直接接続を試し、失敗したら Relay を使用します。",
+  "remoteCellularRelay": "モバイル通信では Relay のみ使用",
+  "remoteCellularRelayHint": "次回からモバイル通信では直接接続と TURN をスキップします。Wi-Fi と有線 LAN は自動のままです。"
 }

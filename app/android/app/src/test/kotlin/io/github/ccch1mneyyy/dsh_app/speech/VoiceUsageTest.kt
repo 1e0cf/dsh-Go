@@ -1,10 +1,25 @@
 package io.github.ccch1mneyyy.dsh_app.speech
 
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class VoiceUsageTest {
+    @Test fun onlySuccessfulRoutesChangeTheOutputBeforeTheDeviceCallback() {
+        val speaker = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        val ear = AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+        val headset = AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        assertEquals(true, speakerAfterRoute(false, speaker) { ear })
+        assertEquals(false, speakerAfterRoute(true, ear) { speaker })
+        assertEquals(false, speakerAfterRoute(true, headset) { speaker })
+        // Device unavailable, rejected, or replaced while switching.
+        assertEquals(true, speakerAfterRoute(false, null) { speaker })
+        assertEquals(false, speakerAfterRoute(true, null) { headset })
+        assertEquals(true, speakerAfterRoute(true, null) { null })
+        assertEquals(false, speakerAfterRoute(false, null) { null })
+    }
+
     @Test fun onlyTheActiveEarpieceCallUsesVoiceVolume() {
         assertEquals(AudioAttributes.USAGE_VOICE_COMMUNICATION, voiceUsage(forCall = true, active = true, speaker = false))
         assertEquals(AudioAttributes.USAGE_MEDIA, voiceUsage(forCall = true, active = true, speaker = true))

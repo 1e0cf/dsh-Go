@@ -195,7 +195,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
   /// listens to the text: a piece arriving rebuilds it, not the page and every
   /// message on it.
   String? _streamNode;
-  final _stream = ValueNotifier<_Streamed>(_nothing);
+  late final _stream = TavernStreamBuffer(_live);
 
   /// Whole seconds the model has thought this turn, counting until its reply
   /// starts; null before any thinking. A tick, not a clock, so it can be read
@@ -871,8 +871,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
         _streamNode = null;
       });
     }
-    _stream.value = _nothing;
-    _live.reset();
+    _stream.reset();
     _stopThinking();
     _thinking.value = null;
     _turn = start().listen(
@@ -894,8 +893,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
               _streamNode = message?.nodeId;
             });
             if (message != null) {
-              _stream.value = (text: message.text, reasoning: message.reasoning ?? '');
-              _live.text = message.text;
+              _stream.reset(message);
               // Still thinking: the count goes on from when the turn began.
               if (message.text.isEmpty && (message.reasoning ?? '').isNotEmpty) {
                 _thinking.value = DateTime.now().difference(startedAt).inSeconds;
@@ -913,18 +911,16 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
             _streamed = message.nodeId;
             setState(() => _streamNode = message.nodeId);
             // Continuing a reply: it starts from what the reply already says.
-            _stream.value = (text: message.text, reasoning: message.reasoning ?? '');
-            _live.text = message.text;
+            _stream.reset(message);
             unawaited(_reload());
           case TavernTextDelta(:final nodeId, :final text):
             _adopt(nodeId);
-            _stream.value = (text: _stream.value.text + text, reasoning: _stream.value.reasoning);
-            _live.text = _stream.value.text;
+            _stream.append(text: text);
             // The reply has begun: the thinking took what the count says.
             _stopThinking();
           case TavernReasoningDelta(:final nodeId, :final text):
             _adopt(nodeId);
-            _stream.value = (text: _stream.value.text, reasoning: _stream.value.reasoning + text);
+            _stream.append(reasoning: text);
             if (_thinking.value == null && _stream.value.text.isEmpty) {
               _thinking.value = 0;
               _thinkingTick = Timer.periodic(const Duration(seconds: 1), (_) => _thinking.value = _thinking.value! + 1);
@@ -1035,8 +1031,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
         _groupProgress = null;
       });
     }
-    _stream.value = _nothing;
-    _live.reset();
+    _stream.reset();
     _stopThinking();
     _thinking.value = null;
     // The round's costliest reply: what 单回合费用提醒 speaks of once it ends.
@@ -1045,20 +1040,18 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
     void member(TavernEvent event) {
       switch (event) {
         case TavernTurnStarted(:final message):
-          _stream.value = _nothing;
-          _live.reset();
+          _stream.reset();
           _stopThinking();
           _thinking.value = null;
           setState(() => _streamNode = message.nodeId);
           unawaited(_reload());
         case TavernTextDelta(:final nodeId, :final text):
           _adopt(nodeId);
-          _stream.value = (text: _stream.value.text + text, reasoning: _stream.value.reasoning);
-          _live.text = _stream.value.text;
+          _stream.append(text: text);
           _stopThinking();
         case TavernReasoningDelta(:final nodeId, :final text):
           _adopt(nodeId);
-          _stream.value = (text: _stream.value.text, reasoning: _stream.value.reasoning + text);
+          _stream.append(reasoning: text);
           if (_thinking.value == null && _stream.value.text.isEmpty) {
             _thinking.value = 0;
             _thinkingTick = Timer.periodic(const Duration(seconds: 1), (_) => _thinking.value = _thinking.value! + 1);
@@ -1071,8 +1064,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
             most = cost;
           }
           // This one has said it; the next follows.
-          _stream.value = _nothing;
-          _live.reset();
+          _stream.reset();
           _stopThinking();
           setState(() => _streamNode = null);
           unawaited(_reload());
@@ -1101,8 +1093,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
               _streamNode = message?.nodeId;
             });
             if (message != null) {
-              _stream.value = (text: message.text, reasoning: message.reasoning ?? '');
-              _live.text = message.text;
+              _stream.reset(message);
             }
           case TavernGroupMemberEvent(:final progress, :final event):
             _groupProgress = progress;
@@ -1169,7 +1160,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
     }
     Feel.tick();
     final text = _input.text;
-    _input.clear();
+    _takeDraft();
     _countMessage(said: text.trim().isNotEmpty);
     _runGroup(() => _tavern.sendGroup(widget.chatId, text, speakerCharacterId: characterId), draft: text);
   }
@@ -1307,8 +1298,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
       _calm = calm;
       _action = action;
     });
-    _stream.value = _nothing;
-    _live.reset();
+    _stream.reset();
     _stopThinking();
     unawaited(_reload());
   }
@@ -1358,8 +1348,13 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
       return;
     }
     final text = _input.text;
-    _input.clear();
+    _takeDraft();
     _sendDraft(text);
+  }
+
+  void _takeDraft() {
+    _input.clear();
+    _focus.unfocus();
   }
 
   void _sendDraft(String text) {
@@ -1384,7 +1379,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
       ScaffoldMessenger.maybeOf(context)?.showBriefNotice(context.l10n.tavernSlashNoReply);
       return;
     }
-    _input.clear();
+    _takeDraft();
     switch (command) {
       case TavernSlash.continueReply:
         _runReply(last.nodeId, continuing: true);
@@ -1475,7 +1470,7 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
     // Yours with no reply still counts in 过去一年的对话, even if the page has
     // gone by the time it is kept; narration isn't a turn.
     final talk = narrate || _tavern is TavernPreview ? null : ref.read(talkDaysProvider.notifier);
-    _input.clear();
+    _takeDraft();
     try {
       if (narrate) {
         await _tavern.narrate(widget.chatId, text);
@@ -2338,7 +2333,10 @@ class _TavernChatPageState extends ConsumerState<TavernChatPage> {
                     child: GestureDetector(
                       // A tap on the story brings the header and the box back.
                       behavior: HitTestBehavior.translucent,
-                      onTap: () => _immersive.value = false,
+                      onTap: () {
+                        _focus.unfocus();
+                        _immersive.value = false;
+                      },
                       child: TavernIslandViewport(
                         child: TavernTranscript(
                           key: const ValueKey('tavern-transcript'),
@@ -3472,12 +3470,7 @@ const tavernDeleteAskFrom = 10;
 /// How long a deletion's 撤销 stays up.
 const tavernUndoWindow = Duration(seconds: 6);
 
-/// What has arrived of the reply being written.
-typedef _Streamed = ({String text, String reasoning});
-
-const _Streamed _nothing = (text: '', reasoning: '');
-
-/// The reply being written, rebuilt alone as each piece arrives: its text
+/// The reply being written, rebuilt alone on each update: its text
 /// as [live] shows it, through the display regex.
 class _StreamingReply extends StatefulWidget {
   const _StreamingReply({
@@ -3497,7 +3490,7 @@ class _StreamingReply extends StatefulWidget {
   /// 小说's paragraph indent, as the reply will have once written.
   final bool indent;
 
-  final ValueListenable<_Streamed> stream;
+  final ValueListenable<TavernStreamText> stream;
   final TavernLiveDisplay live;
 
   /// How long the model has thought, beside the pill.

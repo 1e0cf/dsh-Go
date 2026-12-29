@@ -168,7 +168,7 @@ class ComposerCapsule extends ConsumerWidget {
 ///
 /// The first capsule lines up with the composer's edge, but the scrolling
 /// band reaches [bleed] further on each side (the screen's gutter) and
-/// [shadowRoom] above and below, so the glass shadows are never cut and
+/// the chrome shadow's reach above and below, so the glass shadows are never cut and
 /// capsules slide out under the screen's edge, not the composer's. A
 /// [leading] widget stays put at the left; the band starts after it.
 class ComposerCapsuleRow extends ConsumerWidget {
@@ -181,9 +181,6 @@ class ComposerCapsuleRow extends ConsumerWidget {
 
   /// How far the band reaches past the row on each side.
   final double bleed;
-
-  /// The chrome glass shadow's reach (blur 24, offset 8).
-  static const shadowRoom = 32.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -220,25 +217,28 @@ class ComposerCapsuleRow extends ConsumerWidget {
   }
 
   Widget _band({required double left, required bool equalWidth}) => LayoutBuilder(
-    builder: (context, constraints) => OverflowBox(
-      alignment: left == bleed ? Alignment.center : Alignment.centerLeft,
-      minWidth: constraints.maxWidth + left + bleed,
-      maxWidth: constraints.maxWidth + left + bleed,
-      minHeight: CapsuleMetrics.height + 2 * shadowRoom,
-      maxHeight: CapsuleMetrics.height + 2 * shadowRoom,
-      child: BackdropGroup(
-        child: HorizontalEdgeFade(
-          child: _CapsuleStrip(
-            items: items,
-            padding: EdgeInsets.fromLTRB(left, shadowRoom, bleed, shadowRoom),
-            // Long labels can still take their natural width and scroll.
-            minWidth: equalWidth
-                ? math.max(0, (constraints.maxWidth - CapsuleMetrics.gap * (items.length - 1)) / items.length)
-                : 0,
+    builder: (context, constraints) {
+      final shadowRoom = GlassSurface.shadowExtent(DshSurfaces.of(context).chrome.shadows);
+      return OverflowBox(
+        alignment: left == bleed ? Alignment.center : Alignment.centerLeft,
+        minWidth: constraints.maxWidth + left + bleed,
+        maxWidth: constraints.maxWidth + left + bleed,
+        minHeight: CapsuleMetrics.height + 2 * shadowRoom,
+        maxHeight: CapsuleMetrics.height + 2 * shadowRoom,
+        child: BackdropGroup(
+          child: HorizontalEdgeFade(
+            child: _CapsuleStrip(
+              items: items,
+              padding: EdgeInsets.fromLTRB(left, shadowRoom, bleed, shadowRoom),
+              // Long labels can still take their natural width and scroll.
+              minWidth: equalWidth
+                  ? math.max(0, (constraints.maxWidth - CapsuleMetrics.gap * (items.length - 1)) / items.length)
+                  : 0,
+            ),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 

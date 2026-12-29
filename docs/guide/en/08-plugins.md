@@ -68,6 +68,8 @@ Locked settings, read-only hosts and disconnected hosts can't be edited. If a sa
 
 ## Native UI
 
+To hide a web plugin in chats, open its details and turn off **Show web plugin in conversations** under **In-app interface**. This device remembers the choice separately for each host. The web entries disappear from chats and conversation details. The plugin and its native panels remain available. The switch appears when the host reports a web entry.
+
 Plugins with a native UI can appear in these places:
 
 - **Composer buttons** appear above the composer. Tapping one fills in the composer or runs an action without sending a message. Press and hold a plugin button and drag it left or right to reorder it. Each host keeps its own order. Shortcuts from `ui.json` stay ahead of plugin buttons.

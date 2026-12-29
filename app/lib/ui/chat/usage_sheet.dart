@@ -343,7 +343,7 @@ class SessionUsageSections extends StatelessWidget {
     final l10n = context.l10n;
     final sections = [
       (l10n.activityUsageContext, _ContextSection(usage: usage)),
-      (l10n.activityUsageChat, _TokenSection(usage: usage, pricing: pricing, speed: speed)),
+      (l10n.activityUsageChat, _TokenSection(usage: usage, pricing: pricing, speed: speed, cacheBar: !sheet)),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -504,7 +504,9 @@ class UsageBar extends StatelessWidget {
 }
 
 class _TokenSection extends StatelessWidget {
-  const _TokenSection({required this.usage, this.pricing, this.speed});
+  const _TokenSection({required this.usage, this.pricing, this.speed, required this.cacheBar});
+
+  final bool cacheBar;
 
   final SessionUsage usage;
   final TokenPricing? pricing;
@@ -516,6 +518,7 @@ class _TokenSection extends StatelessWidget {
     final theme = Theme.of(context);
     final dsh = DshColors.of(context);
     final hit = usage.cacheHitRate;
+    final cache = _Stat(label: l10n.activityCacheHit, value: hit == null ? '—' : formatPercent(hit));
     final pricing = this.pricing;
     final notes = [
       if (usage.turns case final turns? when turns > 0) l10n.activityUsageTurns(turns),
@@ -533,6 +536,18 @@ class _TokenSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (cacheBar && hit != null) ...[
+            Row(
+              children: [
+                cache,
+                const SizedBox(width: 16),
+                Expanded(
+                  child: UsageBar(fraction: hit, color: dsh.success),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
           Row(
             children: [
               Expanded(
@@ -541,9 +556,7 @@ class _TokenSection extends StatelessWidget {
               Expanded(
                 child: _Stat(label: l10n.activityOutput, value: formatTokens(usage.output)),
               ),
-              Expanded(
-                child: _Stat(label: l10n.activityCacheHit, value: hit == null ? '—' : formatPercent(hit)),
-              ),
+              if (!cacheBar || hit == null) Expanded(child: cache),
               if (speed case final speed?)
                 Expanded(
                   child: _Stat(label: l10n.hubSessionTokenSpeed, value: speed),

@@ -1,7 +1,7 @@
 {
   "webTitle": "DSH Web",
   "webSshAppOnly": "SSH 터널 주소는 앱 안에서만 열 수 있어요",
-  "webRelayUnavailable": "DSH Remote 릴레이로 연결 중에는 DSH Web을 열 수 없어요. 해당 컴퓨터에서 직접 열어 주세요",
+  "webRelayUnavailable": "이 플랫폼에서는 DSH Remote를 통해 DSH Web을 열 수 없어요. 컴퓨터에서 열거나 SSH로 같은 호스트에 연결하세요.",
   "webLegacyEngine": "웹 엔진이 오래되어 DSH 웹을 불러오지 못할 수 있습니다. Android 시스템 WebView를 업데이트하거나 기본 화면으로 전환하세요.",
   "webCompatibility": "웹 화면 호환 모드",
   "webCompatibilityHint": "로컬 또는 SSH 페이지가 멈추거나 터치에 반응하지 않을 때 사용해 보세요. 전환하면 페이지를 다시 불러오니 먼저 초안을 저장하세요.",
@@ -46,5 +46,6 @@
   "webTargetPageFailed": "이 페이지를 바로 열지 못해 DSH Web 홈 화면에 머물렀어요",
   "webConnectHostFirst": "아직 '{name}'에 연결되지 않았어요. 연결한 뒤 DSH Web을 열어 주세요",
   "webTargetTabMissing": "이 탭을 찾지 못했어요. 관련 플러그인이 꺼져 있을 수 있어요",
-  "webSshUnauthorized": "SSH에 연결했지만 웹 로그인에 실패했어요. 같은 인스턴스의 DSH Web 토큰을 확인하세요. 데스크톱 SSH 토큰은 기본 앱에서만 작동할 수 있어요."
+  "webSshUnauthorized": "SSH에 연결했지만 웹 로그인에 실패했어요. 같은 인스턴스의 DSH Web 토큰을 확인하세요. 데스크톱 SSH 토큰은 기본 앱에서만 작동할 수 있어요.",
+  "webPageBlank": "아직 페이지에 내용이 표시되지 않아요. 다시 시도하거나 네이티브 화면으로 돌아가세요."
 }

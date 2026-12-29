@@ -364,6 +364,13 @@ void main() {
     final first = tester.getRect(find.byType(ComposerCapsule).first);
     final composer = tester.getRect(find.byKey(const ValueKey('composer')));
     expect(row.height, CapsuleMetrics.height + CapsuleMetrics.below);
+    final band = tester.getRect(find.byType(SingleChildScrollView));
+    final shadows = DshSurfaces.of(tester.element(find.byType(ComposerCapsule).first)).chrome.shadows;
+    for (final shadow in shadows) {
+      final extent = shadow.blurRadius * 2 + shadow.spreadRadius.abs() + shadow.offset.distance;
+      expect(first.top - band.top, greaterThanOrEqualTo(extent));
+      expect(band.bottom - first.bottom, greaterThanOrEqualTo(extent));
+    }
     expect(lead.left, composer.left);
     expect(lead.top, first.top);
     expect(first.left - lead.right, CapsuleMetrics.gap);
@@ -496,7 +503,7 @@ void main() {
     expect(find.text('¥0.42'), findsOneWidget);
   });
 
-  testWidgets('two plugins with a status line take turns', (tester) async {
+  testWidgets('two ready lines only change on request, and their text refreshes in place', (tester) async {
     usePhoneView(tester);
     final bridge = FakeBridge(
       contributions([
@@ -521,9 +528,23 @@ void main() {
     }
     await pumpFrames(tester);
     expect(find.text('本对话 ¥0.42'), findsOneWidget);
-    await tester.pump(StripMetrics.turn);
+    await tester.pump(const Duration(seconds: 7));
     await pumpFrames(tester, 4);
+    expect(find.text('本对话 ¥0.42'), findsOneWidget);
+    await tester.tap(find.text('1/2'));
+    await tester.pump();
     expect(find.text('余额 ¥12.00'), findsOneWidget);
+    final element = tester.element(find.byType(ComposerStrip));
+    bridge.socket.push({
+      't': 'data',
+      'sub': bridge.socket.subOf('left')!['sub'],
+      'rev': '2',
+      'data': {'text': '余额 ¥11.00'},
+    });
+    await pumpFrames(tester);
+    expect(tester.element(find.byType(ComposerStrip)), same(element));
+    expect(find.text('余额 ¥11.00'), findsOneWidget);
+    expect(find.text('2/2'), findsOneWidget);
     expect(find.text('本对话 ¥0.42'), findsNothing);
     expect(find.byType(ComposerStrip), findsOneWidget, reason: 'one line at a time');
   });

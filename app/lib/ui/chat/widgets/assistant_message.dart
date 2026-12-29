@@ -24,6 +24,7 @@ import '../dsh_ui/dsh_ui.dart';
 import '../../plugins/native/message_plugin_menu.dart';
 import '../../share/share_entry.dart' show shareReply;
 import '../render/markdown_body.dart';
+import 'foldable_message.dart';
 import 'message_actions.dart';
 import 'message_selection.dart';
 import 'stream_row.dart';
@@ -58,6 +59,7 @@ class AssistantMessage extends StatefulWidget {
     required this.item,
     this.showActions = false,
     this.expandThinking = false,
+    this.foldAfterLines = 0,
     this.onBranch,
     this.branching = false,
     this.onRegenerate,
@@ -74,6 +76,7 @@ class AssistantMessage extends StatefulWidget {
   /// 是否在正文下方显示复制等操作(只给一轮里最后一条助手正文)。
   final bool showActions;
   final bool expandThinking;
+  final int foldAfterLines;
 
   /// "从这里分叉";null = 这条不是已完成一轮的最后一条回复。
   final VoidCallback? onBranch;
@@ -220,15 +223,38 @@ class _AssistantMessageState extends State<AssistantMessage> {
     );
   }
 
+  /// Some providers prepend their reasoning to the text channel as a block.
+  /// Only split a leading block. Inline examples and unfinished stored text
+  /// remain intact, as does the original transcript used for exports.
+  static (String, String) _messageParts(AssistantChatItem item) {
+    final text = item.text.trimRight();
+    final native = item.reasoning.trim();
+    const open = '<thinking>';
+    const close = '</thinking>';
+    if (!text.startsWith(open)) return (text, native);
+    final end = text.indexOf(close, open.length);
+    if (end < 0 && !item.streaming) return (text, native);
+    final after = end < 0 ? '' : text.substring(end + close.length);
+    if (after.isNotEmpty && !after.startsWith('\n') && !after.startsWith('\r\n')) return (text, native);
+    final tagged = text.substring(open.length, end < 0 ? text.length : end).trim();
+    final reasoning = native.isEmpty || tagged == native
+        ? tagged
+        : tagged.isEmpty
+        ? native
+        : '$native\n\n$tagged';
+    // Only drop the block separator. Indentation can mark a code block.
+    return (after.replaceFirst(RegExp(r'^(?:\r?\n)+'), ''), reasoning);
+  }
+
   Widget _buildContent(BuildContext context, {WidgetRef? ref, required bool hideReasoning}) {
     final l10n = context.l10n;
     final item = widget.item;
     // Stray closing tokens have no call to run. Keep the transcript and
     // copy actions intact, and don't mask examples embedded in real prose.
-    final text = item.text.trimRight();
+    final (text, thought) = _messageParts(item);
     const strayClosers = '</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>';
     final display = !item.streaming && text == strayClosers ? l10n.chatIncompleteToolCall : text;
-    final reasoning = hideReasoning ? '' : item.reasoning.trim();
+    final reasoning = hideReasoning ? '' : thought;
     final streaming = item.streaming;
 
     if (text.isEmpty && reasoning.isEmpty) {
@@ -331,6 +357,9 @@ class _AssistantMessageState extends State<AssistantMessage> {
   }
 
   Widget _wrapAssistantBody(BuildContext context, WidgetRef? ref, Widget child) {
+    if (widget.foldAfterLines > 0 && widget.showActions && !widget.item.streaming) {
+      child = FoldableMessage(key: ValueKey(widget.item.id), lines: widget.foldAfterLines, child: child);
+    }
     final themeStyle = DshThemeStyle.of(context);
     if (themeStyle.pack == null) return child;
     final scheme = Theme.of(context).colorScheme;

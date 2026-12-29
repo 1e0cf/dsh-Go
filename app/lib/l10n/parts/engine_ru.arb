@@ -379,5 +379,11 @@
   "enginePersonaSuffix": "Суффикс персоны",
   "enginePersonaFooter": "Добавляется в самое начало и конец системного промпта со следующего хода. Двойные фигурные скобки ссылаются на переменную; опечатка в имени приведёт к ошибке хода.",
   "engineActionCards": "Персональные рекомендации",
-  "engineActionCardsHint": "Карточки рекомендаций под ответами"
+  "engineActionCardsHint": "Карточки рекомендаций под ответами",
+  "engineProviderSystemRole": "Использовать роль system",
+  "engineProviderSystemRoleHint": "Для совместимых с OpenAI API, которые не принимают роль developer",
+  "engineUbuntuTools": "Установка основных утилит Ubuntu",
+  "engineUbuntuToolsHint": "В новом терминале появится команда для установки curl, unzip, zstd, jq, less и file. Нажмите Enter для загрузки и установки.",
+  "engineExitUnconfirmed": "Движок завершил работу по неизвестной причине",
+  "engineExitUnconfirmedHint": "Код выхода 0 не указывает на причину. Повторите попытку. Если это повторится, экспортируйте журналы в разделе «Диагностика»."
 }

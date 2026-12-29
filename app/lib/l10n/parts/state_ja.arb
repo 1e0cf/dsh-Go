@@ -399,5 +399,7 @@
   "stateAttachmentCodecUnavailable": "エンジンの画像コーデックが利用できません",
   "stateForumRefused": "フォーラムへの接続が拒否されました。時間を置くか、ネットワークを変えてお試しください。",
   "stateForumTimedOut": "フォーラムの応答がタイムアウトしました。時間を置くか、ネットワークを変えてお試しください。",
-  "stateForumTlsFailed": "フォーラムとの安全な接続を確立できませんでした。"
+  "stateForumTlsFailed": "フォーラムとの安全な接続を確立できませんでした。",
+  "stateCredentialWriteRejected": "エンジンが認証情報を保存できませんでした。認証情報ファイルと書き込み権限を確認してください。",
+  "stateMissingProviderCredential": "API Key が未設定です（MISSING_CREDENTIAL）"
 }

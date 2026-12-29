@@ -5948,6 +5948,12 @@ class L10nJa extends L10n {
   String get botsTeamModeUnsupported => 'この接続ではまだチームモードを切り替えられません';
 
   @override
+  String get botsPetAnimateIdle => '待機アニメをループ';
+
+  @override
+  String get botsPetAnimateIdleHint => 'フロート中のドット絵ペットが待機中も動き続けます。バッテリー消費が増える場合があります。睡眠や動きを減らす設定には影響しません。';
+
+  @override
   String get brandXiaomi => 'Xiaomi / Redmi';
 
   @override
@@ -7911,6 +7917,19 @@ class L10nJa extends L10n {
 
   @override
   String get chatIncompleteToolCall => 'モデルは不完全なツール呼び出しの記号だけを返しました。回答を再生成できます。';
+
+  @override
+  String get chatFoldLongMessages => '長いメッセージを折りたたむ';
+
+  @override
+  String get chatFoldLongMessagesHint => '長い質問と完了した回答を折りたたみます。タップすると全文を表示します。';
+
+  @override
+  String get chatSandboxUnavailable => 'サンドボックスが使えず、コマンドは未実行です';
+
+  @override
+  String get chatSandboxUnavailableHint =>
+      '現在のファイルポリシーではサンドボックスが必要ですが、このホストでは作成できません。承認だけでは隔離できません。ファイルツールの使用を依頼するか、対応ホストに切り替えてください。';
 
   @override
   String get commonCancel => 'キャンセル';
@@ -13607,6 +13626,25 @@ class L10nJa extends L10n {
   String get engineActionCardsHint => '回答の下におすすめカードを表示します';
 
   @override
+  String get engineProviderSystemRole => 'system ロールを使う';
+
+  @override
+  String get engineProviderSystemRoleHint => 'developer ロールに対応しない OpenAI 互換 API 向け';
+
+  @override
+  String get engineUbuntuTools => 'よく使う Ubuntu ツールをインストール';
+
+  @override
+  String get engineUbuntuToolsHint =>
+      '新しいターミナルに curl、unzip、zstd、jq、less、file のインストールコマンドを入力します。Enter でダウンロードとインストールが始まります。';
+
+  @override
+  String get engineExitUnconfirmed => 'エンジンが終了しました。原因は不明です';
+
+  @override
+  String get engineExitUnconfirmedHint => '終了コード 0 だけでは原因を特定できません。再試行し、繰り返し発生する場合は「診断」からログをエクスポートしてください。';
+
+  @override
   String get featuresCordisSubtitle => '動的プラグイン · エンジン再起動時にクリア';
 
   @override
@@ -17348,6 +17386,12 @@ class L10nJa extends L10n {
   String get themeApplyFontToUiAndTavern => '画面とタバーンにもこのフォントを使う';
 
   @override
+  String get hubSessionJumpByTurn => 'ターン番号で移動';
+
+  @override
+  String get hubSessionTurnNotFound => 'このターンの質問が見つかりません';
+
+  @override
   String get iosSaveToFiles => '「ファイル」に保存';
 
   @override
@@ -17756,6 +17800,13 @@ class L10nJa extends L10n {
 
   @override
   String get iosPetPipReopen => 'ピクチャ・イン・ピクチャを再準備';
+
+  @override
+  String get iosPhoneLinkPickerHelp => 'ペアリングファイルを選択できない場合';
+
+  @override
+  String get iosPhoneLinkPickerHelpBody =>
+      '「ファイル」で「このiPhone内」または「このiPad内」の DSH Go フォルダにペアリングファイルをコピーし、コピーの名前を pairingFile.plist にします。この画面に戻って「移行」をタップします。移行が完了するとコピーは削除されます。';
 
   @override
   String get launchScreenTitle => '起動画面';
@@ -23152,6 +23203,15 @@ class L10nJa extends L10n {
   String get seamsDetailPage => 'プラグイン詳細拡張';
 
   @override
+  String get seamsChatPages => '会話にウェブプラグインを表示';
+
+  @override
+  String get seamsChatPagesNote => 'オフにすると、チャットと会話の詳細でウェブ項目を非表示にします。他のページでは引き続き利用できます。';
+
+  @override
+  String get seamsOpenPluginPages => 'プラグインページを見る';
+
+  @override
   String get pluginsOperationHostChanged => 'ホストが切り替わったため実行されませんでした';
 
   @override
@@ -27142,6 +27202,12 @@ class L10nJa extends L10n {
   String get remoteTransportSkipTurnHint => '次回は LAN または P2P で直接接続を試し、失敗したら Relay を使用します。';
 
   @override
+  String get remoteCellularRelay => 'モバイル通信では Relay のみ使用';
+
+  @override
+  String get remoteCellularRelayHint => '次回からモバイル通信では直接接続と TURN をスキップします。Wi-Fi と有線 LAN は自動のままです。';
+
+  @override
   String get remotePairEntry => 'QR コードでパソコンをペアリング';
 
   @override
@@ -29440,6 +29506,15 @@ class L10nJa extends L10n {
 
   @override
   String get autoResumeUntitled => '無題のセッション';
+
+  @override
+  String get shellChooseShareChat => '共有の受信時にチャットを選択';
+
+  @override
+  String get shellChooseShareChatHint => 'ネイティブ画面で受け取ったファイルやテキストを、新規または既存のチャットの下書きに追加します。';
+
+  @override
+  String get shellChooseShareChatTitle => 'どのチャットに共有内容を追加しますか？';
 
   @override
   String get skydiveTitle => 'Skydive';
@@ -32178,6 +32253,12 @@ class L10nJa extends L10n {
 
   @override
   String get stateForumTlsFailed => 'フォーラムとの安全な接続を確立できませんでした。';
+
+  @override
+  String get stateCredentialWriteRejected => 'エンジンが認証情報を保存できませんでした。認証情報ファイルと書き込み権限を確認してください。';
+
+  @override
+  String get stateMissingProviderCredential => 'API Key が未設定です（MISSING_CREDENTIAL）';
 
   @override
   String get systemActionsTitle => 'システム操作';
@@ -39130,6 +39211,15 @@ class L10nJa extends L10n {
   String get voiceCloudModelHelper => '例：whisper-1、FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voiceSlideCancel => '上にスライドでキャンセル';
+
+  @override
+  String get voiceSendOnRelease => '離すと文字起こしを送信';
+
+  @override
+  String get voiceSendOnReleaseHint => '空の入力欄で長押しして話します。離すと認識したテキストを送信し、上にスライドするとキャンセルします。';
+
+  @override
   String get voiceScribeReadFailed => '音声設定を読み込めませんでした。もう一度お試しください。';
 
   @override
@@ -39308,7 +39398,7 @@ class L10nJa extends L10n {
   String get webSshAppOnly => 'SSHトンネル経由のURLはアプリ内でのみ開けます';
 
   @override
-  String get webRelayUnavailable => 'DSH Remote経由ではDSH Webを開けません。対象のPC上で開いてください';
+  String get webRelayUnavailable => 'この環境では DSH Remote 経由で DSH Web を開けません。パソコンで開くか、同じホストに SSH で接続してください。';
 
   @override
   String get webLegacyEngine => 'このブラウザでは DSH Web を読み込めない場合があります。Android システムの WebView を更新するか、ネイティブ画面に戻ってください。';
@@ -39448,6 +39538,9 @@ class L10nJa extends L10n {
   @override
   String get webSshUnauthorized =>
       'SSH に接続しましたが、Web 版にログインできません。同じインスタンスの DSH Web トークンを確認してください。デスクトップの SSH トークンはアプリでしか使えない場合があります。';
+
+  @override
+  String get webPageBlank => 'ページがまだ空白です。再試行するか、ネイティブ画面に戻ってください。';
 
   @override
   String get workshopTitle => 'ワークショップ';

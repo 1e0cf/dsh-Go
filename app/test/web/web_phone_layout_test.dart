@@ -49,6 +49,16 @@ void main() {
     expect(steps[1]['attrs'], contains('data-sidebar-collapsed'));
   }, skip: skip);
 
+  test('older media query listeners still let the phone bridge initialize once', () async {
+    final out = await run({
+      'officialDrawer': true,
+      'legacyMedia': true,
+      'steps': ['toggle', 'close'],
+    });
+    expect(out['sheets'], hasLength(1));
+    expect((out['steps']! as List).map((step) => step['open']), [true, false]);
+  }, skip: skip);
+
   test('without one the sidebar stays expanded under the app\'s own drawer', () async {
     final out = await run({
       'officialDrawer': false,

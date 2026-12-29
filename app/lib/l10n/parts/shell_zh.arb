@@ -723,5 +723,8 @@
   "autoResumeResumed": "已接着做",
   "autoResumeUnflushed": "已恢复，最后一点输出可能没保存下来",
   "autoResumeFailedItem": "没能恢复",
-  "autoResumeUntitled": "未命名会话"
+  "autoResumeUntitled": "未命名会话",
+  "shellChooseShareChat": "接收分享时选择对话",
+  "shellChooseShareChatHint": "在原生界面接收文件或文字时，选择加入新对话或已有对话的草稿。",
+  "shellChooseShareChatTitle": "将分享内容加入哪个对话？"
 }

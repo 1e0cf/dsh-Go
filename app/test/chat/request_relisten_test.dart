@@ -235,6 +235,48 @@ class _Harness {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  for (final chunks in [1, 2]) {
+    testWidgets('a stalled snapshot can restart without dropping the connection (received: $chunks)', (tester) async {
+      final h = await _Harness.start(tester);
+      final link = h.host.links.single;
+      final generation = h.clients.single.mux.generation;
+      h.host.hold = true;
+      final attempt = h.chat.resync();
+      await h.flush(tester);
+      final old = link.follow;
+      link.progress(chunks);
+      await h.flush(tester);
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: UncontrolledProviderScope(
+              container: h.container,
+              child: const SizedBox(width: 320, child: ChatSyncBanner(sessionId: 's')),
+            ),
+          ),
+        ),
+      );
+      await h.flush(tester);
+      expect(find.text(appL10n.stateChatSyncRetry), findsNothing);
+      await tester.pump(const Duration(seconds: 11));
+      expect(await attempt, isFalse);
+      await h.flush(tester);
+      expect(h.host.follows, 2);
+      await tester.tap(find.text(appL10n.stateChatSyncRetry));
+      await h.flush(tester);
+      expect(link.cancelled, contains(old));
+      expect(h.host.follows, 3);
+      link.snapshot(old);
+      await h.flush(tester);
+      expect(h.state.controlReady, isFalse);
+      link.snapshot(link.follow);
+      await h.flush(tester);
+      expect(h.state.controlReady, isTrue);
+      expect(h.clients.single.mux.generation, same(generation));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('a chunked snapshot survives the UI deadline until explicitly cancelled', (tester) async {
     final h = await _Harness.start(tester);
     final link = h.host.links.single;
@@ -263,11 +305,16 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     expect(await attempt, isFalse);
     expect(find.textContaining(appL10n.stateChatSyncSlow), findsOneWidget);
+    final stale = tester.widget<TextButton>(find.widgetWithText(TextButton, appL10n.stateChatSyncRetry)).onPressed!;
     final wait = h.chat.resync();
     await h.flush(tester);
     expect(h.host.follows, 2, reason: 'a retry must not discard the received chunks');
     link.progress(2);
     await h.flush(tester);
+    stale();
+    await h.flush(tester);
+    expect(h.host.follows, 2, reason: 'a new chunk retires the old retry button');
+    expect(find.text(appL10n.stateChatSyncRetry), findsNothing);
     expect(find.textContaining(appL10n.stateChatSyncPreparing), findsOneWidget);
     expect(find.textContaining(appL10n.stateChatSyncSlow), findsNothing);
     await tester.tap(find.text(appL10n.commonCancel));

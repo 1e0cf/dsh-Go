@@ -3,6 +3,7 @@
 // See THIRD_PARTY_NOTICES.md.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:dsh_client/dsh_client.dart' show CotTranslationLimits;
@@ -85,8 +86,31 @@ class ThinkingPill extends StatefulWidget {
   State<ThinkingPill> createState() => _ThinkingPillState();
 }
 
-/// 收起时的一行预览(官方 ReasoningRow 的规则):全文第一行,去掉 `**`。
-String thinkingPreview(String text) => _firstLine(text).replaceAll('**', '').trim();
+/// 收起时优先展示模型写出的几个小标题。没有标题就沿用首行预览。
+String thinkingPreview(String text) {
+  final headings = <String>{};
+  String? fence;
+  for (final raw in LineSplitter.split(text)) {
+    final line = raw.trim();
+    if (fence != null) {
+      if (line.startsWith(fence)) fence = null;
+      continue;
+    }
+    if (line.startsWith('~~~') || line.startsWith('```')) {
+      fence = line.substring(0, 3);
+      continue;
+    }
+    final match = _reasoningHeading.firstMatch(line);
+    if (match == null) continue;
+    final heading = (match[1] ?? match[2]!).replaceAll('**', '').trim();
+    if (heading.isNotEmpty) headings.add(heading);
+    if (headings.length == 3) break;
+  }
+  if (headings.isNotEmpty) return headings.join(' → ');
+  return _firstLine(text).replaceAll('**', '').trim();
+}
+
+final _reasoningHeading = RegExp(r'^(?:#{1,6}\s+(.+)|\*\*([^*]+)\*\*)$');
 
 String _firstLine(String text) {
   final trimmed = text.trimLeft();
@@ -189,7 +213,11 @@ class _ThinkingPillState extends State<ThinkingPill> with AutomaticKeepAliveClie
                 colors: const [Colors.black, Colors.transparent],
                 stops: [((rect.width - 40) / rect.width).clamp(0.0, 1.0), 1],
               ).createShader(rect),
-              child: Text(preview, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: detail),
+              child: Tooltip(
+                message: preview,
+                excludeFromSemantics: true,
+                child: Text(preview, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: detail),
+              ),
             ),
           ),
         ] else

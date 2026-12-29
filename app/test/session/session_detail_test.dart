@@ -190,6 +190,42 @@ void main() {
       expect(prompt.hitTestable(), findsWidgets);
     });
 
+    testWidgets('trajectory accepts a turn number and rejects a missing turn', (tester) async {
+      usePhoneView(tester);
+      final t = DateTime(2026, 4, 2);
+      final state = ChatState(
+        loading: false,
+        items: [
+          for (final i in [96, 150])
+            UserChatItem(seq: i * 3 + 2, time: t, text: 'test $i', images: const [], files: const []),
+        ],
+        turns: [
+          for (final i in [96, 150])
+            TurnTrace(turn: i, startSeq: i * 3 + 1, endSeq: i * 3 + 3, start: t, end: t, spans: const []),
+        ],
+      );
+      final harness = ChatHarness(session: 's1', states: {'s1': state});
+      await tester.pumpWidget(
+        testApp(
+          const Scaffold(body: TrajectoryTab(sessionId: 's1')),
+          overrides: _overrides(harness),
+        ),
+      );
+      await pumpFrames(tester, 6);
+      final container = ProviderScope.containerOf(tester.element(find.byType(TrajectoryTab)));
+      await tester.tap(find.text('按轮次跳转'));
+      await pumpFrames(tester);
+      await tester.enterText(find.byType(TextField), '97');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await pumpFrames(tester);
+      expect(find.text('没有找到这一轮的提问'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '96');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await pumpFrames(tester);
+      expect(container.read(chatRevealProvider)?.promptSeq, 290);
+      expect(container.read(chatRevealProvider)?.toTurn, isTrue);
+    });
+
     testWidgets('trajectory calendar jumps to the first loaded prompt on a chosen local day', (tester) async {
       usePhoneView(tester);
       final times = [DateTime(2026, 4, 2, 0, 1), DateTime(2026, 4, 2, 23), DateTime(2026, 4, 5)];

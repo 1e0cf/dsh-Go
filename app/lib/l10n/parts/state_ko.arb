@@ -399,5 +399,7 @@
   "stateAttachmentCodecUnavailable": "엔진의 이미지 코덱을 사용할 수 없습니다",
   "stateForumRefused": "포럼 연결이 거부됐어요. 잠시 후 다시 시도하거나 네트워크를 바꿔 보세요.",
   "stateForumTimedOut": "포럼 응답 시간이 초과됐어요. 잠시 후 다시 시도하거나 네트워크를 바꿔 보세요.",
-  "stateForumTlsFailed": "포럼에 보안 연결을 설정할 수 없어요."
+  "stateForumTlsFailed": "포럼에 보안 연결을 설정할 수 없어요.",
+  "stateCredentialWriteRejected": "엔진에서 인증 정보를 저장하지 못했습니다. 인증 정보 파일과 쓰기 권한을 확인하세요.",
+  "stateMissingProviderCredential": "API 키가 없습니다(MISSING_CREDENTIAL)"
 }

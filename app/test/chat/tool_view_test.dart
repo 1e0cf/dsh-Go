@@ -35,6 +35,28 @@ void main() {
     expect(read.summary, 'app/lib/main.dart');
   });
 
+  test('terminal summaries prefer the description and keep the command in the details', () {
+    final companion = ToolView.of(tool('c', 'companion_bash', {'command': 'ls'}));
+    expect(companion.summary, 'ls');
+    for (final name in ['bash', 'pwsh']) {
+      const command = 'echo hello\nls';
+      final view = ToolView.of(tool('a', name, {'command': command, 'description': '  Inspect\n files '}));
+      expect(view.foldedSummary, 'Inspect files');
+      expect(view.foldedSummaryIsCode, isFalse);
+      expect(view.summary, 'echo hello ls');
+      expect(view.summaryIsCode, isTrue);
+      expect(view.command, command);
+      final pending = ToolView.of(
+        tool('p', name, {'command': command, 'description': 'Inspect files'}, status: ToolStatus.awaitingApproval),
+      );
+      expect(pending.foldedSummary, 'echo hello ls');
+      expect(pending.foldedSummaryIsCode, isTrue);
+      final fallback = ToolView.of(tool('b', name, {'command': command, 'description': ' '}));
+      expect(fallback.foldedSummary, 'echo hello ls');
+      expect(fallback.foldedSummaryIsCode, isTrue);
+    }
+  });
+
   test('command is recovered from arguments that are still streaming', () {
     const partial = ToolChatItem(
       callId: 'c',

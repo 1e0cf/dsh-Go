@@ -166,12 +166,29 @@ class InterfacePage extends ConsumerWidget {
               value: settings.startNewChat,
               onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setStartNewChat(v)),
             ),
+            SettingsSegmentTile<int>(
+              spot: Spots.foldAfterLines,
+              subtitle: l10n.chatFoldLongMessagesHint,
+              segments: [
+                for (final lines in SettingsController.foldLineOptions)
+                  PillSegment(lines, lines == 0 ? l10n.pluginsOffValue : l10n.pluginsLineCount(lines)),
+              ],
+              selected: settings.foldAfterLines,
+              onChanged: (lines) => unawaited(ref.read(settingsProvider.notifier).setFoldAfterLines(lines)),
+            ),
             SettingsSwitchTile(
               spot: Spots.queueDuringTurn,
               subtitle: l10n.hubQueueDuringTurnHint,
               value: settings.queueDuringTurn,
               onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setQueueDuringTurn(v)),
             ),
+            if (!desktop)
+              SettingsSwitchTile(
+                spot: Spots.chooseShareChat,
+                subtitle: l10n.shellChooseShareChatHint,
+                value: settings.chooseShareChat,
+                onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setChooseShareChat(v)),
+              ),
             SettingsSwitchTile(
               spot: Spots.hardwareEnterSends,
               title: desktop ? l10n.desktopEnterSends : null,

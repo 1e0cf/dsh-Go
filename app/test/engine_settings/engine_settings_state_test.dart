@@ -259,7 +259,7 @@ void main() {
       expect(words('settings/rejected', r'- $.indexes[0] expect string to match regexp /x/'), '格式不对');
       expect(words('settings/rejected', 'Configuration for "x" is overridden by a home patch'), '由配置文件固定');
       expect(words('settings/conflict', 'changed'), '刚在别处改过，已刷新');
-      expect(words('credential/rejected', 'env'), contains('启动环境'));
+      expect(words('credential/rejected', 'supplied by the launch environment'), contains('启动环境'));
       expect(words('gateway/method-not-found', 'no'), '当前引擎版本不支持');
       expect(describeSettingsError(const DshClosedException('x')), '没能连上引擎');
     });

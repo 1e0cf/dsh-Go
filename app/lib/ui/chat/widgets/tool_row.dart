@@ -172,8 +172,8 @@ class _ToolRowState extends State<ToolRow> {
       name: v.name,
       peer: v.peer,
       verb: v.verb,
-      summary: blocked ? l10n.chatToolNeedsApproval : title ?? v.summary,
-      code: v.summaryIsCode && !blocked && title == null,
+      summary: blocked ? l10n.chatToolNeedsApproval : title ?? (expanded ? v.summary : v.foldedSummary),
+      code: (expanded ? v.summaryIsCode : v.foldedSummaryIsCode) && !blocked && title == null,
       blocked: blocked,
       expanded: expanded,
       opens: child != null,
@@ -268,6 +268,8 @@ class _ToolHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final dsh = DshColors.of(context);
     final (:name, :peer, :verb, :summary, :code, :blocked, :expanded, :opens, :trail) = heading;
+    // A description such as “运行全部测试” already names the action.
+    final combined = !code && (name == 'bash' || name == 'pwsh') && summary.startsWith(verb);
     final failed = trail.status == ToolStatus.failed && !blocked && (trail.phone?.fault ?? true);
     final summaryColor = failed ? dsh.danger : dsh.textTertiary;
     final summaryStyle = code
@@ -277,7 +279,7 @@ class _ToolHeader extends StatelessWidget {
     return Semantics(
       button: true,
       expanded: opens ? null : expanded,
-      label: '$verb $summary',
+      label: combined ? summary : '$verb $summary',
       child: StreamRowFrame(
         onTap: onTap,
         child: Row(
@@ -289,17 +291,21 @@ class _ToolHeader extends StatelessWidget {
             else
               ToolGlyph(name: name, size: StreamRow.lead),
             const SizedBox(width: StreamRow.gap),
-            TextShimmer(verb, style: StreamRow.label(context), active: trail.kind == 'spinner', exclusive: true),
+            if (!combined)
+              TextShimmer(verb, style: StreamRow.label(context), active: trail.kind == 'spinner', exclusive: true),
             if (summary.isNotEmpty) ...[
-              const StreamDot(),
+              if (!combined) const StreamDot(),
               Expanded(
-                child: Text(
-                  summary,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: summaryStyle,
-                ),
+                child: combined
+                    ? TextShimmer(
+                        summary,
+                        style: failed ? summaryStyle : StreamRow.label(context),
+                        active: trail.kind == 'spinner',
+                        exclusive: true,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      )
+                    : Text(summary, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: summaryStyle),
               ),
             ] else
               const Spacer(),
@@ -565,7 +571,13 @@ class ToolDetail extends StatelessWidget {
     var imagesShown = false;
     final resultTitle = view.isTerminal ? l10n.chatOutput : l10n.chatResult;
     if (view.sandboxBlocked) {
-      // 被沙箱拦下的第一次尝试:行首的锁已经说明了,不另起一段。
+      section(
+        l10n.chatSandboxUnavailable,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+          child: Text(l10n.chatSandboxUnavailableHint, style: theme.textTheme.bodySmall),
+        ),
+      );
     } else if (view.phoneResult case final phone?) {
       section(
         resultTitle,

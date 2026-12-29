@@ -229,9 +229,10 @@
   }
   if (document.body) watchBody();
   else document.addEventListener('DOMContentLoaded', watchBody);
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
-    setTimeout(syncBackground, 50);
-  });
+  var scheme = window.matchMedia('(prefers-color-scheme: dark)');
+  function schemeChanged() { setTimeout(syncBackground, 50); }
+  if (scheme.addEventListener) scheme.addEventListener('change', schemeChanged);
+  else if (scheme.addListener) scheme.addListener(schemeChanged);
 
   window.__dshApp = {
     toggleSidebar: function () { setSidebar(!sidebarOpen()); },

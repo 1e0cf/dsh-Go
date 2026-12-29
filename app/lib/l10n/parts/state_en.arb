@@ -423,5 +423,7 @@
   "stateAttachmentCodecUnavailable": "The engine’s image codec is unavailable.",
   "stateForumRefused": "The forum refused the connection. Try again later or switch networks.",
   "stateForumTimedOut": "The forum timed out. Try again later or switch networks.",
-  "stateForumTlsFailed": "Couldn’t establish a secure connection to the forum."
+  "stateForumTlsFailed": "Couldn’t establish a secure connection to the forum.",
+  "stateCredentialWriteRejected": "The engine couldn’t save the credential. Check the credentials file and its write permissions.",
+  "stateMissingProviderCredential": "Missing API key (MISSING_CREDENTIAL)"
 }

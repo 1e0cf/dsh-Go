@@ -83,6 +83,29 @@ class SpeechChannelContract(unittest.TestCase):
         self.assertTrue({'status', 'checkConnection', 'downloadDDI', 'mountDDI'} <= dart_methods)
         self.assertFalse(dart_methods - ios_methods, sorted(dart_methods - ios_methods))
 
+    def test_file_picker_dismissal_belongs_to_the_current_controller_only(self):
+        swift = (ROOT / 'app/ios/Runner/NativeFilesChannel.swift').read_text()
+        def body(signature):
+            return swift.split('func ' + signature, 1)[1].split('\n  }', 1)[0]
+        picked = body('picker(_ picker:')
+        self.assertLess(picked.index('guard shownPicker === picker'), picked.index('shownPicker = nil'))
+        self.assertLess(picked.index('shownPicker = nil'), picked.index('picker.dismiss'))
+        for signature in ('documentPicker(_ controller:', 'documentPickerWasCancelled('):
+            self.assertIn('guard shownPicker === controller', body(signature))
+        dismiss = body('presentationControllerDidDismiss(')
+        self.assertLess(dismiss.index('guard shownPicker === presentationController.presentedViewController'),
+                        dismiss.index('revoke()'))
+
+    def test_photo_provider_completion_cannot_leave_the_group_twice(self):
+        swift = (ROOT / 'app/ios/Runner/NativeFilesChannel.swift').read_text()
+        copies = swift.split('private final class PhotoCopies', 1)[1].split('final class NativeFilesChannel', 1)[0]
+        self.assertIn('return started.insert(index).inserted', copies)
+        load = swift.split('provider.loadFileRepresentation', 1)[1].split('group.notify', 1)[0]
+        self.assertLess(load.index('guard copies.begin(index)'), load.index('defer { group.leave() }'))
+        # Completed providers should not be cancelled when the draft is released.
+        done = swift.split('private func photosCopied(', 1)[1].split('private func deliver(', 1)[0]
+        self.assertLess(done.index('picked.loads.removeAll()'), done.index('deliver('))
+
     def test_pairing_files_swipe_dismissal_reuses_current_picker_cancellation(self):
         swift = (ROOT / 'app/ios/Runner/IOSPhoneLink.swift').read_text()
         picker = swift.split('private func pickPairing()', 1)[1].split('private func removeLegacy()', 1)[0]

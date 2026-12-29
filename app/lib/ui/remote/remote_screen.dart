@@ -158,6 +158,7 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
     final transport = ref.watch(webRtcAvailableProvider)
         ? ref.watch(remoteTransportProvider).value ?? RemoteTransportPreference.automatic
         : null;
+    final cellularRelay = transport == RemoteTransportPreference.cellularRelay;
     final readFailed = ref.watch(hostsProvider.select((s) => s.readError != null));
     watchRelayPresence(context, ref);
     final active = ref.watch(activeHostProvider);
@@ -243,7 +244,7 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
               SettingsSegmentTile<RemoteTransportPreference>(
                 key: const ValueKey('remote-transport'),
                 spot: Spots.remoteTransport,
-                selected: transport,
+                selected: cellularRelay ? RemoteTransportPreference.automatic : transport,
                 segments: [
                   PillSegment(RemoteTransportPreference.automatic, l10n.remoteTransportAuto),
                   PillSegment(RemoteTransportPreference.skipTurn, l10n.remoteTransportSkipTurn),
@@ -252,6 +253,20 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
                 ],
                 subtitle: transportHint(l10n, transport),
                 onChanged: (value) => unawaited(ref.read(remoteTransportProvider.notifier).set(value)),
+              ),
+            if (transport != null)
+              SettingsSwitchTile(
+                key: const ValueKey('remote-cellular-relay'),
+                spot: Spots.remoteCellularRelay,
+                subtitle: cellularRelay || transport == RemoteTransportPreference.automatic
+                    ? null
+                    : l10n.remoteCellularRelayHint,
+                value: cellularRelay,
+                onChanged: (value) => unawaited(
+                  ref
+                      .read(remoteTransportProvider.notifier)
+                      .set(value ? RemoteTransportPreference.cellularRelay : RemoteTransportPreference.automatic),
+                ),
               ),
             // Always here: settings search lands on it, signed in or not.
             SettingsSwitchTile(

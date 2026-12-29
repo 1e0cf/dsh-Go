@@ -48,3 +48,5 @@ If a local or SSH page returns HTTP 401 after the login redirect, the app tries 
 - **This phone**: if the engine isn't running, tap **Start engine**; if DSH isn't installed on this phone, tap **Install runtime**.
 - **SSH hosts**: DSH Web appears once the host is connected.
 - DSH Remote hosts: the host needs DS Harness Remote plugin 0.6.6 or later with DSH Web running; see [Open DSH Web on a Remote host](03-engine-hosts.md#open-dsh-web-on-a-remote-host).
+
+On Android and iPhone, DSH Remote needs `dsh.web.v1` on the current connection. Reconnect after starting DSH Web on the computer. HarmonyOS does not support this web tunnel yet. Open web plugins on the computer or connect to the same instance over SSH.

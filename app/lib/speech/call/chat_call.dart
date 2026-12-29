@@ -16,7 +16,11 @@ import 'voice_call.dart';
 
 class ChatCallConversation implements CallConversation {
   /// [session] gives the conversation's id, creating it for a new chat.
-  ChatCallConversation(this._container, this._session) : _host = _container.read(activeHostProvider);
+  ChatCallConversation(this._container, this._session, {String? existingSession})
+    : _host = _container.read(activeHostProvider) {
+    // An existing turn may already need approval when the call opens.
+    if (existingSession != null) _follow(existingSession);
+  }
 
   final ProviderContainer _container;
   final HostRef _host;

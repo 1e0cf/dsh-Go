@@ -153,5 +153,8 @@
   "voiceCloudSection": "云端识别服务",
   "voiceCloudFooter": "录音会发给这个服务识别。Key 只存在这台手机上。",
   "voiceCloudBaseHelper": "填到 /v1 为止，App 会请求 …/audio/transcriptions",
-  "voiceCloudModelHelper": "例如 whisper-1、FunAudioLLM/SenseVoiceSmall"
+  "voiceCloudModelHelper": "例如 whisper-1、FunAudioLLM/SenseVoiceSmall",
+  "voiceSlideCancel": "上滑取消",
+  "voiceSendOnRelease": "松手发送语音转写",
+  "voiceSendOnReleaseHint": "空白草稿按住说话，松手后自动发送识别结果。上滑取消。"
 }

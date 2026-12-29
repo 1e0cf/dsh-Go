@@ -322,5 +322,8 @@
   "autoResumeResumed": "Возобновлена",
   "autoResumeUnflushed": "Восстановлена, но самый последний вывод мог не сохраниться",
   "autoResumeFailedItem": "Не удалось восстановить",
-  "autoResumeUntitled": "Безымянная сессия"
+  "autoResumeUntitled": "Безымянная сессия",
+  "shellChooseShareChat": "Выбирать чат при получении файлов и текста",
+  "shellChooseShareChatHint": "В нативном интерфейсе добавляйте полученные файлы или текст в черновик нового или существующего чата.",
+  "shellChooseShareChatTitle": "В какой чат добавить полученное?"
 }

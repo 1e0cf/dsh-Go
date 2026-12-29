@@ -1,16 +1,23 @@
 import 'package:dsh_app/runtime/runtime_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
+import 'package:dsh_app/state/android_features.dart';
+import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
+import 'package:dsh_app/state/terminal_state.dart';
 import 'package:dsh_app/state/update_state.dart';
 import 'package:dsh_app/ui/engine/engine_screen.dart';
 import 'package:dsh_app/ui/engine/log_view.dart';
 import 'package:dsh_app/ui/shell/page_frame.dart';
+import 'package:dsh_app/ui/terminal/terminal_page.dart';
 import 'package:dsh_app/update/version.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../phone/support.dart' show FixedActiveHost;
 import '../safe_mode/support.dart';
 import '../shell/golden_harness.dart';
+import '../terminal/support.dart';
 
 class _Runtime extends RecordingRuntime {
   _Runtime(super.initial);
@@ -104,6 +111,50 @@ void main() {
         await tester.pumpAndSettle();
         expect(updates.checks, 1);
       }
+    });
+  }
+
+  for (final host in [HostRef.local, const HostRef.ssh('other')]) {
+    testWidgets('Ubuntu tools prefill a fresh local terminal only (${host.kind})', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final backend = FakeTerminalBackend(terminals: [infoJson('busy')]);
+      final runtime = _Runtime(
+        const LocalRuntimeState(loaded: true, status: RuntimeStatus(phase: RuntimePhase.running)),
+      );
+      usePhoneSurface(tester);
+      await tester.pumpWidget(
+        goldenApp(
+          home: const EngineScreen(),
+          brightness: Brightness.light,
+          overrides: [
+            operatingSystemProvider.overrideWithValue('android'),
+            activeHostProvider.overrideWith(() => FixedActiveHost(host)),
+            hostTerminalsProvider.overrideWith((_) async => true),
+            ...terminalOverrides(backend),
+            localRuntimeProvider.overrideWith(() => runtime),
+            localRuntimeLogsProvider.overrideWith(_Logs.new),
+            runtimeBridgeProvider.overrideWithValue(FakeBridge()),
+            settingsProvider.overrideWith(() => FakeSettings(const AppSettings(loaded: true))),
+          ],
+        ),
+      );
+      await tester.pump();
+      final tools = find.text('安装常用 Ubuntu 工具');
+      await tester.scrollUntilVisible(find.text('诊断'), 300, scrollable: find.byType(Scrollable).first);
+      if (!host.isLocal) {
+        expect(tools, findsNothing);
+        return;
+      }
+      await tester.ensureVisible(tools);
+      await tester.pumpAndSettle();
+      await tester.tap(tools);
+      await settleTerminal(tester);
+      expect(find.byType(TerminalPage), findsOneWidget);
+      await settleTerminal(tester);
+      expect(backend.created, hasLength(1), reason: backend.calls.join(', '));
+      final id = backend.created.single['id']! as String;
+      expect(backend.attachOf(id).written, 'apt-get update && apt-get install curl unzip zstd jq less file');
+      expect(backend.attaches.where((a) => a.id == 'busy').every((a) => a.written.isEmpty), isTrue);
     });
   }
 

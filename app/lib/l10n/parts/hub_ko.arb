@@ -321,5 +321,7 @@
   "whaleIslandCardVerseSunsetAmber": "해가 천천히 저물어 갈 때\n작은 집의 불빛이 환하게 켜져요.",
   "whaleIslandCardVerseDeepseaCabin": "창밖에는 아주 깊은 바다,\n선실 안에는 포근한 불빛.",
   "whaleIslandCardVerseSakuraLoft": "차가 반쯤 식어 가는 동안에도\n꽃잎은 계속 흩날려요.",
-  "themeApplyFontToUiAndTavern": "화면과 태번에도 이 글꼴 사용"
+  "themeApplyFontToUiAndTavern": "화면과 태번에도 이 글꼴 사용",
+  "hubSessionJumpByTurn": "턴 번호로 이동",
+  "hubSessionTurnNotFound": "이 턴의 질문을 찾을 수 없습니다"
 }

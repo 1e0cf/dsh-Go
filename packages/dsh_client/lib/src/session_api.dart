@@ -1670,6 +1670,32 @@ class _SessionWatch {
 
   Future<List<SessionLogEvent>> _fill({required int from, required int before, required int through}) async {
     final epoch = _epoch!;
+    // HTTP can outlive its mux. Let a replacement follow start immediately,
+    // including for readers that opt out of connection events. A late page
+    // still checks its owner below before scanning or requesting another.
+    final retired = _wake = Completer<bool>();
+    final sub = client.mux.states.listen((_) {
+      if (!retired.isCompleted && !identical(epoch.generation, client.mux.generation)) retired.complete(false);
+    });
+    try {
+      return await Future.any([
+        _historyPages(epoch, from: from, before: before, through: through),
+        // Both callers recheck ownership immediately after the await,
+        // distinguishing a stopped/closed reader from a lost connection.
+        retired.future.then((_) => const <SessionLogEvent>[]),
+      ]);
+    } finally {
+      _wake = null;
+      await sub.cancel();
+    }
+  }
+
+  Future<List<SessionLogEvent>> _historyPages(
+    SessionFollowEpoch epoch, {
+    required int from,
+    required int before,
+    required int through,
+  }) async {
     final out = <SessionLogEvent>[];
     var beforeSeq = before;
     while (beforeSeq > from) {

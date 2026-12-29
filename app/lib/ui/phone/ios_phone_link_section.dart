@@ -172,6 +172,12 @@ class PhoneLinkSection extends ConsumerWidget {
             onPressed: busy ? null : () => run(PhoneLinkStep.importPairing),
           ),
         ),
+        if (!paired && !status.legacyPairing)
+          PhoneOptionsFold(
+            card: false,
+            title: l10n.iosPhoneLinkPickerHelp,
+            children: [PhoneNote(text: l10n.iosPhoneLinkPickerHelpBody)],
+          ),
         if (status.legacyPairing)
           ListPageRow(
             icon: AppIcons.apiKey,

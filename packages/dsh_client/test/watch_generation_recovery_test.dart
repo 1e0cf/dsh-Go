@@ -205,7 +205,7 @@ void main() {
   for (final snapshotGap in [false, true]) {
     for (final error in errors) {
       test(
-        'uses already-ready successor after ${snapshotGap ? 'snapshot' : 'live'} history rejects with $error',
+        'reopens with the ready successor before old ${snapshotGap ? 'snapshot' : 'live'} history rejects with $error',
         () async {
           final async = FakeAsync();
           final carrier = _Carrier();
@@ -252,15 +252,12 @@ void main() {
             expect(client.mux.generation, isNotNull);
             expect(client.mux.generation, isNot(same(oldGeneration)));
             expect(client.mux.state, DshConnectionState.connected);
-            expect(carrier.follows, hasLength(opensBefore), reason: 'watch is still awaiting the old page');
+            expect(carrier.follows, hasLength(opensBefore + 1), reason: 'do not await the old page');
+            expect(carrier.follows.last, same(successor));
             expect(done, isFalse);
             carrier.pages.single.completeError(error);
             await pump(async);
-            expect(
-              carrier.follows,
-              hasLength(opensBefore + 1),
-              reason: 'reuse ready successor, do not wait for another login',
-            );
+            expect(carrier.follows, hasLength(opensBefore + 1), reason: 'late refusal must not disrupt the successor');
             expect(carrier.follows.last, same(successor));
             successor.item(recovered);
             await pump(async);
@@ -362,6 +359,7 @@ void main() {
           carrier.links.last.ready();
           await pump(clock);
           expect(client.mux.generation!.number, 2);
+          expect(carrier.follows, hasLength(2), reason: 'replacement follows before old refusal');
           if (closeClient) {
             unawaited(client.close());
           } else {
@@ -370,8 +368,8 @@ void main() {
           await pump(clock);
           carrier.pages.single.completeError(errors.first);
           await pump(clock);
-          expect(carrier.follows, hasLength(1));
-          expect(failures, closeClient ? [errors.first] : isEmpty);
+          expect(carrier.follows, hasLength(2), reason: 'the late failure cannot reopen the watch');
+          expect(failures, isEmpty);
         } finally {
           unawaited(sub.cancel());
           unawaited(client.close());

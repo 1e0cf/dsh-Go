@@ -590,5 +590,7 @@
   "remotePasteSsh": "SSH 주소 붙여넣기",
   "remoteSshPasteFormat": "비밀번호 없이 user@host:2222 또는 ssh -p 2222 user@host를 붙여넣으세요.",
   "remoteTransportSkipTurn": "TURN 제외",
-  "remoteTransportSkipTurnHint": "다음 연결에서는 LAN이나 P2P로 직접 연결을 시도하고 실패하면 Relay를 사용해요."
+  "remoteTransportSkipTurnHint": "다음 연결에서는 LAN이나 P2P로 직접 연결을 시도하고 실패하면 Relay를 사용해요.",
+  "remoteCellularRelay": "모바일 데이터에서는 Relay만 사용",
+  "remoteCellularRelayHint": "다음 모바일 연결 시 직접 연결과 TURN을 건너뜁니다. Wi-Fi와 이더넷에서는 자동으로 선택합니다."
 }

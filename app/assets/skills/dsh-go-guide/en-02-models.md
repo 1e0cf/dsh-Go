@@ -50,6 +50,8 @@ Providers come in three groups:
 3. Tap **Fetch models** and select the models you want. If the service lists none, tap **Add manually** and enter the **Model ID**.
 4. Add at least one model, then tap **Save**.
 
+If a provider rejects the `developer` role, open the custom provider, turn on **Use the system role** and save. This option applies to OpenAI-compatible APIs. Turn it off to let the engine choose the role from the provider and model settings.
+
 With the local gateway, the Base URL can also use HTTP on the host or a trusted private network, such as `http://192.168.1.50:11434/v1`. Check that the machine running the gateway can reach the address. Enter the key in the API key field. Direct connections follow the provider’s own address requirements.
 
 Your new models now appear in **Choose model**.

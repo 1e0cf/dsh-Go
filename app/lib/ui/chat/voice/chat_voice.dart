@@ -34,7 +34,7 @@ VoiceInputController chatVoiceInput(WidgetRef ref, TextEditingController input, 
     allowRemote: ref.read(voiceSettingsProvider.notifier).allowsRemote,
     mode: () async {
       final mode = await ref.read(voiceSettingsProvider.notifier).ready();
-      return mounted() && ref.read(harmonyLocalVoiceProvider) ? voiceModeOnHarmonyLocal(mode) : mode;
+      return mounted() ? ref.read(dictationModeProvider) : mode;
     },
     harmony: () => ref.read(operatingSystemProvider) == 'ohos',
     cloud: (mode) => ref.read(voiceCloudProvider)(mode),

@@ -179,9 +179,10 @@ data class PetPush(
     val alertHaptics: Boolean = true,
     /** Base window opacity, independent of the idle fade animation on the pet view. */
     val overlayAlpha: Float = 1f,
+    val animateIdle: Boolean = false,
 ) {
-    /** Idle and asleep play a still frame with an occasional action; the rest plays at full speed. */
-    val calm: Boolean get() = state == PetPack.IDLE || state == SLEEPING || state == ROAM
+    /** Idle normally waits between actions. Sleep always keeps this quieter rhythm. */
+    val calm: Boolean get() = state == SLEEPING || ((state == PetPack.IDLE || state == ROAM) && (!animateIdle || reduceMotion))
 
     /** A result or a request: worth lighting a dimmed pet up again for. */
     val calling: Boolean get() = state in CALLING
@@ -245,6 +246,7 @@ data class PetPush(
                     PetHost(ref, clean(h["label"] as? String, MAX_TITLE) ?: return@mapNotNull null, h["current"] == true)
                 },
                 fade = m["fade"] != false,
+                animateIdle = m["animateIdle"] == true,
                 alertSound = m["alertSound"] != false,
                 alertHaptics = m["alertHaptics"] != false,
                 overlayAlpha = ((m["overlayOpacity"] as? Number)?.toInt() ?: 100).coerceIn(5, 100) / 100f,

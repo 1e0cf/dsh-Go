@@ -1,7 +1,7 @@
 {
   "webTitle": "DSH Web",
   "webSshAppOnly": "SSH tunnel links only open in the app",
-  "webRelayUnavailable": "DSH Web isn’t available through DSH Remote. Open it on that computer.",
+  "webRelayUnavailable": "This platform cannot open DSH Web through DSH Remote. Open it on the computer or connect to the same host over SSH.",
   "webLegacyEngine": "This browser engine may be too old for DSH Web. Update Android System WebView or switch to the native interface.",
   "webCompatibility": "Web display compatibility",
   "webCompatibilityHint": "Try this if a local or SSH page freezes or ignores taps. Switching reloads the page. Save your draft first.",
@@ -46,5 +46,6 @@
   "webTargetPageFailed": "Couldn’t open this page. You’re on the DSH Web home page.",
   "webConnectHostFirst": "Connect to “{name}” to open DSH Web",
   "webTargetTabMissing": "Couldn’t find this tab. Its plugin may be off.",
-  "webSshUnauthorized": "SSH is connected, but web sign-in failed. Check the DSH Web token for this instance. A desktop SSH token may work only in the native app."
+  "webSshUnauthorized": "SSH is connected, but web sign-in failed. Check the DSH Web token for this instance. A desktop SSH token may work only in the native app.",
+  "webPageBlank": "The page is still blank. Retry or switch back to the native interface."
 }

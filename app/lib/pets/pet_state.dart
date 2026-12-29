@@ -319,6 +319,7 @@ class PetState {
     this.hosts = const [],
     this.overlayOpacity = 100,
     this.fade = true,
+    this.animateIdle = false,
     this.alertSound = true,
     this.alertHaptics = true,
   });
@@ -365,6 +366,7 @@ class PetState {
 
   /// 「闲着时变淡」 (the overlay's dimming).
   final bool fade;
+  final bool animateIdle;
 
   /// The app's 声音 / 触感: whether the floating pet's result bubble, standing
   /// in for its quieted notification, may ring and buzz.
@@ -387,6 +389,7 @@ class PetState {
     'hosts': [for (final h in hosts) h.toMap()],
     'overlayOpacity': overlayOpacity,
     'fade': fade,
+    'animateIdle': animateIdle,
     'alertSound': alertSound,
     'alertHaptics': alertHaptics,
   };
@@ -409,6 +412,7 @@ class PetState {
       listEquals(other.hosts, hosts) &&
       other.overlayOpacity == overlayOpacity &&
       other.fade == fade &&
+      other.animateIdle == animateIdle &&
       other.alertSound == alertSound &&
       other.alertHaptics == alertHaptics;
 
@@ -429,6 +433,7 @@ class PetState {
     Object.hashAll(hosts),
     overlayOpacity,
     fade,
+    animateIdle,
     alertSound,
     alertHaptics,
   );

@@ -13,6 +13,7 @@ import 'package:dsh_app/state/android_features.dart';
 import 'package:dsh_app/state/balance_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
+import 'package:dsh_app/state/terminal_state.dart';
 import 'package:dsh_app/ui/engine/engine_screen.dart';
 import 'package:dsh_app/ui/engine_settings/engine_settings_hub.dart';
 import 'package:dsh_app/ui/engine_settings/runtime_settings_pages.dart';
@@ -302,6 +303,8 @@ void main() {
       tester,
       SettingsPageId.engine,
       () => _app(tester, const EngineScreen(), [
+        operatingSystemProvider.overrideWithValue('android'),
+        hostTerminalsProvider.overrideWith((_) async => true),
         localRuntimeProvider.overrideWith(() => FakeRuntime(LocalRuntimeState(loaded: true, status: androidRunning))),
         settingsProvider.overrideWith(() => FakeSettings(const AppSettings(loaded: true))),
       ]),
@@ -385,7 +388,7 @@ void main() {
           if (page is PrivacyPage || page is InterfacePage) operatingSystemProvider.overrideWithValue('android'),
         ],
         // Keep the host's final rows in view even with longer English labels.
-        height: page is InterfacePage ? 3800 : 3200,
+        height: page is InterfacePage ? 4500 : 3200,
       );
     }
 

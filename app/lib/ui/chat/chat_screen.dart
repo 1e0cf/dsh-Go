@@ -1176,8 +1176,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
 
   bool _takingCompose = false;
 
-  /// External input goes to a new chat unless a screenshot or drop targets
-  /// the open conversation. Keep the existing text and attachments in either case.
+  /// External input goes to a new chat unless a share, screenshot or drop
+  /// targets the open conversation. Keep existing text and attachments.
   void _takeCompose() {
     if (_takingCompose) return;
     _takingCompose = true;
@@ -1187,6 +1187,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       while (mounted && ref.read(draftStoreProvider).loaded) {
         final request = ref.read(composeInboxProvider.notifier).take();
         if (request == null) break;
+        // If every shared file failed, report it without switching away from
+        // the current draft or opening the keyboard on an empty conversation.
+        if (request.targetDraftKey == null &&
+            request.problems.isNotEmpty &&
+            request.text.isEmpty &&
+            request.attachments.isEmpty) {
+          showComposerToast(
+            context,
+            request.problems.first,
+            composerHeight: _edges.veilHeight.value + ChatLayout.overlap,
+          );
+          continue;
+        }
         final session = ref.read(currentSessionProvider);
         final keepCurrent = session != null && request.targetDraftKey == _keyFor(session);
         if (session != null && !keepCurrent) ref.read(currentSessionProvider.notifier).select(null);
@@ -1946,6 +1959,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       openChatCall(
         context,
         title: title,
+        existingSession: sessionId,
         session: () async {
           // Another host now: its conversation of the same id is not this call's.
           if (!sameOwner()) return null;
@@ -2820,6 +2834,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                           fullscreen: _fullscreenDraft,
                           onFullscreenChanged: _setDraftEditor,
                           holdEmptyFieldToTalk: ref.watch(settingsProvider.select((s) => s.holdEmptyFieldToTalk)),
+                          sendVoiceOnRelease: ref.watch(settingsProvider.select((s) => s.sendVoiceOnRelease)),
                           hardwareEnterSends: ref.watch(settingsProvider.select((s) => s.hardwareEnterSends)),
                           // The send sound plays from _send, once the message has gone.
                           sendSound: false,

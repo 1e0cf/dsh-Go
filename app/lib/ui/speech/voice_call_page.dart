@@ -65,9 +65,14 @@ Future<void> openChatCall(
   BuildContext context, {
   required String title,
   required Future<String?> Function() session,
+  String? existingSession,
 }) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  await openVoiceCall(context, title: title, conversation: ChatCallConversation(container, session));
+  await openVoiceCall(
+    context,
+    title: title,
+    conversation: ChatCallConversation(container, session, existingSession: existingSession),
+  );
 }
 
 /// Keep the controller on its original route. Only the compact bar takes
@@ -659,6 +664,8 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage> with WidgetsBindi
       );
     }
     if (widget.conversation is CompanionCallConversation) ref.watch(companionSessionsProvider);
+    // A new chat gets its id asynchronously, possibly between two phase changes.
+    if (widget.conversation is ChatCallConversation) ref.watch(callChatProvider);
     final sessionId = switch (widget.conversation) {
       final ChatCallConversation chat => chat.sessionId,
       final CompanionCallConversation room => room.sessionId,
@@ -676,7 +683,14 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage> with WidgetsBindi
     final palette = CallPalette.of(theme.colorScheme, light: !dark);
     final ink = CallInk(dark: dark, child: const SizedBox());
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    void minimize() {
+      if (route is! _CallRoute || ended) return;
+      _stageReady = false;
+      _mouthAt = 0;
+      route.setMinimized(true);
+    }
+
+    final page = AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: CallInk(
         dark: dark,
@@ -743,13 +757,7 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage> with WidgetsBindi
                           live: !ended && _since != null,
                           blur: keyBlur,
                           onTranscript: _openTranscript,
-                          onMinimize: route is _CallRoute && !ended
-                              ? () {
-                                  _stageReady = false;
-                                  _mouthAt = 0;
-                                  route.setMinimized(true);
-                                }
-                              : null,
+                          onMinimize: route is _CallRoute && !ended ? minimize : null,
                           onBackdrop: ended
                               ? null
                               // Trying voices out plays on her speaker: she stops this reply first.
@@ -884,6 +892,13 @@ class _VoiceCallPageState extends ConsumerState<VoiceCallPage> with WidgetsBindi
           ),
         ),
       ),
+    );
+    return PopScope<void>(
+      canPop: ended || route is! _CallRoute,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) minimize();
+      },
+      child: page,
     );
   }
 }

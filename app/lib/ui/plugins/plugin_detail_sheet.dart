@@ -183,6 +183,8 @@ class MarketPluginSheet extends ConsumerWidget {
                   ...marketEntryBadges(context, entry),
                   if (status == MarketInstallStatus.updateAvailable)
                     PluginBadge(l10n.marketUpdateAvailable, tone: PluginBadgeTone.official),
+                  if (status == MarketInstallStatus.installed && job?.phase == PluginInstallPhase.succeeded)
+                    PluginBadge(job!.phaseLabel),
                   if (entry.featured) PluginBadge(l10n.hubPluginFeatured, tone: PluginBadgeTone.featured),
                   if (entry.webOnly) PluginBadge(l10n.hubPluginWebOnly),
                   if (entry.isGitSource) PluginBadge(l10n.marketGitBadge),

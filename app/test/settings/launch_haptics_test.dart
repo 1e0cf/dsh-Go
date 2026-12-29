@@ -34,16 +34,21 @@ void main() {
     final launch = find.byWidgetPredicate((w) => w is SettingsSwitchTile && w.spot == Spots.feelLaunchHaptics);
     SettingsSwitchTile row() => tester.widget<SettingsSwitchTile>(launch);
     expect(row().value, isTrue);
+    await tester.ensureVisible(launch);
+    await tester.pump();
     await tester.tap(launch);
     await flush(tester);
     expect(row().value, isFalse);
     expect(Feel.prefs.value.haptics, isTrue);
     expect(Feel.prefs.value.launchSound, isTrue);
 
-    await tester.tap(find.text('触感反馈'));
+    final master = find.text('触感反馈');
+    await tester.ensureVisible(master);
+    await tester.pump();
+    await tester.tap(master);
     await flush(tester);
     expect(row().onChanged, isNull);
-    await tester.tap(find.text('触感反馈'));
+    await tester.tap(master);
     await flush(tester);
     expect(row().onChanged, isNotNull);
     expect(row().value, isFalse);

@@ -8,11 +8,12 @@ import 'settings_state.dart';
 /// Portable display and input choices. Never serialize the settings object,
 /// the preferences database or a full SSH config (it can contain shell code).
 class AppSettingsBackup {
-  AppSettingsBackup._(this.theme, this.textScale, this.avatarSize, this.flags, this.hosts);
+  AppSettingsBackup._(this.theme, this.textScale, this.avatarSize, this.foldAfterLines, this.flags, this.hosts);
 
   final ThemeMode theme;
   final double textScale;
   final double avatarSize;
+  final int? foldAfterLines;
   final Map<String, bool> flags;
   final List<SshHostConfig> hosts;
 
@@ -21,12 +22,14 @@ class AppSettingsBackup {
     'chatSuggestions': ((s) => s.chatSuggestions, (c, v) => c.setChatSuggestions(v)),
     'hardwareEnterSends': ((s) => s.hardwareEnterSends, (c, v) => c.setHardwareEnterSends(v)),
     'holdEmptyFieldToTalk': ((s) => s.holdEmptyFieldToTalk, (c, v) => c.setHoldEmptyFieldToTalk(v)),
+    'sendVoiceOnRelease': ((s) => s.sendVoiceOnRelease, (c, v) => c.setSendVoiceOnRelease(v)),
     'queueDuringTurn': ((s) => s.queueDuringTurn, (c, v) => c.setQueueDuringTurn(v)),
     'startNewChat': ((s) => s.startNewChat, (c, v) => c.setStartNewChat(v)),
     'foldCompletedTurns': ((s) => s.foldCompletedTurns, (c, v) => c.setFoldCompletedTurns(v)),
     'keepFoldedReplies': ((s) => s.keepFoldedReplies, (c, v) => c.setKeepFoldedReplies(v)),
     'expandProcessDetails': ((s) => s.expandProcessDetails, (c, v) => c.setExpandProcessDetails(v)),
     'chatFollowWindow': ((s) => s.chatFollowWindow, (c, v) => c.setChatFollowWindow(v)),
+    'chooseShareChat': ((s) => s.chooseShareChat, (c, v) => c.setChooseShareChat(v)),
     'webPhoneLayout': ((s) => s.webPhoneLayout, (c, v) => c.setWebPhoneLayout(v)),
   };
 
@@ -36,6 +39,7 @@ class AppSettingsBackup {
     'theme': settings.themeMode.name,
     'textScale': settings.chatTextScale,
     'avatarSize': settings.assistantAvatarSize,
+    'foldAfterLines': settings.foldAfterLines,
     'options': {for (final flag in _switches.entries) flag.key: flag.value.$1(settings)},
     'ssh': [
       for (final h in hosts)
@@ -55,7 +59,8 @@ class AppSettingsBackup {
   /// Parse the entire file before offering to change anything. Ignore new
   /// options from later clients; never forward unknown keys to preferences.
   factory AppSettingsBackup.parse(String text) {
-    if (jsonDecode(text) case {
+    final data = jsonDecode(text);
+    if (data case {
       'kind': _kind,
       'version': 1,
       'theme': final String mode,
@@ -78,7 +83,18 @@ class AppSettingsBackup {
         if (value is! bool) throw const FormatException();
         flags[key] = value;
       }
-      return AppSettingsBackup._(theme, scale.toDouble(), size.toDouble(), flags, ssh.map(_address).toList());
+      final lines = data['foldAfterLines'];
+      if (lines != null && (lines is! int || !SettingsController.foldLineOptions.contains(lines))) {
+        throw const FormatException();
+      }
+      return AppSettingsBackup._(
+        theme,
+        scale.toDouble(),
+        size.toDouble(),
+        lines as int?,
+        flags,
+        ssh.map(_address).toList(),
+      );
     }
     throw const FormatException();
   }
@@ -126,6 +142,9 @@ class AppSettingsBackup {
     if (!await settings.setThemeMode(theme)) return false;
     if (!await settings.setChatTextScale(textScale)) return false;
     if (!await settings.setAssistantAvatarSize(avatarSize)) return false;
+    if (foldAfterLines case final lines?) {
+      if (!await settings.setFoldAfterLines(lines)) return false;
+    }
     for (final entry in flags.entries) {
       if (!await _switches[entry.key]!.$2(settings, entry.value)) return false;
     }

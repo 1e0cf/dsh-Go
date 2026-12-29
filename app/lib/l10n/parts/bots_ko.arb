@@ -446,5 +446,7 @@
   "botsTeamModeTurnOff": "팀 모드 끄기",
   "botsTeamModeOffDone": "팀 모드를 껐어요. 팀원과 작업은 그대로 남아 있어요",
   "botsTeamModeFailed": "전환하지 못했어요. 다시 시도해 주세요",
-  "botsTeamModeUnsupported": "이 연결에서는 아직 팀 모드를 전환할 수 없어요"
+  "botsTeamModeUnsupported": "이 연결에서는 아직 팀 모드를 전환할 수 없어요",
+  "botsPetAnimateIdle": "대기 애니메이션 반복",
+  "botsPetAnimateIdleHint": "떠 있는 픽셀 펫이 대기 중에도 계속 움직여 배터리 사용량이 늘 수 있어요. 수면과 동작 줄이기 설정은 유지돼요."
 }

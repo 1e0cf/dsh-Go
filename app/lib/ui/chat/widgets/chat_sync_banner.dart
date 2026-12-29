@@ -28,6 +28,7 @@ class ChatSyncBanner extends ConsumerWidget {
       return _ReceivingSnapshot(
         progress: progress,
         cancel: () => ref.read(chatProvider(sessionId).notifier).cancelSync(progress.epoch),
+        retry: () => unawaited(ref.read(chatProvider(sessionId).notifier).resync(stalled: progress)),
       );
     }
     // A failed transport may no longer have a client to resync. Keep the
@@ -59,9 +60,10 @@ class ChatSyncBanner extends ConsumerWidget {
 }
 
 class _ReceivingSnapshot extends StatefulWidget {
-  const _ReceivingSnapshot({required this.progress, required this.cancel});
+  const _ReceivingSnapshot({required this.progress, required this.cancel, required this.retry});
   final SessionSyncEvent progress;
   final VoidCallback cancel;
+  final VoidCallback retry;
 
   @override
   State<_ReceivingSnapshot> createState() => _ReceivingSnapshotState();
@@ -86,10 +88,8 @@ class _ReceivingSnapshotState extends State<_ReceivingSnapshot> {
   void _measureWait() {
     _timer?.cancel();
     _slow = false;
-    final p = widget.progress.transfer!;
-    if (p.receivedChunks < p.totalChunks) {
-      _timer = Timer(const Duration(seconds: 10), () => setState(() => _slow = true));
-    }
+    // A completed transfer may still be waiting for history repair.
+    _timer = Timer(const Duration(seconds: 10), () => setState(() => _slow = true));
   }
 
   @override
@@ -108,7 +108,7 @@ class _ReceivingSnapshotState extends State<_ReceivingSnapshot> {
       if (progress.retry > 0) l10n.stateChatSyncRetrying(progress.retry),
       done ? l10n.stateChatSyncPreparing : l10n.stateChatSyncReceiving(p.receivedChunks, p.totalChunks),
       '${formatBytes(p.receivedBytes)} / ${formatBytes(p.totalBytes)}',
-      if (_slow) l10n.stateChatSyncSlow,
+      if (_slow && !done) l10n.stateChatSyncSlow,
     ];
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -123,6 +123,7 @@ class _ReceivingSnapshotState extends State<_ReceivingSnapshot> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: LinearProgressIndicator(value: p.receivedBytes / p.totalBytes, minHeight: 3),
         ),
+        if (_slow) TextButton(onPressed: widget.retry, child: Text(l10n.stateChatSyncRetry)),
       ],
     );
   }

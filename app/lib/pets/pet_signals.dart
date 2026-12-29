@@ -950,6 +950,7 @@ final petScopedStateProvider = Provider.family<PetState, PetScope>((ref, scope) 
     hosts: ref.watch(petHostChoicesProvider),
     overlayOpacity: prefs.overlayOpacity,
     fade: prefs.fade,
+    animateIdle: prefs.animateIdle,
     alertSound: ref.watch(petFeelProvider.select((f) => f.sounds)),
     alertHaptics: ref.watch(petFeelProvider.select((f) => f.haptics)),
   );

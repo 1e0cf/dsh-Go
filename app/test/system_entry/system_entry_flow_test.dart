@@ -14,6 +14,7 @@ import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/draft_store.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
+import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/state/ui_mode_state.dart';
 import 'package:dsh_app/state/voice_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
@@ -23,6 +24,7 @@ import 'package:dsh_app/ui/common/discard_guard.dart';
 import 'package:dsh_app/ui/phone/phone_skills_page.dart';
 import 'package:dsh_app/ui/shell/system_entry_host.dart';
 import 'package:dsh_app/ui/web/web_home.dart';
+import 'package:dsh_client/dsh_client.dart' show SessionSummary;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -283,6 +285,103 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+  });
+
+  group('opt-in share destination', () {
+    ChatHarness choosing() =>
+        ChatHarness(
+            settings: const AppSettings(loaded: true, apiKey: testKey, chooseShareChat: true),
+            session: 's1',
+            states: {'s1': const ChatState(loading: false), 's2': const ChatState(loading: false)},
+          )
+          ..sessions.listed = [
+            SessionSummary.fromJson({
+              'sessionId': 's2',
+              'updatedAt': 1000,
+              'running': false,
+              'blank': false,
+              'agentAvailable': true,
+              'projections': {
+                'values': {'title': '另一份草稿'},
+              },
+            }),
+          ];
+
+    Future<void> choose(WidgetTester tester, String title) async {
+      await _settle(tester, () => find.text('将分享内容加入哪个对话？').evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.tap(find.text(title).last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('keeps the current draft and serializes a second share', (tester) async {
+      natives(tester);
+      final harness = choosing();
+      final container = await _pump(tester, harness);
+      await tester.enterText(find.descendant(of: find.byType(Composer), matching: find.byType(TextField)), '已有内容');
+      await _shares.push({'text': '第一段'});
+      await _shares.push({'text': '第二段'});
+      await choose(tester, '当前对话');
+      expect(container.read(currentSessionProvider), 's1');
+      expect(_composerText(tester), '已有内容\n\n第一段');
+      await choose(tester, '另一份草稿');
+      expect(container.read(currentSessionProvider), 's2');
+      expect(_composerText(tester), '第二段');
+      expect(container.read(draftStoreProvider).drafts['s1']!.text, '已有内容\n\n第一段');
+      expect(harness.controllers['s1']!.sent, isEmpty);
+      expect(harness.controllers['s2']!.sent, isEmpty);
+      await _unmount(tester);
+    });
+
+    testWidgets('can cancel an iOS share and then start a new draft', (tester) async {
+      natives(tester);
+      final container = await _pump(tester, choosing(), os: 'ios');
+      final file = cached('note.pdf', utf8.encode('%PDF-1.7'));
+      await _shares.push({
+        'files': [
+          {'path': file.path, 'name': 'note.pdf', 'mime': 'application/pdf'},
+        ],
+      });
+      await _settle(tester, () => find.text('将分享内容加入哪个对话？').evaluate().isNotEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await _settle(tester, () => !file.existsSync());
+      expect(container.read(currentSessionProvider), 's1');
+      expect(_tray(tester), isEmpty);
+      await _shares.push({'text': '新草稿'});
+      await choose(tester, '新对话');
+      expect(container.read(currentSessionProvider), isNull);
+      expect(_composerText(tester), '新草稿');
+      await _unmount(tester);
+    });
+
+    testWidgets('open-with adds a file to the selected chat and leaves its source intact', (tester) async {
+      natives(tester);
+      final container = await _pump(tester, choosing());
+      final notes = cached('notes.md', utf8.encode('# 会议记录'));
+      container.read(appLinksProvider).add(Uri.file(notes.path));
+      await choose(tester, '另一份草稿');
+      await _settle(tester, () => _tray(tester).isNotEmpty);
+      expect(container.read(currentSessionProvider), 's2');
+      expect(_tray(tester), ['notes.md']);
+      expect(notes.existsSync(), isTrue);
+      await _unmount(tester);
+    });
+  });
+
+  testWidgets('a failed image share reports the problem without abandoning the active draft', (tester) async {
+    natives(tester);
+    final container = await _pump(tester, ChatHarness(session: 's1', states: {'s1': const ChatState(loading: false)}));
+    await tester.enterText(find.descendant(of: find.byType(Composer), matching: find.byType(TextField)), '还在写');
+    await _shares.push({
+      'skipped': [
+        {'name': '笔记.png', 'reason': 'unreadable'},
+      ],
+    });
+    await _settle(tester, () => find.textContaining('笔记.png').evaluate().isNotEmpty);
+    expect(container.read(currentSessionProvider), 's1');
+    expect(_composerText(tester), '还在写');
+    await _unmount(tester);
   });
 
   testWidgets('a share opens 新对话 with its text and files in the composer, not sent', (tester) async {

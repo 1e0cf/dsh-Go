@@ -192,49 +192,54 @@ void main() {
     });
   }
 
-  test('history repair must finish before snapshot unlock; retired late repair cannot overwrite recovery', () async {
-    final hold = ReplyHold()..arm('session/page');
-    await scenario((h) async {
-      await h.enter('new-mux-ready-snapshot-held');
-      h.host.handlers['session/page'] = (args) => {
-        'ok': true,
-        'value': {
-          'records': [syncEvent('turn/end', 1, 1), syncEvent('turn/start', 2, 2)],
-          'hasMore': false,
-        },
-      };
-      final pending = h.follows.last;
-      pending.socket.item(pending.id, {
-        ...syncSnapshot(2),
-        'cursor': 3,
-        'records': [syncEvent('step/start', 3, 2)],
-      });
-      await hold.received!.future;
-      expect(h.state.controlReady, isFalse);
-      await h.chat.cancel();
-      expect(h.methods, ['session/page']);
-      // A new explicit attempt supersedes the outstanding repaired snapshot.
-      final recovery = h.chat.resync();
-      await waitSync(() => h.follows.length == 3, 'replacement follow');
-      h.follows.last.socket.item(h.follows.last.id, {
-        ...syncSnapshot(2),
-        'projections': {
-          'asOfSeq': 2,
-          'values': {
-            'inbox': {
-              'next-turn': [syncItem('replacement')],
-              'next-step': <Object?>[],
+  for (final reconnect in [false, true]) {
+    final recoveryMode = reconnect ? 'mux reconnect' : 'manual resync';
+    test('history repair blocks controls but a held old page cannot block or overwrite $recoveryMode', () async {
+      final hold = ReplyHold()..arm('session/page');
+      await scenario((h) async {
+        await h.enter('new-mux-ready-snapshot-held');
+        h.host.handlers['session/page'] = (args) => {
+          'ok': true,
+          'value': {
+            'records': [syncEvent('turn/end', 1, 1), syncEvent('turn/start', 2, 2)],
+            'hasMore': false,
+          },
+        };
+        final pending = h.follows.last;
+        pending.socket.item(pending.id, {
+          ...syncSnapshot(2),
+          'cursor': 3,
+          'records': [syncEvent('step/start', 3, 2)],
+        });
+        await hold.received!.future;
+        expect(h.state.controlReady, isFalse);
+        await h.chat.cancel();
+        expect(h.methods, ['session/page']);
+        final recovery = reconnect ? null : h.chat.resync();
+        if (reconnect) await pending.socket.ws.close(1001, 'loss during history repair');
+        await waitSync(() => h.follows.length == 3, 'replacement follow');
+        h.follows.last.socket.item(h.follows.last.id, {
+          ...syncSnapshot(2),
+          'projections': {
+            'asOfSeq': 2,
+            'values': {
+              'inbox': {
+                'next-turn': [syncItem('replacement')],
+                'next-step': <Object?>[],
+              },
             },
           },
-        },
-      });
-      expect(await recovery, isTrue);
-      hold.finish();
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-      expect(h.state.controlReady, isTrue);
-      expect(h.state.pending.single.inboxId, 'replacement');
-    }, hold: hold);
-  });
+        });
+        if (recovery != null) expect(await recovery, isTrue);
+        await waitSync(() => h.state.controlReady, 'replacement applied before old page arrives');
+        expect(h.state.pending.single.inboxId, 'replacement');
+        hold.finish();
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        expect(h.state.controlReady, isTrue);
+        expect(h.state.pending.single.inboxId, 'replacement');
+      }, hold: hold);
+    });
+  }
 
   test(
     'first ordinary message waits for initial snapshot and uses its real running state',

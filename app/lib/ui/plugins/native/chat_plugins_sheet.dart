@@ -279,7 +279,12 @@ class ChatWebPluginsPane extends ConsumerWidget {
             key: const ValueKey('chat-plugins-other-pages'),
             margin: const EdgeInsets.only(top: ChatPluginsMetrics.gap),
             children: [
-              ListPageRow(icon: AppIcons.plugin, title: context.l10n.hubPlugins, chevron: true, onTap: onOtherPages),
+              ListPageRow(
+                icon: AppIcons.plugin,
+                title: context.l10n.seamsOpenPluginPages,
+                chevron: true,
+                onTap: onOtherPages,
+              ),
             ],
           ),
       ],

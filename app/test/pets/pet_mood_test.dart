@@ -598,6 +598,10 @@ void main() {
       expect(map['size'], 'medium');
       expect(map['quiet'], false);
       expect([map['fade'], map['alertSound'], map['alertHaptics']], [true, true, true]);
+      expect(map['animateIdle'], isFalse);
+      const moving = PetState(animateIdle: true);
+      expect(moving.toMap(), containsPair('animateIdle', true));
+      expect(moving, isNot(const PetState()));
       expect(map['overlayOpacity'], 100);
       expect(const PetState(overlayOpacity: 45), isNot(const PetState()));
       expect(const PetState(overlayOpacity: 45).toMap(), containsPair('overlayOpacity', 45));

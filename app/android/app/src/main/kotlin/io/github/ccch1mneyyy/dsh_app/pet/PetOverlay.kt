@@ -1067,13 +1067,13 @@ internal object PetOverlay {
         companionView?.let { it.state(p.state, p.reduceMotion); return }
         // The floating pet doesn't roam: roam plays as idle.
         val state = if (p.state == PetPush.ROAM) PetPack.IDLE else p.state
-        val key = "${l.pack.id}|$state|${p.tier}|${p.reduceMotion}"
+        val key = "${l.pack.id}|$state|${p.tier}|${p.reduceMotion}|${p.calm}"
         if (key == stateKey) return
         stateKey = key
         val pack = l.pack
         // Calm states hold a still frame and play one action every 8–15 s: for idle,
         // a cycle of the plain idle (blink, breath) or now and then one from the pack's idle pool.
-        val calmPool = when (state) {
+        val calmPool = if (!p.calm) null else when (state) {
             PetPack.IDLE -> pack.primary(state, 0).let { base -> listOf(PetIdleItem(base, base.totalMs, 3)) } + pack.idlePool
             PetPush.SLEEPING -> pack.primary(state, 0).let { listOf(PetIdleItem(it, it.totalMs, 1)) }
             else -> null

@@ -406,6 +406,24 @@ void main() {
     expect(find.text('模型 · 3'), findsNothing);
   });
 
+  for (final enabled in [false, true]) {
+    testWidgets('system role compatibility reads and toggles the route setting from $enabled', (tester) async {
+      final profile = ProviderProfile(
+        route: 'custom-role',
+        api: 'openai-completions',
+        baseUrl: 'https://gw.example.com/v1',
+        useSystemRole: enabled,
+        models: const [ProviderModelSpec(id: 'm1')],
+      );
+      final backend = FakeProviderBackend(profiles: [profile]);
+      await _open(tester, backend, existing: CustomProvider.fromProfile(profile));
+      await _tapVisible(tester, find.text('使用 system 角色'));
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      expect(backend.profiles.single.useSystemRole, !enabled);
+    });
+  }
+
   group('request headers', () {
     testWidgets('stored reserved headers stay read-only while an adjacent header changes', (tester) async {
       const profile = ProviderProfile(

@@ -590,5 +590,7 @@
   "remotePasteSsh": "Вставить адрес SSH",
   "remoteSshPasteFormat": "Вставьте user@host:2222 или ssh -p 2222 user@host без пароля.",
   "remoteTransportSkipTurn": "Без TURN",
-  "remoteTransportSkipTurnHint": "При следующем подключении сначала попробовать LAN или P2P. При неудаче перейти к Relay."
+  "remoteTransportSkipTurnHint": "При следующем подключении сначала попробовать LAN или P2P. При неудаче перейти к Relay.",
+  "remoteCellularRelay": "Только Relay в мобильной сети",
+  "remoteCellularRelayHint": "При следующем подключении через мобильную сеть пропускать прямое соединение и TURN. В Wi-Fi и Ethernet сохранится автовыбор."
 }

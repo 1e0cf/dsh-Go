@@ -112,6 +112,17 @@ void main() {
     expect(find.text('你好'), findsOneWidget);
   });
 
+  testWidgets('sending a line dismisses the tavern keyboard', (tester) async {
+    await _open(tester, PreviewTavern(tick: const Duration(milliseconds: 1)));
+    await tester.enterText(find.byType(TextField), '你好');
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.tap(find.byIcon(AppIcons.send));
+    await _settle(tester);
+    expect(find.text('你好'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('with 思考 on, the thinking shows above the reply and stays folded after', (tester) async {
     final tavern = PreviewTavern(tick: const Duration(milliseconds: 1))
       ..configure(TavernModelConfig(apiKey: () async => 'k', thinking: true));

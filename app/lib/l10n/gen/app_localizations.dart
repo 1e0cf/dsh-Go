@@ -10879,6 +10879,18 @@ abstract class L10n {
   /// **'这条连接还切换不了团队模式'**
   String get botsTeamModeUnsupported;
 
+  /// No description provided for @botsPetAnimateIdle.
+  ///
+  /// In zh, this message translates to:
+  /// **'待机时持续播放动画'**
+  String get botsPetAnimateIdle;
+
+  /// No description provided for @botsPetAnimateIdleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'悬浮像素宠物会一直播放待机动作，可能增加耗电。休眠和减弱动画不受影响。'**
+  String get botsPetAnimateIdleHint;
+
   /// No description provided for @brandXiaomi.
   ///
   /// In zh, this message translates to:
@@ -14466,6 +14478,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'模型只返回了不完整的工具调用标记。可以重新生成回复。'**
   String get chatIncompleteToolCall;
+
+  /// No description provided for @chatFoldLongMessages.
+  ///
+  /// In zh, this message translates to:
+  /// **'长消息折叠'**
+  String get chatFoldLongMessages;
+
+  /// No description provided for @chatFoldLongMessagesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'折叠较长的提问和已完成的回答，点按可展开全文。'**
+  String get chatFoldLongMessagesHint;
+
+  /// No description provided for @chatSandboxUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'沙箱不可用，命令未执行'**
+  String get chatSandboxUnavailable;
+
+  /// No description provided for @chatSandboxUnavailableHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前文件策略要求在沙箱中运行命令。此主机无法创建沙箱，审批也无法替代隔离。可以让助手改用文件工具，或换到支持沙箱的主机。'**
+  String get chatSandboxUnavailableHint;
 
   /// No description provided for @commonCancel.
   ///
@@ -25073,6 +25109,42 @@ abstract class L10n {
   /// **'回答下方给出推荐卡片'**
   String get engineActionCardsHint;
 
+  /// No description provided for @engineProviderSystemRole.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 system 角色'**
+  String get engineProviderSystemRole;
+
+  /// No description provided for @engineProviderSystemRoleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'兼容不接受 developer 角色的 OpenAI 接口'**
+  String get engineProviderSystemRoleHint;
+
+  /// No description provided for @engineUbuntuTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装常用 Ubuntu 工具'**
+  String get engineUbuntuTools;
+
+  /// No description provided for @engineUbuntuToolsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在新终端预填 curl、unzip、zstd、jq、less、file 的安装命令。按回车后联网安装。'**
+  String get engineUbuntuToolsHint;
+
+  /// No description provided for @engineExitUnconfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'引擎已退出，原因未确认'**
+  String get engineExitUnconfirmed;
+
+  /// No description provided for @engineExitUnconfirmedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出码为 0，无法据此判断原因。请重试，若反复出现，可从「诊断」导出日志。'**
+  String get engineExitUnconfirmedHint;
+
   /// No description provided for @featuresCordisSubtitle.
   ///
   /// In zh, this message translates to:
@@ -31775,6 +31847,18 @@ abstract class L10n {
   /// **'界面和酒馆也用此字体'**
   String get themeApplyFontToUiAndTavern;
 
+  /// No description provided for @hubSessionJumpByTurn.
+  ///
+  /// In zh, this message translates to:
+  /// **'按轮次跳转'**
+  String get hubSessionJumpByTurn;
+
+  /// No description provided for @hubSessionTurnNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有找到这一轮的提问'**
+  String get hubSessionTurnNotFound;
+
   /// No description provided for @iosSaveToFiles.
   ///
   /// In zh, this message translates to:
@@ -32554,6 +32638,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'重新准备画中画'**
   String get iosPetPipReopen;
+
+  /// No description provided for @iosPhoneLinkPickerHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法选择配对文件？'**
+  String get iosPhoneLinkPickerHelp;
+
+  /// No description provided for @iosPhoneLinkPickerHelpBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'在「文件」中把配对文件复制到「我的 iPhone」或「我的 iPad」下的 DSH Go 文件夹，将副本命名为 pairingFile.plist。返回本页后点「迁移」。迁移成功后会删除这份副本。'**
+  String get iosPhoneLinkPickerHelpBody;
 
   /// No description provided for @launchScreenTitle.
   ///
@@ -42431,6 +42527,24 @@ abstract class L10n {
   /// **'插件详情扩展'**
   String get seamsDetailPage;
 
+  /// No description provided for @seamsChatPages.
+  ///
+  /// In zh, this message translates to:
+  /// **'在对话中显示网页插件'**
+  String get seamsChatPages;
+
+  /// No description provided for @seamsChatPagesNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭后隐藏聊天页和对话详情中的网页入口，插件仍可在其他页面使用'**
+  String get seamsChatPagesNote;
+
+  /// No description provided for @seamsOpenPluginPages.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看插件页面'**
+  String get seamsOpenPluginPages;
+
   /// No description provided for @pluginsOperationHostChanged.
   ///
   /// In zh, this message translates to:
@@ -49523,6 +49637,18 @@ abstract class L10n {
   /// **'下次连接先尝试局域网或 P2P 直连，失败直接使用 Relay。'**
   String get remoteTransportSkipTurnHint;
 
+  /// No description provided for @remoteCellularRelay.
+  ///
+  /// In zh, this message translates to:
+  /// **'蜂窝网络仅用 Relay'**
+  String get remoteCellularRelay;
+
+  /// No description provided for @remoteCellularRelayHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次用蜂窝网络连接时跳过直连和 TURN。Wi-Fi 和以太网仍自动选路。'**
+  String get remoteCellularRelayHint;
+
   /// No description provided for @remotePairEntry.
   ///
   /// In zh, this message translates to:
@@ -53740,6 +53866,24 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'未命名会话'**
   String get autoResumeUntitled;
+
+  /// No description provided for @shellChooseShareChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'接收分享时选择对话'**
+  String get shellChooseShareChat;
+
+  /// No description provided for @shellChooseShareChatHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在原生界面接收文件或文字时，选择加入新对话或已有对话的草稿。'**
+  String get shellChooseShareChatHint;
+
+  /// No description provided for @shellChooseShareChatTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'将分享内容加入哪个对话？'**
+  String get shellChooseShareChatTitle;
 
   /// No description provided for @skydiveTitle.
   ///
@@ -58786,6 +58930,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'无法与论坛建立安全连接'**
   String get stateForumTlsFailed;
+
+  /// No description provided for @stateCredentialWriteRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'引擎未能写入凭据，请检查凭据文件和写入权限'**
+  String get stateCredentialWriteRejected;
+
+  /// No description provided for @stateMissingProviderCredential.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺少 API Key（MISSING_CREDENTIAL）'**
+  String get stateMissingProviderCredential;
 
   /// No description provided for @systemActionsTitle.
   ///
@@ -70981,6 +71137,24 @@ abstract class L10n {
   /// **'例如 whisper-1、FunAudioLLM/SenseVoiceSmall'**
   String get voiceCloudModelHelper;
 
+  /// No description provided for @voiceSlideCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'上滑取消'**
+  String get voiceSlideCancel;
+
+  /// No description provided for @voiceSendOnRelease.
+  ///
+  /// In zh, this message translates to:
+  /// **'松手发送语音转写'**
+  String get voiceSendOnRelease;
+
+  /// No description provided for @voiceSendOnReleaseHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'空白草稿按住说话，松手后自动发送识别结果。上滑取消。'**
+  String get voiceSendOnReleaseHint;
+
   /// No description provided for @voiceScribeReadFailed.
   ///
   /// In zh, this message translates to:
@@ -71332,7 +71506,7 @@ abstract class L10n {
   /// No description provided for @webRelayUnavailable.
   ///
   /// In zh, this message translates to:
-  /// **'经 DSH Remote 中转时打不开网页版，请在那台电脑上打开'**
+  /// **'当前平台暂不支持通过 DSH Remote 打开网页版。请在电脑上打开，或用 SSH 连接同一台主机。'**
   String get webRelayUnavailable;
 
   /// No description provided for @webLegacyEngine.
@@ -71604,6 +71778,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'SSH 已连接，但网页版未能登录。请核对同一实例的 DSH Web 登录令牌。桌面端的 SSH 令牌可能只适用于原生界面。'**
   String get webSshUnauthorized;
+
+  /// No description provided for @webPageBlank.
+  ///
+  /// In zh, this message translates to:
+  /// **'网页仍未显示内容。可以重试，或切回原生界面。'**
+  String get webPageBlank;
 
   /// No description provided for @workshopTitle.
   ///

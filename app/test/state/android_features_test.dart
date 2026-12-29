@@ -80,6 +80,8 @@ const _rows = {
   'phone-files',
   'recents-preview',
   'remote-transport',
+  'remote-cellular-relay',
+  'engine-ubuntu-tools',
   'web-compatibility',
   'permission-phone-confirm',
   'pet-outside-app',
@@ -251,6 +253,13 @@ void main() {
       ))
         h.spot?.id ?? 'feature:${h.feature!.id}',
     ];
+
+    test('standalone Ubuntu tools are searchable on Android by name and command', () {
+      for (final term in [_zh.engineUbuntuTools, _en.engineUbuntuTools, 'apt-get', 'zstd']) {
+        expect(ids(term, android: true), contains('engine-ubuntu-tools'));
+        expect(ids(term, android: false), isNot(contains('engine-ubuntu-tools')));
+      }
+    });
 
     test('on Android: found by name in both languages', () {
       expect(ids('手机操控', android: true), contains('page:phone'));

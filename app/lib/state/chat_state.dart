@@ -933,9 +933,12 @@ class ChatController extends Notifier<ChatState> {
 
   /// Reopens the actual follow, even when the mux itself never disconnected.
   /// Deduplicated and bounded; only an applied fresh snapshot is success.
-  Future<bool> resync() {
+  /// Only an explicit retry of the still-stalled progress may discard
+  /// already received chunks. A new chunk retires the old retry action.
+  Future<bool> resync({SessionSyncEvent? stalled}) {
+    if (stalled != null && !identical(state.syncProgress, stalled)) return Future.value(false);
     if (_resyncFuture case final existing?) return existing;
-    if (state.syncProgress?.transfer != null) return waitForSync();
+    if (stalled == null && state.syncProgress?.transfer != null) return waitForSync();
     final client = _client;
     if (client == null) return Future.value(false);
     final owner = ref;

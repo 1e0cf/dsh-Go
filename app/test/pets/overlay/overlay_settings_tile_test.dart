@@ -170,10 +170,21 @@ void main() {
     expect(prefs.getBool(PetPrefsController.keys.screenshotHere), isTrue);
   });
 
+  testWidgets('a pixel pet can keep moving without changing its fade preference', (tester) async {
+    FakeOverlayNative(permission: 'granted', enabled: true).install();
+    await _pump(tester, height: 900);
+    expect(_prefs(tester).animateIdle, isFalse);
+    await tester.tap(find.text('待机时持续播放动画'));
+    await tester.pumpAndSettle();
+    expect(_prefs(tester).animateIdle, isTrue);
+    expect(_prefs(tester).fade, isTrue);
+  });
+
   testWidgets('iOS PiP does not offer the unimplemented WebView companion renderer', (tester) async {
     FakeOverlayNative(platform: 'ios', permission: 'granted', enabled: true).install();
     await _pump(tester, companionProblem: null);
     expect(find.text('App 外显示'), findsOneWidget);
+    expect(find.text('待机时持续播放动画'), findsNothing);
     expect(_renderer, findsNothing);
   });
 
@@ -432,7 +443,7 @@ void main() {
     testWidgets('golden: on, 有事时显示, snoozed ($mode)', (tester) async {
       await tester.runAsync(loadGoldenFonts);
       FakeOverlayNative(permission: 'granted', enabled: true, snoozed: true).install();
-      await _pump(tester, brightness: brightness);
+      await _pump(tester, brightness: brightness, height: 660);
       await tester.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/overlay_settings_$mode.png'));
     });

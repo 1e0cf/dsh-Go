@@ -289,6 +289,7 @@ class ProviderProfile {
     this.api,
     this.baseUrl,
     this.apiKeyEnv,
+    this.useSystemRole = false,
     this.models = const [],
     this.headers = const {},
     this.modelOverrides = const {},
@@ -311,6 +312,7 @@ class ProviderProfile {
       api: asString(map['api']),
       baseUrl: asString(map['baseURL']),
       apiKeyEnv: asString(map['apiKeyEnv']),
+      useSystemRole: asMap(map['compat'])?['supportsDeveloperRole'] == false,
       models: [for (final m in asListOrEmpty(map['models'])) ?ProviderModelSpec.fromJson(m)],
       headers: {
         for (final entry in headers.entries)
@@ -332,6 +334,10 @@ class ProviderProfile {
 
   /// Credential reference the key is stored under (a name, not the key).
   final String? apiKeyEnv;
+
+  /// This route explicitly sends instructions as system messages. Otherwise
+  /// the engine and any existing model-specific settings choose the role.
+  final bool useSystemRole;
   final List<ProviderModelSpec> models;
   final Map<String, String> headers;
 
@@ -363,6 +369,7 @@ class ProviderProfile {
     'api': ?api,
     'baseURL': ?baseUrl,
     'apiKeyEnv': ?apiKeyEnv,
+    if (useSystemRole) 'compat': {'supportsDeveloperRole': false},
     'models': [for (final m in models) m.toJson()],
     if (headers.isNotEmpty) 'headers': headers,
     if (modelOverrides.isNotEmpty)
@@ -552,12 +559,14 @@ extension ProvidersApi on DshClient {
   /// are. [models] replaces the whole list; [headers] replaces the whole map,
   /// with an empty map explicitly clearing inherited headers. Pass the current
   /// directory [target] and the revision read from its settings namespace.
+  /// [useSystemRole] false removes just that override, restoring detection.
   Future<ProviderSettings> updateProvider(
     String route, {
     String? displayName,
     ProviderApi? api,
     String? baseUrl,
     String? apiKeyEnv,
+    bool? useSystemRole,
     List<ProviderModelSpec>? models,
     Map<String, String>? headers,
     int? expectedRevision,
@@ -571,6 +580,10 @@ extension ProvidersApi on DshClient {
       if (api != null) SettingsOp.set(at('api'), api.wire),
       if (baseUrl != null) SettingsOp.set(at('baseURL'), baseUrl),
       if (apiKeyEnv != null) SettingsOp.set(at('apiKeyEnv'), apiKeyEnv),
+      if (useSystemRole != null)
+        useSystemRole
+            ? SettingsOp.set([...path, 'compat', 'supportsDeveloperRole'], false)
+            : SettingsOp.unset([...path, 'compat', 'supportsDeveloperRole']),
       if (models != null) SettingsOp.set(at('models'), [for (final m in models) m.toJson()]),
       if (headers != null) SettingsOp.set(at('headers'), headers),
     ];

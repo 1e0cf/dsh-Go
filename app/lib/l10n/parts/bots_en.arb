@@ -467,5 +467,7 @@
   "botsTeamModeTurnOff": "Turn off team mode",
   "botsTeamModeOffDone": "Team mode is off. Teammates and tasks are kept",
   "botsTeamModeFailed": "That didn’t switch. Try again",
-  "botsTeamModeUnsupported": "This connection can't switch team mode yet"
+  "botsTeamModeUnsupported": "This connection can't switch team mode yet",
+  "botsPetAnimateIdle": "Loop the idle animation",
+  "botsPetAnimateIdleHint": "The floating pixel pet keeps moving while idle. This may use more battery. Sleep and reduced motion still apply."
 }

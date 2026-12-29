@@ -259,6 +259,23 @@ void main() {
 
     const request = PluginInstallRequest(name: 'novel-writer', spec: 'novel-writer@1.0.2', title: 'novel-writer');
 
+    test('#1663 an inventory read started before installation cannot leave the market on Install', () async {
+      final before = Completer<Object?>();
+      carrier.handlers['pluginManager/listBundles'] = (_) => before.future;
+      container.invalidate(installedPluginsProvider);
+      final firstRead = container.read(installedPluginsProvider.future);
+      await pumpEventQueue();
+      carrier.handlers['pluginManager/installBundle'] = (_) => installResult();
+      final job = await container.read(pluginInstallsProvider.notifier).install(request);
+      expect(job.phase, PluginInstallPhase.succeeded);
+      carrier.handlers['pluginManager/listBundles'] = (_) => [bundleJson(request.name, version: '1.0.2')];
+      before.complete(<Object?>[]);
+      await firstRead;
+      await pumpEventQueue();
+      final bundles = container.read(installedPluginsProvider).requireValue!;
+      expect(bundles.map((b) => b.name), [request.name]);
+    });
+
     test('progress events drive the phase; the list is re-read afterwards', () async {
       final finish = Completer<Object?>();
       carrier.handlers['pluginManager/installBundle'] = (args) => finish.future;

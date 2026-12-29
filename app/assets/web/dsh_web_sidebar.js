@@ -56,6 +56,16 @@
   var chrome = /(?:Chrome|Chromium)\/(\d+)/.exec((window.navigator || {}).userAgent || '');
   var legacy = chrome && Number(chrome[1]) < 80 && !frame();
   if (legacy) send('legacyWebView');
+  // A browser can return 200 for every resource yet fail before the loader
+  // even starts. Only flag a still-empty mount point, never an error screen
+  // or an in-progress plugin boot. A late mount can still finish normally.
+  if (!legacy && !frame()) {
+    window.setTimeout(function () {
+      if (document.hidden || frame()) return;
+      var root = document.getElementById('root');
+      if (root && !root.firstElementChild && !root.textContent.trim()) send('emptyRoot');
+    }, 10000);
+  }
   var checkBoot = !legacy && typeof window.structuredClone !== 'function';
   var frameObserver = new MutationObserver(report);
   function bind() {

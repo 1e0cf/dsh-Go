@@ -399,5 +399,7 @@
   "stateAttachmentCodecUnavailable": "В движке недоступен кодек изображений",
   "stateForumRefused": "Соединение с форумом отклонено. Повторите попытку позже или смените сеть.",
   "stateForumTimedOut": "Форум не ответил вовремя. Повторите попытку позже или смените сеть.",
-  "stateForumTlsFailed": "Не удалось установить защищённое соединение с форумом."
+  "stateForumTlsFailed": "Не удалось установить защищённое соединение с форумом.",
+  "stateCredentialWriteRejected": "Движок не смог сохранить учётные данные. Проверьте файл учётных данных и права на запись.",
+  "stateMissingProviderCredential": "Не задан ключ API (MISSING_CREDENTIAL)"
 }

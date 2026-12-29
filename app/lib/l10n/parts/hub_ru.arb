@@ -321,5 +321,7 @@
   "whaleIslandCardVerseSunsetAmber": "Когда солнце садится,\nв домике зажигается свет.",
   "whaleIslandCardVerseDeepseaCabin": "Снаружи — глубокое море.\nВнутри — тёплый свет лампы.",
   "whaleIslandCardVerseSakuraLoft": "Чай наполовину остыл,\nа лепестки всё падают.",
-  "themeApplyFontToUiAndTavern": "Использовать этот шрифт в интерфейсе и Таверне"
+  "themeApplyFontToUiAndTavern": "Использовать этот шрифт в интерфейсе и Таверне",
+  "hubSessionJumpByTurn": "Перейти к ходу",
+  "hubSessionTurnNotFound": "Запрос для этого хода не найден"
 }

@@ -19,6 +19,7 @@ import '../../runtime/runtime_bridge.dart';
 import '../../state/android_features.dart';
 import '../../state/app_info.dart';
 import '../../state/connection_state.dart';
+import '../../state/engine_error_text.dart';
 import '../../state/settings_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/sessions_state.dart';
@@ -82,7 +83,7 @@ class DiagnosticsPage extends ConsumerWidget {
     final status = runtime.status;
     final connection = switch (conn) {
       AsyncData(:final value) => value == null ? l10n.commonNotConnected : l10n.pluginsConnectedHost(value.label),
-      AsyncError(:final error) => l10n.pluginsConnectionError('$error'),
+      AsyncError(:final error) => l10n.pluginsConnectionError(engineErrorReason(error) ?? l10n.commonEngineUnreachable),
       _ => l10n.pluginsConnecting,
     };
     Future<void> copyReport() async {
@@ -134,6 +135,12 @@ class DiagnosticsPage extends ConsumerWidget {
           children: [
             InfoRow(label: l10n.pluginsAddress, value: status.baseUrl ?? '—', mono: true),
             InfoRow(label: l10n.pluginsClient, value: connection),
+            if (status.phase == RuntimePhase.running && conn.hasError && !conn.isLoading)
+              SettingsTile(
+                icon: AppIcons.retry,
+                title: l10n.commonRetry,
+                onTap: () => ref.invalidate(localConnectionProvider),
+              ),
             InfoRow(label: 'API Key', value: settings.hasApiKey ? l10n.pluginsConfigured : l10n.commonNotSet),
           ],
         ),

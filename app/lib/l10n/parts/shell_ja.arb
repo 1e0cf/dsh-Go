@@ -322,5 +322,8 @@
   "autoResumeResumed": "再開済み",
   "autoResumeUnflushed": "復旧済み（末尾の出力が保存されていない可能性があります）",
   "autoResumeFailedItem": "復旧できませんでした",
-  "autoResumeUntitled": "無題のセッション"
+  "autoResumeUntitled": "無題のセッション",
+  "shellChooseShareChat": "共有の受信時にチャットを選択",
+  "shellChooseShareChatHint": "ネイティブ画面で受け取ったファイルやテキストを、新規または既存のチャットの下書きに追加します。",
+  "shellChooseShareChatTitle": "どのチャットに共有内容を追加しますか？"
 }

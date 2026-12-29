@@ -6183,6 +6183,13 @@ class L10nEn extends L10n {
   String get botsTeamModeUnsupported => 'This connection can\'t switch team mode yet';
 
   @override
+  String get botsPetAnimateIdle => 'Loop the idle animation';
+
+  @override
+  String get botsPetAnimateIdleHint =>
+      'The floating pixel pet keeps moving while idle. This may use more battery. Sleep and reduced motion still apply.';
+
+  @override
   String get brandXiaomi => 'Xiaomi / Redmi';
 
   @override
@@ -8292,6 +8299,20 @@ class L10nEn extends L10n {
   @override
   String get chatIncompleteToolCall =>
       'The model returned only incomplete tool call markers. You can regenerate the reply.';
+
+  @override
+  String get chatFoldLongMessages => 'Collapse long messages';
+
+  @override
+  String get chatFoldLongMessagesHint =>
+      'Show a preview of long prompts and finished replies. Tap to read the full message.';
+
+  @override
+  String get chatSandboxUnavailable => 'Sandbox unavailable. Command did not run';
+
+  @override
+  String get chatSandboxUnavailableHint =>
+      'The file policy requires a sandbox, which this host cannot create. Approval alone cannot provide isolation. Ask the assistant to use file tools or switch to a host with sandbox support.';
 
   @override
   String get commonCancel => 'Cancel';
@@ -14220,6 +14241,26 @@ class L10nEn extends L10n {
   String get engineActionCardsHint => 'Cards below answers';
 
   @override
+  String get engineProviderSystemRole => 'Use the system role';
+
+  @override
+  String get engineProviderSystemRoleHint => 'For OpenAI-compatible endpoints that reject the developer role';
+
+  @override
+  String get engineUbuntuTools => 'Install common Ubuntu tools';
+
+  @override
+  String get engineUbuntuToolsHint =>
+      'A new terminal opens with an install command for curl, unzip, zstd, jq, less and file. Press Enter to download and install.';
+
+  @override
+  String get engineExitUnconfirmed => 'Engine exited for an unknown reason';
+
+  @override
+  String get engineExitUnconfirmedHint =>
+      'Exit code 0 does not identify the cause. Try again. If it keeps happening, export the logs from Diagnostics.';
+
+  @override
   String get featuresCordisSubtitle => 'Dynamic plugins · Cleared when the engine restarts';
 
   @override
@@ -18132,6 +18173,12 @@ class L10nEn extends L10n {
   String get themeApplyFontToUiAndTavern => 'Also use this font for the interface and Tavern';
 
   @override
+  String get hubSessionJumpByTurn => 'Go to turn';
+
+  @override
+  String get hubSessionTurnNotFound => 'No prompt found for this turn';
+
+  @override
   String get iosSaveToFiles => 'Save to Files';
 
   @override
@@ -18552,6 +18599,13 @@ class L10nEn extends L10n {
 
   @override
   String get iosPetPipReopen => 'Get picture-in-picture ready again';
+
+  @override
+  String get iosPhoneLinkPickerHelp => 'Can’t select a pairing file?';
+
+  @override
+  String get iosPhoneLinkPickerHelpBody =>
+      'In Files, copy the pairing file to the DSH Go folder under On My iPhone or On My iPad. Name the copy pairingFile.plist. Return here and tap Move. The copy is deleted after a successful move.';
 
   @override
   String get launchScreenTitle => 'Launch screen';
@@ -24157,6 +24211,16 @@ class L10nEn extends L10n {
   String get seamsDetailPage => 'Plugin detail extension';
 
   @override
+  String get seamsChatPages => 'Show web plugin in conversations';
+
+  @override
+  String get seamsChatPagesNote =>
+      'Hide its web entries in chats and conversation details. The plugin stays available elsewhere.';
+
+  @override
+  String get seamsOpenPluginPages => 'View plugin pages';
+
+  @override
   String get pluginsOperationHostChanged => 'Host changed — nothing was done';
 
   @override
@@ -28359,6 +28423,13 @@ class L10nEn extends L10n {
   String get remoteTransportSkipTurnHint => 'Try LAN or P2P first on the next connection, then fall back to Relay.';
 
   @override
+  String get remoteCellularRelay => 'Relay only on mobile data';
+
+  @override
+  String get remoteCellularRelayHint =>
+      'Skip direct and TURN connections on mobile data next time. Keep automatic routing on Wi-Fi and Ethernet.';
+
+  @override
   String get remotePairEntry => 'Pair a computer by scanning';
 
   @override
@@ -30823,6 +30894,16 @@ class L10nEn extends L10n {
 
   @override
   String get autoResumeUntitled => 'Untitled session';
+
+  @override
+  String get shellChooseShareChat => 'Choose a chat when sharing to DSH Go';
+
+  @override
+  String get shellChooseShareChatHint =>
+      'In the native interface, add incoming files or text to a draft in a new or existing chat.';
+
+  @override
+  String get shellChooseShareChatTitle => 'Which chat should receive this?';
 
   @override
   String get skydiveTitle => 'Skydive';
@@ -33664,6 +33745,13 @@ class L10nEn extends L10n {
 
   @override
   String get stateForumTlsFailed => 'Couldn’t establish a secure connection to the forum.';
+
+  @override
+  String get stateCredentialWriteRejected =>
+      'The engine couldn’t save the credential. Check the credentials file and its write permissions.';
+
+  @override
+  String get stateMissingProviderCredential => 'Missing API key (MISSING_CREDENTIAL)';
 
   @override
   String get systemActionsTitle => 'System actions';
@@ -40935,6 +41023,16 @@ class L10nEn extends L10n {
   String get voiceCloudModelHelper => 'For example whisper-1 or FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voiceSlideCancel => 'Slide up to cancel';
+
+  @override
+  String get voiceSendOnRelease => 'Send dictated text on release';
+
+  @override
+  String get voiceSendOnReleaseHint =>
+      'Hold to talk in an empty draft. Release to send the transcription or slide up to cancel.';
+
+  @override
   String get voiceScribeReadFailed => 'Could not read voice settings. Retry.';
 
   @override
@@ -41118,7 +41216,8 @@ class L10nEn extends L10n {
   String get webSshAppOnly => 'SSH tunnel links only open in the app';
 
   @override
-  String get webRelayUnavailable => 'DSH Web isn’t available through DSH Remote. Open it on that computer.';
+  String get webRelayUnavailable =>
+      'This platform cannot open DSH Web through DSH Remote. Open it on the computer or connect to the same host over SSH.';
 
   @override
   String get webLegacyEngine =>
@@ -41261,6 +41360,9 @@ class L10nEn extends L10n {
   @override
   String get webSshUnauthorized =>
       'SSH is connected, but web sign-in failed. Check the DSH Web token for this instance. A desktop SSH token may work only in the native app.';
+
+  @override
+  String get webPageBlank => 'The page is still blank. Retry or switch back to the native interface.';
 
   @override
   String get workshopTitle => 'Workshop';

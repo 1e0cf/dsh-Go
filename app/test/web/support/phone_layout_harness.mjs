@@ -45,7 +45,7 @@ const document = {
     return null;
   },
 };
-const window = { matchMedia: () => ({ addEventListener() {} }) };
+const window = { matchMedia: () => s.legacyMedia ? { addListener() {} } : { addEventListener() {} } };
 const sandbox = {
   window,
   document,

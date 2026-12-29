@@ -15,6 +15,7 @@ import '../media/generate_header.dart';
 import '../media/media_format.dart' show mediaParamsLine;
 import '../mention/mention_chip.dart';
 import '../secret_mask.dart';
+import 'foldable_message.dart';
 import 'message_actions.dart';
 import 'message_selection.dart';
 import 'quote_chip.dart';
@@ -41,6 +42,7 @@ class UserBubble extends StatelessWidget {
     this.item,
     this.attachments,
     this.pendingLabel,
+    this.foldAfterLines = 0,
     this.pendingIcon = AppIcons.queued,
     this.pendingActions = const [],
     this.onEdit,
@@ -61,6 +63,7 @@ class UserBubble extends StatelessWidget {
 
   /// 非空 = 乐观气泡(还没被 DSH 回显),显示在气泡下方("发送中" / "排队中")。
   final String? pendingLabel;
+  final int foldAfterLines;
   final IconData pendingIcon;
 
   /// Small text actions after the pending label ("改为插话", "撤回").
@@ -223,7 +226,9 @@ class UserBubble extends StatelessWidget {
                       selected: selected,
                       clearSelection: clearSelection,
                     ),
-              child: content,
+              child: foldAfterLines == 0
+                  ? content
+                  : FoldableMessage(key: ValueKey(item?.seq), lines: foldAfterLines, color: textColor, child: content),
             ),
           ),
         ),

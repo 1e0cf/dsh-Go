@@ -46,12 +46,15 @@ const _settings = AppSettings(
   assistantAvatarSize: 32,
   chatSuggestions: false,
   holdEmptyFieldToTalk: false,
+  sendVoiceOnRelease: true,
   queueDuringTurn: true,
   startNewChat: true,
   foldCompletedTurns: false,
   keepFoldedReplies: true,
+  foldAfterLines: 12,
   expandProcessDetails: true,
   chatFollowWindow: true,
+  chooseShareChat: true,
   webPhoneLayout: false,
 );
 
@@ -100,8 +103,18 @@ void main() {
     final settings = fresh.read(settingsProvider);
     expect(AppSettingsBackup.encode(settings), AppSettingsBackup.encode(_settings));
     expect(settings.apiKey, isEmpty);
+    expect(settings.chooseShareChat, isTrue);
     expect(settings.autoApproveCommands, isFalse);
     expect(settings.automaticDiagnostics, isFalse);
+  });
+
+  test('older backups leave the selected message fold threshold alone', () async {
+    final c = ProviderContainer.test();
+    final settings = c.read(settingsProvider.notifier);
+    await settings.setFoldAfterLines(8);
+    final data = jsonDecode(backup) as Map<String, dynamic>..remove('foldAfterLines');
+    await AppSettingsBackup.parse(jsonEncode(data)).apply(settings);
+    expect(c.read(settingsProvider).foldAfterLines, 8);
   });
 
   test('SSH addresses get fresh ids and no trust, startup commands, credentials or paths', () {
@@ -172,6 +185,7 @@ void main() {
       {'theme': 'unknown'},
       {'textScale': 7},
       {'avatarSize': -1},
+      {'foldAfterLines': -1},
       {
         'ssh': [
           _host.toJson(),

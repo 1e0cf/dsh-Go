@@ -152,8 +152,14 @@ void main() {
     expect(SettingsIndex.spot('remote-transport'), isNotNull);
     await tester.scrollUntilVisible(tile, 300);
     await tester.pump();
+    final cellular = find.byKey(const ValueKey('remote-cellular-relay'));
+    await tester.ensureVisible(cellular);
+    await tester.tap(find.text('蜂窝网络仅用 Relay'));
+    await frames(tester);
+    expect(find.textContaining('下次用蜂窝网络连接时'), findsOneWidget);
     await tester.tap(find.text('跳过 TURN'));
     await frames(tester);
+    expect(tester.widget<Switch>(find.descendant(of: cellular, matching: find.byType(Switch))).value, isFalse);
     expect(find.textContaining('失败直接使用 Relay'), findsOneWidget);
     await tester.tap(find.text('TURN 优先'));
     await frames(tester);
@@ -167,6 +173,7 @@ void main() {
     await pump(tester, _InspectableLink(HostLinkStatus.idle), page: true, os: 'ohos');
     await tester.scrollUntilVisible(find.byKey(const ValueKey('remote-compact-history')), 300);
     expect(find.byKey(const ValueKey('remote-transport')), findsNothing);
+    expect(find.byKey(const ValueKey('remote-cellular-relay')), findsNothing);
   });
 
   testWidgets('compact history is an opt-in searchable preference with delayed application explained', (tester) async {

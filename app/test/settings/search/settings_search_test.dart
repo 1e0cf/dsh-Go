@@ -92,6 +92,20 @@ void main() {
       expect(index.search('First').single.synonym, 'First');
     });
 
+    test('the share destination preference is discoverable on mobile only', () {
+      const query = '接收分享时选择对话';
+      expect(_search(query).first.spot, Spots.chooseShareChat);
+      final desktop = searchSettings(
+        query,
+        spots: SettingsIndex.spots,
+        features: const [],
+        zh: _zh,
+        en: _en,
+        desktop: true,
+      );
+      expect(desktop.map((hit) => hit.spot), isNot(contains(Spots.chooseShareChat)));
+    });
+
     test('chat pane width appears in desktop search only', () {
       for (final query in ['对话宽度', 'chat width']) {
         final desktop = searchSettings(

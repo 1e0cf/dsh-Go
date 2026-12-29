@@ -49,15 +49,15 @@ In Android split screen, drag a file from an app that supports drag and drop int
 
 Tap an image to view it full screen: pinch to zoom up to 8x, or double-tap to zoom to 2.5x and double-tap again to fit. Swipe left or right through images in the same attachment group, reply or tool output; tool image reads also preview inline in the chat stream, with thumbnail strips on folded tool groups and turn summaries. Workspace and web images in a reply form separate groups; while zoomed in, dragging pans instead of swiping. Save and the long-press menu apply to the current picture.
 
-When the composer is empty, press and hold it or the microphone to speak. Lift your finger to stop recording. The transcript goes into the composer without being sent. If there’s already text, a long press still selects it. To paste with a long press, open [Voice settings](dshgo://open/voice) and turn off **Hold the empty message field to talk**. You can still hold the microphone to speak.
+When the composer is empty, press and hold it or the microphone to speak. Lift your finger to stop recording, or slide up to cancel. By default, the transcript goes into the composer. To send it directly, enable **Send dictated text on release** in [Voice settings](dshgo://open/voice). This only sends a final transcript received after you release a hold started in an empty draft. If recognition is incomplete or you have attachments, review the draft and send it yourself. If there’s already text, a long press still selects it. To paste with a long press, open [Voice settings](dshgo://open/voice) and turn off **Hold the empty message field to talk**. You can still hold the microphone to speak.
 
 To dictate hands-free, tap the microphone, then tap Stop when you’re done. With a draft, hold Send to keep talking (while the AI works, choose **Keep talking** in the menu); the transcript is inserted at the cursor. Cancel to restore the draft.
 
-When signed in to DeepSeek or using an API key, DeepSeek's recognizer is used by default (audio is sent to DeepSeek; you're told the first time); otherwise the voice model or the phone's service is used. If unavailable, **Change** on the notice opens Voice settings.
+On iPhone and iPad, dictation uses the system recognizer by default. You can select a different service in Voice settings. In **Automatic** mode, the app prefers DeepSeek when you’re signed in or have an API key. It tells you before sending audio to DeepSeek for the first time. Otherwise it uses a voice model or the phone’s service. If unavailable, **Change** on the notice opens Voice settings.
 
 ## Read aloud and voice calls
 
-Open the call transcript to type a message, even while muted. Minimize the call to read the chat. Use the call bar to mute, restore or hang up. Switching hosts ends the call. Voice settings let you hide the voice input and call buttons separately.
+Open the call transcript to type a message, even while muted. Use the system back button to minimize the call and read the chat. Use the call bar to mute, restore or hang up. In an existing chat, you can review pending approvals as soon as the call opens, even before you speak. Switching hosts ends the call. Voice settings let you hide the voice input and call buttons separately.
 
 Tap **Read aloud** under a reply. In the main chat on Android and iOS, tap the pause button to pause after the current segment or buffered audio finishes. **Resume reading** continues from there, reusing the audio already generated. **Stop reading** clears the queue, so the next reading starts from the beginning.
 
@@ -117,6 +117,8 @@ Steered and queued messages sit at the bottom of the chat where you can **Send n
 
 If an undelivered message was kept, choose **Edit and resend** or **Discard**. Discard removes that local copy only. It leaves the current draft and any message the host already received intact.
 
+In a native chat, if progress stalls for 10 seconds while receiving or preparing a large chat, tap **Sync again** to restart the download. After a network change the app resumes syncing once it reconnects.
+
 ## Timeline (task tree and mid-run controls)
 
 On DSH 0.3.0 or newer hosts, multi-step work shows a **Timeline** bar above the composer with the active task title and progress percentage. Tap it to open **Tasks** and **Reports**:
@@ -128,13 +130,18 @@ On DSH 0.3.0 or newer hosts, multi-step work shows a **Timeline** bar above the 
 
 If a question is interrupted with an unknown outcome or expires without an answer, the app keeps the matching reply as an editable draft in this chat. It checks the host’s result even if the connection dropped before the receipt arrived. Review the conversation before resending. The app never resends the reply automatically.
 
-- Question cards: choose an option or tap **Other answer**, then **Submit**. When exactly one question is waiting and there is no pending approval, attachment, quote or create mode, you can reply directly in the composer (**Send text as an answer** stays shown); with attachments, a quote, create mode or another hold-Send mode it sends a normal message. An **Answered** receipt stays in the chat.
+- Question cards: choose an option or tap **Other answer**, then **Submit**. Tap a selected single-choice option again to clear it and keep your typed answer. When exactly one question is waiting and there is no pending approval, attachment, quote or create mode, you can reply directly in the composer (**Send text as an answer** stays shown); with attachments, a quote, create mode or another hold-Send mode it sends a normal message. An **Answered** receipt stays in the chat.
 - Approval cards: review the command, files and reason, then tap **Allow once** or **Decline**. **Allow for chat** approves waiting and future ordinary tool approvals in this chat and shows **Auto-approving** above the composer (tap to turn off; resets on app restart). Chats in **Full access** or **Auto review** also show a permission pill above the composer; new-chat defaults live in [Settings](10-settings.md).
 - Scheduled-task authorization: creating or editing a scheduled task on the patched engine always asks for a separate "授权 / Authorize" confirmation — **Full access**, **Auto review** and chat auto-approval do not bypass it. See [Automations](18-schedules.md).
 
 ## Copy, quote and regenerate
 
 The action row under a reply copies, shares, branches and regenerates in one tap. Tap any message to reveal or hide its timestamp (and model name on AI replies) without interfering with text selection, links, or code actions. When an AI reply contains a complete `html` code block, the card renders an inline interactive web page preview, with one-tap fix if the page hits errors. Hold an AI reply for **Copy**, **Select text**, **Quote**, **Share**, **Regenerate** and **Branch here** (plus any native plugin actions). You can also select any passage in a message and tap **Quote** to quote just that excerpt. See [Sharing and replay](07-sharing.md) for sharing rules.
+
+<!-- nav: commonSettings,hubSettingsInterface,chatFoldLongMessages -->
+`Settings › Interface › Collapse long messages`
+
+Native chats show full messages by default. Choose 4, 8 or 12 lines to preview long prompts and completed final replies at that height. Tap **Read all** or **Show less** to switch views. Copying a whole message still copies all of it. The collapsed reasoning preview shows up to three headings or the first line if there are no headings.
 
 Hold your sent message text and tap **Edit and resend** in the toolbar, or **More** for the full menu.
 
@@ -180,12 +187,12 @@ Swipe right to left over a chat to slide in **Shortcuts** (horizontally scrollab
 
 With a chat open, the panel shows **Info** and **Plugins** tabs, with terminal and full chat details at the top right:
 
-- **Basics**: full title (tap to rename), time, steps, changed files, output speed (tokens/sec), context use and tokens spent — each number jumps to its tab in chat details. On the Trajectory tab of **Chat details**, finished turns start collapsed with their start time; tap a turn card to jump straight back to that turn in chat, or tap the right-hand arrow to expand its steps. When the loaded turns span multiple days, use the calendar to jump to the first loaded prompt on a day. To reach older dates, load earlier turns at the bottom of the tab.
+- **Basics**: full title (tap to rename), time, steps, changed files, output speed (tokens/sec), context use and tokens spent — each number jumps to its tab in chat details. The cache bar under **Context** shows the share of input tokens served from cache. On the Trajectory tab of **Chat details**, finished turns start collapsed with their start time; tap a turn card to jump straight back to that turn in chat, or tap the right-hand arrow to expand its steps. Tap **Go to turn**, enter a turn number such as 96 and confirm to jump to its prompt. Earlier history loads as needed. Tap the down arrow in chat to return to the latest message. When the loaded turns span multiple days, use the calendar to jump to the first loaded prompt on a day. To reach older dates, load earlier turns at the bottom of the tab.
 - Quick controls: workspace, **Runs on** (choose whether this chat runs commands and reads/writes files on this host or a chosen folder on an SSH host), model, thinking depth, permissions, plan mode, agent preset, host and DSH version; model, thinking depth, permissions and plan mode can be changed right here.
 - GitHub PR tracking: when the workspace is a GitHub repo and its branch has a pull request, a **PR** row shows state (open/draft/closed/merged) and CI status dot. Tap for failed checks (with the rest folded up to 100), review/merge status and Open on GitHub; closed or merged PRs show only while the branch's current commit is in them. Public repos need no sign-in (60 req/hr, 5-minute refresh); private repos can sign in to GitHub (`repo` scope, token kept on device, refreshes every minute and after each turn).
 - Status cards: **Progress** (goal and open to-dos), **Background jobs** (running first; tap for output) and **Subagents** appear when present; tap a card title to open chat details.
 - Open a subagent that accepts follow-up messages to change its model. This leaves the parent chat and the default model for new chats unchanged. One-shot subagents are read-only. On older hosts you may need to return to the parent chat.
-- **Plugins**: holds all plugin panels (switch along the top when there are several), with your shortcut entries at the bottom.
+- **Plugins**: holds all plugin panels (switch along the top when there are several), with your shortcut entries at the bottom. Plugin status messages share one line above the composer. Tap the counter (such as `1/3`) to see the next one.
 
 ## Hardware keyboard
 

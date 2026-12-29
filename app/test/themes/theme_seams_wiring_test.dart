@@ -182,6 +182,49 @@ void main() {
     expect(plain.codeTextStyle(AppType.mono()), AppType.mono());
   });
 
+  test('#1702 zero width omits the border even for outlined variants', () {
+    for (final corner in ThemeCornerStyle.values) {
+      final style = DshThemeStyle(
+        pack: ThemePack(
+          id: 'plain',
+          name: 'Plain',
+          shapes: ThemeShapeSpec(cornerStyle: corner, borderWidth: 0),
+        ),
+      );
+      expect((style.cardShape(Colors.black) as OutlinedBorder).side.style, BorderStyle.none);
+      expect((style.bubbleShape(Colors.black, 0.8) as OutlinedBorder).side.style, BorderStyle.none);
+      expect(style.shapeFor(BorderRadius.zero, const BorderSide()).side.style, BorderStyle.none);
+    }
+    expect(AppShape.outlined(Colors.black, width: 0).side.style, BorderStyle.none);
+    expect(AppShape.outlined(Colors.black, width: 0.5).side.style, BorderStyle.solid);
+  });
+
+  test('#1702 glass uses its own edge width independently of the highlight', () {
+    int strokes(double width, Color rim) {
+      final style = GlassStyle(
+        fill: Colors.white,
+        fallbackFill: Colors.white,
+        hairline: Colors.black,
+        hairlineWidth: width,
+        rim: rim,
+      );
+      final GlassFinish finish = (
+        shape: const RoundedRectangleBorder(),
+        style: style,
+        direction: TextDirection.ltr,
+        fill: Colors.white,
+        filter: null,
+      );
+      final canvas = TestRecordingCanvas();
+      finish.edge.paint(canvas, const Size(96, 48));
+      return canvas.invocations.length;
+    }
+
+    expect(strokes(0, Colors.transparent), 0);
+    expect(strokes(0.5, Colors.transparent), 1);
+    expect(strokes(0, Colors.white), 1);
+  });
+
   test('shapes: one corner style, absolute radii, an uneven bubble', () {
     final style = _theme(_pack).extension<DshThemeStyle>()!;
     final card = style.cardShape() as BeveledRectangleBorder;

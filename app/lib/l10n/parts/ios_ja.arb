@@ -128,5 +128,7 @@
   "iosPetPipErrorClosed": "ピクチャ・イン・ピクチャが閉じられました",
   "iosPetPipErrorOther": "ピクチャ・イン・ピクチャが停止しました（{code}）",
   "iosPetPipChoosePetHint": "ペット設定から1体選んでください",
-  "iosPetPipReopen": "ピクチャ・イン・ピクチャを再準備"
+  "iosPetPipReopen": "ピクチャ・イン・ピクチャを再準備",
+  "iosPhoneLinkPickerHelp": "ペアリングファイルを選択できない場合",
+  "iosPhoneLinkPickerHelpBody": "「ファイル」で「このiPhone内」または「このiPad内」の DSH Go フォルダにペアリングファイルをコピーし、コピーの名前を pairingFile.plist にします。この画面に戻って「移行」をタップします。移行が完了するとコピーは削除されます。"
 }

@@ -57,6 +57,7 @@ class _Rig {
     bool busy = false,
     bool withFooter = false,
     bool holdEmptyFieldToTalk = true,
+    bool sendVoiceOnRelease = false,
   }) async {
     usePhoneView(tester);
     addTearDown(voice.dispose);
@@ -79,6 +80,7 @@ class _Rig {
                   leading: AttachButton(onPressed: () {}),
                   voice: voice,
                   holdEmptyFieldToTalk: holdEmptyFieldToTalk,
+                  sendVoiceOnRelease: sendVoiceOnRelease,
                 ),
               ),
             ],
@@ -231,6 +233,57 @@ void main() {
       expect(rig.bridge.calls, isEmpty);
     });
   }
+
+  testWidgets('sliding up while holding the mic discards provisional dictation', (tester) async {
+    final rig = _Rig();
+    await rig.pump(tester);
+    final touch = await tester.startGesture(tester.getCenter(_mic));
+    await tester.pump(const Duration(milliseconds: 600));
+    rig.bridge.emit(const VoicePartial('先看'));
+    await _settle(tester);
+    expect(rig.input.text, '先看');
+    await touch.moveBy(const Offset(0, -90));
+    await touch.up();
+    await _settle(tester);
+    expect(rig.voice.phase, VoicePhase.idle);
+    expect(rig.bridge.calls, ['permission', 'recognizer', 'cancel']);
+    expect(rig.input.text, isEmpty);
+    expect(rig.sent, 0);
+  });
+
+  for (final (event, sends) in <(VoiceEvent, bool)>[
+    (const VoiceFinal('确定内容'), true),
+    (const VoiceFinal(''), false),
+    (const VoiceEnd(), false),
+    (const VoiceError(5), false),
+  ]) {
+    testWidgets('release sends only a final result after opt-in: $event $sends', (tester) async {
+      final rig = _Rig();
+      await rig.pump(tester, sendVoiceOnRelease: true);
+      final touch = await tester.startGesture(tester.getCenter(_mic));
+      await tester.pump(const Duration(milliseconds: 600));
+      rig.bridge.emit(const VoicePartial('预览'));
+      await _settle(tester);
+      await touch.up();
+      expect(rig.sent, 0);
+      rig.bridge.emit(event);
+      await _settle(tester);
+      expect(rig.voice.phase, VoicePhase.idle);
+      expect(rig.input.text, sends ? '确定内容' : '预览');
+      expect(rig.sent, sends ? 1 : 0);
+    });
+  }
+
+  testWidgets('release does not send a draft edited during recognition', (tester) async {
+    final rig = _Rig();
+    await rig.pump(tester, sendVoiceOnRelease: true);
+    await tester.longPress(_mic);
+    rig.input.text = '改主意了';
+    rig.bridge.emit(const VoiceFinal('旧语音'));
+    await _settle(tester);
+    expect(rig.input.text, '改主意了');
+    expect(rig.sent, 0);
+  });
 
   testWidgets('holding the mic talks until release, as the field does', (tester) async {
     final rig = _Rig();

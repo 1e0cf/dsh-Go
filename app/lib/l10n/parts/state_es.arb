@@ -399,5 +399,7 @@
   "stateAttachmentCodecUnavailable": "El códec de imágenes del motor no está disponible.",
   "stateForumRefused": "Se rechazó la conexión al foro. Inténtalo más tarde o cambia de red.",
   "stateForumTimedOut": "El foro tardó demasiado en responder. Inténtalo más tarde o cambia de red.",
-  "stateForumTlsFailed": "No se pudo establecer una conexión segura con el foro."
+  "stateForumTlsFailed": "No se pudo establecer una conexión segura con el foro.",
+  "stateCredentialWriteRejected": "El motor no pudo guardar la credencial. Revisa el archivo de credenciales y los permisos de escritura.",
+  "stateMissingProviderCredential": "Falta la clave de API (MISSING_CREDENTIAL)"
 }

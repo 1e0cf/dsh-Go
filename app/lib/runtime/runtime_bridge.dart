@@ -144,6 +144,11 @@ class RuntimeFailure {
   /// app looks the same as a crash), so nothing may name a cause.
   final bool causeUnknown;
 
+  /// A wrapper that stopped after reporting ready can return zero with no
+  /// explanation. The native “killed” bucket includes those exits as well.
+  bool get unconfirmedProcessExit =>
+      kind == FailureKind.killed && !causeUnknown && exitCode == 0 && upSeconds != null && summary == null;
+
   /// Crash-output suspects first, then recent changes.
   List<String> get culprits => {...suspects, ...recent}.toList();
 }

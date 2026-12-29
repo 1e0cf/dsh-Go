@@ -211,6 +211,12 @@ void main() {
       expect(copy('llm-pi-ai: provider "x" names api "y"'), '引擎拒绝了这个配置，检查协议和模型');
     });
 
+    test('a missing reference and a refused write give different safe guidance', () {
+      expect(copy('private-value', 'MISSING_CREDENTIAL'), '缺少 API Key（MISSING_CREDENTIAL）');
+      expect(copy('credentials-local: invalid file private-value', 'credential/rejected'), '引擎未能写入凭据，请检查凭据文件和写入权限');
+      expect(copy('supplied read-only by the launching environment', 'credential/rejected'), contains('启动环境'));
+    });
+
     test('pipe failures', () {
       expect(describeProviderError(const DshTransportException('timeout')), '没能连上引擎');
       expect(describeProviderError(const DshHttpException(403, 'fence')), '引擎拒绝了请求（403）');

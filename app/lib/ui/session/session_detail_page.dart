@@ -17,6 +17,7 @@ import '../../state/app_notes.dart';
 import '../../state/chat_reveal.dart';
 import '../../state/chat_state.dart';
 import '../../state/features_state.dart';
+import '../../state/hosts_state.dart' show activeHostProvider;
 import '../../state/session_detail_state.dart';
 import '../../state/usage_state.dart';
 import '../agents/agent_widgets.dart';
@@ -54,6 +55,7 @@ import '../shell/page_frame.dart';
 import '../terminal/terminal_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import '../workspace/text_prompt.dart';
 import 'conversation_panes.dart';
 import 'session_tab.dart';
 
@@ -891,17 +893,57 @@ class TrajectoryTab extends ConsumerWidget {
       if (ref.read(chatProvider(sessionId)).items.contains(prompt)) open(prompt);
     }
 
+    Future<void> jumpByTurn() async {
+      final host = ref.read(activeHostProvider);
+      final oldest = turns.first.turn;
+      final newest = turns.last.turn;
+      final number = await showTextPrompt(
+        context,
+        title: l10n.hubSessionJumpByTurn,
+        hint: '${more.$1 ? 1 : oldest} – $newest',
+        confirm: l10n.commonConfirm,
+        keyboardType: TextInputType.number,
+        validate: (value) {
+          final n = int.tryParse(value);
+          if (n == null || n < 1 || n > newest) return l10n.hubSessionTurnNotFound;
+          if (more.$1 && n < oldest) return null;
+          final trace = turns.where((t) => t.turn == n).firstOrNull;
+          return trace == null || promptOf(trace) == null ? l10n.hubSessionTurnNotFound : null;
+        },
+      );
+      if (!context.mounted || number == null || ref.read(activeHostProvider) != host) return;
+      final n = int.parse(number);
+      final trace = turns.where((t) => t.turn == n).firstOrNull;
+      final prompt = trace == null ? null : promptOf(trace);
+      if (prompt != null) {
+        open(prompt);
+      } else {
+        // The chat's existing landing request owns paging, cancellation and highlighting.
+        ref.read(chatRevealProvider.notifier).reveal(sessionId, turnNumber: n, toTurn: true);
+      }
+    }
+
     final ordered = turns.reversed.toList();
     return ListView(
       padding: _listPadding(context),
       children: [
-        if (firstByDay.length > 1)
-          Center(
-            child: TextButton.icon(
-              onPressed: jumpByDate,
-              icon: const Icon(AppIcons.calendar),
-              label: Text(l10n.hubSessionJumpByDate),
-            ),
+        if (turns.length > 1 || firstByDay.length > 1 || (turns.isNotEmpty && more.$1))
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              if (turns.isNotEmpty)
+                TextButton.icon(
+                  onPressed: jumpByTurn,
+                  icon: const Icon(AppIcons.trajectory),
+                  label: Text(l10n.hubSessionJumpByTurn),
+                ),
+              if (firstByDay.length > 1)
+                TextButton.icon(
+                  onPressed: jumpByDate,
+                  icon: const Icon(AppIcons.calendar),
+                  label: Text(l10n.hubSessionJumpByDate),
+                ),
+            ],
           ),
         for (final (i, trace) in ordered.indexed)
           FadeSlideIn(

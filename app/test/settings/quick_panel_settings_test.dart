@@ -94,6 +94,8 @@ void main() {
 
   testWidgets('the switch turns the swipe off and on, and is remembered', (tester) async {
     await _pump(tester);
+    await tester.ensureVisible(find.byKey(_swipeRow));
+    await tester.pump();
     await tester.tap(find.byKey(_swipeRow));
     await _settle(tester);
     expect(_container(tester).read(quickPanelProvider).swipe, isFalse);

@@ -446,5 +446,7 @@
   "botsTeamModeTurnOff": "Desactivar modo equipo",
   "botsTeamModeOffDone": "Modo equipo desactivado. Se conservan compañeros y tareas",
   "botsTeamModeFailed": "No se pudo cambiar. Inténtalo de nuevo",
-  "botsTeamModeUnsupported": "Esta conexión aún no admite cambiar el modo equipo"
+  "botsTeamModeUnsupported": "Esta conexión aún no admite cambiar el modo equipo",
+  "botsPetAnimateIdle": "Repetir la animación en reposo",
+  "botsPetAnimateIdleHint": "La mascota flotante de píxeles sigue moviéndose en reposo y puede consumir más batería. Se respetan el sueño y la reducción de movimiento."
 }

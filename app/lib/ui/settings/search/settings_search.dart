@@ -185,6 +185,7 @@ bool _hiddenOnDesktop(SettingSpot spot) {
       spot.id == Spots.feelStreamHaptics.id ||
       spot.id == Spots.feelLaunchHaptics.id ||
       spot.id == Spots.quickPanel.id ||
+      spot.id == Spots.chooseShareChat.id ||
       spot.id == Spots.drawerFeaturesButton.id ||
       spot.id == Spots.drawerSmallGroupIcons.id ||
       spot.id == Spots.petOutsideApp.id ||

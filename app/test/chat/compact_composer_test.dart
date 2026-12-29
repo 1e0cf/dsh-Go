@@ -70,6 +70,32 @@ const _draft = 'first\nsecond\nthird\nfourth\nfifth\nsixth';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('the model footer stays above the keyboard and gesture bar at 1080x2311, 3x, 90% text', (tester) async {
+    const size = Size(1080, 2311);
+    final input = await _open(tester, size: size / 3, scale: 0.9);
+    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = size;
+    tester.view.viewPadding = const FakeViewPadding(top: 84, bottom: 66);
+    tester.view.padding = const FakeViewPadding(top: 84, bottom: 66);
+    await pumpFrames(tester);
+    final field = find.byType(TextField);
+    await tester.tap(field);
+    input.text = '第一行\n第二行';
+    final footer = find.byType(ComposerModelPill);
+    for (final keyboard in [972.0, 0.0]) {
+      final gesture = keyboard > 0 ? 0.0 : 66.0;
+      tester.view.padding = FakeViewPadding(top: 84, bottom: gesture);
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await pumpFrames(tester);
+      expect(footer.hitTestable(), findsOneWidget);
+      expect(tester.getBottomLeft(footer).dy, lessThanOrEqualTo((size.height - keyboard - gesture) / 3));
+      expect(tester.getBottomLeft(field).dy, lessThanOrEqualTo(tester.getTopLeft(footer).dy));
+    }
+    input.clear();
+    await pumpFrames(tester);
+    expect(footer.hitTestable(), findsNothing);
+  });
+
   testWidgets('a focused member draft uses the full row even without a model picker', (tester) async {
     const size = Size(354, 737);
     final input = await _open(tester, size: size, child: true);

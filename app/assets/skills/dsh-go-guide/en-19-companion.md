@@ -37,6 +37,7 @@ The bottom bar has five tabs:
   - Defaults to **Full** while a host is connected and **Light** otherwise.
 - **Her voice**: open under the **Her** tab and enable **Let her speak** (mutes immediately when you type or speak). Choose **The phone's own**, **Popular services** (Xiaomi MiMo with voice cloning, OpenAI, SiliconFlow, Alibaba Model Studio and Volcengine Doubao 2.0 and 3.0), or your own OpenAI-compatible / custom HTTP endpoint, and test with **Preview**. External services receive what she says.
   - By default, the system voice reads a line if the external service fails. Turn off **Use the system voice if the service fails** to skip that line and keep the chosen voice for the next one. This setting applies only in her room, even when she uses the read-aloud voice.
+- To change how your companion refers to themselves or speaks in chat, describe the preferred wording and tone in the persona under **Her**. This affects replies. Fixed labels in the app stay the same.
 - Persona, bond and pace: edit her name, what she calls you and her full persona (with **Reset**) under **Her**; **You two** tracks closeness; **How often she speaks up** sets spontaneous prompts and other-chat alerts (**Now and then** by default, or **Often**, **Chatty** or **Quiet**).
 
 ## Screen watching, notices and digital assistant (Android)

@@ -186,6 +186,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
 
   VoicePhase _phase = VoicePhase.idle;
   bool _holding = false;
+  VoidCallback? _onReleasedFinal;
   VoiceEngine? _engine;
   VoiceMode _runMode = VoiceMode.auto;
   int _operation = 0;
@@ -566,8 +567,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
         _say(VoiceMessage(appL10n.chatVoiceNotHeard));
         return;
       }
-      if (_apply(text, provisional: false)) onRecognized?.call();
-      _finish();
+      _recognized(text);
     } catch (error) {
       if (!_current(operation)) return;
       _finish();
@@ -604,10 +604,11 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     await _startRecorder(operation, target, fallback: true);
   }
 
-  Future<void> releaseHold({bool interrupted = false}) async {
+  Future<void> releaseHold({bool interrupted = false, VoidCallback? onFinal}) async {
     if (!_holding || _disposed) return;
     // Invalidate pending permission/model requests before they can open the mic.
     if (interrupted || _phase == VoicePhase.starting) return cancel();
+    if (_base?.text.isEmpty == true) _onReleasedFinal = onFinal;
     return stop();
   }
 
@@ -674,8 +675,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
         _say(VoiceMessage(appL10n.chatVoiceNotHeard));
         return;
       }
-      if (_apply(transcript.text, provisional: false)) onRecognized?.call();
-      _finish();
+      _recognized(transcript.text);
     } catch (_) {
       if (!_current(operation)) return;
       _finish();
@@ -766,7 +766,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
         _apply(text, provisional: true);
       case VoiceFinal(:final text):
         if (_engine != VoiceEngine.system) return;
-        _completeSystem(text.isEmpty ? _heard : text);
+        _completeSystem(text.isEmpty ? _heard : text, finalResult: text.isNotEmpty);
       case VoiceError(:final code):
         _error(operation, code);
       case VoiceLimit():
@@ -778,15 +778,24 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  void _completeSystem(String text) {
+  void _completeSystem(String text, {bool finalResult = false}) {
     if (text.trim().isEmpty) {
       _restoreDraft();
       _finish();
       _say(VoiceMessage(appL10n.chatVoiceNotHeard));
     } else {
-      if (_apply(text, provisional: false)) onRecognized?.call();
-      _finish();
+      _recognized(text, finalResult: finalResult);
     }
+  }
+
+  void _recognized(String text, {bool finalResult = true}) {
+    final applied = _apply(text, provisional: false);
+    if (applied) onRecognized?.call();
+    // A timeout, an empty final or an end event can salvage the last partial
+    // into the draft. Only a genuine final result may also send it.
+    final send = applied && finalResult && text.trim().isNotEmpty ? _onReleasedFinal : null;
+    _finish();
+    send?.call();
   }
 
   /// Puts [heard] at the anchor of the starting draft.
@@ -835,6 +844,7 @@ class VoiceInputController extends ChangeNotifier with WidgetsBindingObserver {
     _liveShown = false;
     _operation++;
     _holding = false;
+    _onReleasedFinal = null;
     _requestingPermission = false;
     _switching = false;
     _target = null;

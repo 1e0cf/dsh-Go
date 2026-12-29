@@ -106,8 +106,7 @@ enum ToolCardPlacement {
 }
 
 /// 本机没有沙箱后端时,DSH 默认 `workspace-write` 预设下第一次 bash 会被拒,
-/// 模型随后带 `danger-full-access` 重试并触发审批。这次失败不是用户的错,
-/// 工具行要把它显示成中性的"需要授权",而不是红色错误。
+/// 只有模型另行请求带审批的执行才会弹窗。工具详情说明这一次没有执行。
 const _sandboxUnavailableMarker = 'no sandbox backend is usable';
 
 // DSH 0.3 keeps what grep / glob found when ripgrep could not read part of the
@@ -277,6 +276,13 @@ class ToolView {
   /// bash / pwsh 的完整命令。
   String? get command => isTerminal ? arg('command') : null;
 
+  String? get _commandDescription {
+    if (name != 'bash' && name != 'pwsh') return null;
+    if (item.pendingApproval != null || item.status == ToolStatus.awaitingApproval) return null;
+    final description = arg('description')?.trim();
+    return description == null || description.isEmpty ? null : description;
+  }
+
   /// 摘要是不是命令 / 路径 / 模式(用等宽)。
   bool get summaryIsCode => switch (name) {
     'bash' ||
@@ -295,6 +301,11 @@ class ToolView {
 
   /// 一行摘要(行内显示时由 Text 自己省略)。
   String get summary => _summary();
+
+  /// Only a folded row may substitute prose for the command. Approval,
+  /// live activity, the trajectory and expanded details name the command.
+  String get foldedSummary => _summary(foldedDescription: _commandDescription);
+  bool get foldedSummaryIsCode => summaryIsCode && _commandDescription == null;
 
   /// 插件工具的原生卡片,见 [toolCardParse]。
   /// Read through the parse cache each time: it starts over when the
@@ -326,7 +337,7 @@ class ToolView {
     };
   }();
 
-  String _summary() {
+  String _summary({String? foldedDescription}) {
     String oneLine(String s) {
       final trimmed = s.trimLeft();
       if (trimmed.isEmpty) return '';
@@ -346,7 +357,7 @@ class ToolView {
         final description = oneLine(arg('description') ?? '');
         return description.isEmpty ? _patchSummary : description;
       case 'bash' || 'pwsh':
-        return oneLine(arg('command') ?? arg('description') ?? '');
+        return oneLine(foldedDescription ?? arg('command') ?? arg('description') ?? '');
       // present: `files: [{path, description?}]` (the declared deliverables).
       case 'present' when args?['files'] is List:
         return [

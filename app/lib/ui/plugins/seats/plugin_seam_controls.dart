@@ -28,10 +28,11 @@ class PluginSeamControls extends ConsumerStatefulWidget {
 class _PluginSeamControlsState extends ConsumerState<PluginSeamControls> {
   bool _saving = false;
 
-  Future<void> _setOverlay(HostRef host, bool enabled) async {
+  Future<void> _setVisible(HostRef host, bool enabled, {bool chat = false}) async {
     setState(() => _saving = true);
     try {
-      await ref.read(seatPreferencesProvider.notifier).setOverlay(host, widget.package, enabled);
+      final provider = chat ? chatPluginPreferencesProvider : seatPreferencesProvider;
+      await ref.read(provider.notifier).setVisible(host, widget.package, enabled);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(context.l10n.commonSaveFailedRetry)));
@@ -97,7 +98,16 @@ class _PluginSeamControlsState extends ConsumerState<PluginSeamControls> {
         }
       }
     }
-    if (!overlay && pages.isEmpty) return const SizedBox.shrink();
+    final chat =
+        info.hasClient &&
+        const [
+          ...Slots.chatPanel,
+          Slots.rightPaneTab,
+          Slots.conversationView,
+          Slots.main,
+        ].any((slot) => reported(slot).any((o) => SeatInventory.nativePanelId(o.cell) == null));
+    if (!overlay && !chat && pages.isEmpty) return const SizedBox.shrink();
+    final showInChat = chat && !ref.watch(hiddenChatWebPluginsProvider).contains(widget.package);
     final canToggle = !fromUiJson && !_saving;
     return Padding(
       padding: const EdgeInsets.only(top: 16),
@@ -114,11 +124,26 @@ class _PluginSeamControlsState extends ConsumerState<PluginSeamControls> {
                 subtitle: l10n.seamsOverlayNote,
                 subtitleMaxLines: 2,
                 badge: FromUiJsonBadge(setting),
-                onTap: canToggle ? () => unawaited(_setOverlay(host, !enabled)) : null,
+                onTap: canToggle ? () => unawaited(_setVisible(host, !enabled)) : null,
                 trailing: Switch(
                   key: const ValueKey('plugin-overlay-switch'),
                   value: enabled,
-                  onChanged: feelToggle(canToggle ? (value) => unawaited(_setOverlay(host, value)) : null),
+                  onChanged: feelToggle(canToggle ? (value) => unawaited(_setVisible(host, value)) : null),
+                ),
+              ),
+            ),
+          if (chat)
+            MergeSemantics(
+              child: ListPageRow(
+                icon: AppIcons.plugin,
+                title: l10n.seamsChatPages,
+                subtitle: l10n.seamsChatPagesNote,
+                subtitleMaxLines: 3,
+                onTap: _saving ? null : () => unawaited(_setVisible(host, !showInChat, chat: true)),
+                trailing: Switch(
+                  key: const ValueKey('plugin-chat-pages-switch'),
+                  value: showInChat,
+                  onChanged: feelToggle(_saving ? null : (value) => unawaited(_setVisible(host, value, chat: true))),
                 ),
               ),
             ),

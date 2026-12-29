@@ -84,7 +84,10 @@ class _Screen {
   String line(WidgetTester tester) => tester.widget<ComposerStrip>(find.byType(ComposerStrip)).text;
 
   Future<void> nextTurn(WidgetTester tester) async {
-    await tester.pump(StripMetrics.turn);
+    await tester.pump(const Duration(seconds: 7));
+    await pumpFrames(tester, 4);
+    expect(line(tester), 'SYNTHETIC first');
+    await tester.tap(find.text('1/2'));
     await pumpFrames(tester, 4);
     expect(line(tester), 'SYNTHETIC second');
     expect(tester.takeException(), isNull);
@@ -149,7 +152,7 @@ void main() {
     await screen.nextTurn(tester);
   });
 
-  testWidgets('TickerMode parks rotation and reenabling starts a fresh turn', (tester) async {
+  testWidgets('ticker changes keep the current plugin until a manual switch', (tester) async {
     _resume(tester);
     final screen = _Screen();
     await screen.open(tester);
@@ -171,7 +174,7 @@ void main() {
     AppLifecycleState.paused,
     AppLifecycleState.detached,
   ]) {
-    testWidgets('$state parks the turn without advancing the displayed plugin', (tester) async {
+    testWidgets('$state keeps the displayed plugin until a manual switch', (tester) async {
       _resume(tester);
       final screen = _Screen();
       await screen.open(tester);
@@ -196,7 +199,7 @@ void main() {
     await screen.nextTurn(tester);
   });
 
-  testWidgets('a dialog covering the route parks rotation until the route is current', (tester) async {
+  testWidgets('a dialog covering the route preserves the selected plugin', (tester) async {
     _resume(tester);
     final screen = _Screen();
     await screen.open(tester);
@@ -217,11 +220,12 @@ void main() {
     await screen.nextTurn(tester);
   });
 
-  testWidgets('one or zero ready lines stay idle, two resume, and disposal retires the timer', (tester) async {
+  testWidgets('one or zero lines omit the selector and two lines can be switched', (tester) async {
     _resume(tester);
     final screen = _Screen();
     await screen.open(tester, count: 1);
     final single = screen.builds;
+    expect(find.text('1/1'), findsNothing);
     await tester.pump(const Duration(seconds: 7));
     expect(screen.builds, single);
     screen.container.read(_count.notifier).replace(0);

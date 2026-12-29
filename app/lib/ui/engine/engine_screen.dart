@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dsh_client/dsh_client.dart' show hostTerminalOwner;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,9 +11,11 @@ import '../../runtime/runtime_state.dart';
 import '../../runtime/local_footprint.dart';
 import '../../state/android_features.dart';
 import '../../state/engine_control.dart';
+import '../../state/hosts_state.dart';
 import '../../state/runtime_capabilities_state.dart';
 import '../../state/safe_mode_state.dart';
 import '../../state/settings_state.dart';
+import '../../state/terminal_state.dart';
 import '../../state/update_state.dart';
 import '../common/app_dialog.dart';
 import '../common/page_hero.dart';
@@ -28,6 +31,7 @@ import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import '../update/update_tiles.dart';
+import '../terminal/terminal_page.dart';
 import '../web/local_web_screen.dart';
 import 'engine_status.dart';
 import 'engine_capabilities.dart';
@@ -208,6 +212,23 @@ class EngineScreen extends ConsumerWidget {
                       : l10n.harmonyEngineBackgroundHint,
                   onTap: () => _push(context, const BackgroundGuidePage()),
                 ),
+                if (status.phase == RuntimePhase.running &&
+                    ref.watch(operatingSystemProvider) == 'android' &&
+                    ref.watch(activeHostProvider).isLocal &&
+                    ref.watch(hostTerminalsProvider).value == true)
+                  SettingsTile(
+                    spot: Spots.engineUbuntuTools,
+                    subtitle: l10n.engineUbuntuToolsHint,
+                    // A fresh host terminal with the command typed once. Only
+                    // the person at the keyboard can start the installation.
+                    onTap: () => _push(
+                      context,
+                      const TerminalPage(
+                        sessionId: hostTerminalOwner,
+                        input: 'apt-get update && apt-get install curl unzip zstd jq less file',
+                      ),
+                    ),
+                  ),
                 SettingsTile(
                   spot: SettingsIndex.entry(SettingsPageId.diagnostics),
                   subtitle: l10n.phoneEngineDiagnosticsHint,

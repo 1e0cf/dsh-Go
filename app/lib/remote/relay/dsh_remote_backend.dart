@@ -22,12 +22,7 @@ import 'network_route.dart';
 /// [direct] (直连优先) lets connections try LAN / P2P / TURN over
 /// [peerConnector] (flutter_webrtc) before the Server's relay.
 class DshRemoteRelayBackend
-    implements
-        RelayBackend,
-        RelayNetworkBackend,
-        RelayPairingBackend,
-        RelayMultiHostBackend,
-        RelayHostRemovalBackend {
+    implements RelayBackend, RelayNetworkBackend, RelayPairingBackend, RelayMultiHostBackend, RelayHostRemovalBackend {
   DshRemoteRelayBackend({
     required SecretStore secrets,
     Object? serverUrl,
@@ -69,6 +64,10 @@ class DshRemoteRelayBackend
           remote.RemoteTransportMode.relay,
         ],
         RemoteTransportPreference.relayOnly => const [remote.RemoteTransportMode.relay],
+        RemoteTransportPreference.cellularRelay =>
+          await resolveRoute() == RemoteNetworkRoute.remote
+              ? const [remote.RemoteTransportMode.relay]
+              : remote.RemoteTransportMode.values,
         _ => transportsForRemoteRoute(await resolveRoute()),
       };
     }

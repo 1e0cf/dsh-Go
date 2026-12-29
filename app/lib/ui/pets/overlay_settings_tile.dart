@@ -130,6 +130,13 @@ class _PetOverlaySettingsSectionState extends ConsumerState<PetOverlaySettingsSe
             value: ref.watch(petPrefsProvider.select((p) => p.screenshotHere)),
             onChanged: (v) => unawaited(ref.read(petPrefsProvider.notifier).setScreenshotHere(v)),
           ),
+        if (on && !s.ios && ref.watch(petPrefsProvider.select((p) => p.overlayRenderer)) == PetOverlayRenderer.pixel)
+          SettingsSwitchTile(
+            title: l10n.botsPetAnimateIdle,
+            subtitle: l10n.botsPetAnimateIdleHint,
+            value: ref.watch(petPrefsProvider.select((p) => p.animateIdle)),
+            onChanged: (v) => unawaited(ref.read(petPrefsProvider.notifier).setAnimateIdle(v)),
+          ),
         if (restricted)
           SettingsTile(
             title: l10n.botsPetSwitchDisabled,

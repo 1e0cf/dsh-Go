@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dsh_app/remote/relay/dsh_remote_backend.dart';
+import 'package:dsh_app/remote/relay/network_route.dart';
 import 'package:dsh_app/remote/relay/relay_backend.dart';
 import 'package:dsh_app/remote/relay/webrtc_peer.dart';
 import 'package:dsh_app/remote/link_status.dart';
@@ -14,6 +15,32 @@ import 'support/fake_relay.dart';
 import 'package:dsh_app/remote/secret_store.dart';
 
 void main() {
+  test('#1879 cellular Relay is opt-in and a tunnel on Wi-Fi returns to automatic routing', () async {
+    SharedPreferences.setMockInitialValues({});
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    await c.read(remoteTransportProvider.future);
+    await c.read(remoteTransportProvider.notifier).set(RemoteTransportPreference.cellularRelay);
+    final reopened = ProviderContainer();
+    addTearDown(reopened.dispose);
+    var route = RemoteNetworkRoute.remote;
+    final backend = DshRemoteRelayBackend(
+      secrets: MemorySecretStore(),
+      loadTransportPreference: () => reopened.read(remoteTransportProvider.future),
+      resolveNetworkRoute: () async => route,
+    );
+    addTearDown(backend.close);
+    final routes = backend.account.preferredTransports!;
+    expect(await routes(), [RemoteTransportMode.relay]);
+    route = RemoteNetworkRoute.local;
+    expect(await routes(), RemoteTransportMode.values);
+    route = RemoteNetworkRoute.unknown;
+    expect(await routes(), RemoteTransportMode.values);
+    route = RemoteNetworkRoute.remote;
+    await reopened.read(remoteTransportProvider.notifier).set(RemoteTransportPreference.automatic);
+    expect(await routes(), transportsForRemoteRoute(route));
+  });
+
   test('the chosen policy persists and affects the next tunnel on the same backend', () async {
     SharedPreferences.setMockInitialValues({});
     final c = ProviderContainer(overrides: [secretStoreProvider.overrideWithValue(MemorySecretStore())]);

@@ -68,7 +68,7 @@ Tap **Stage** at the top right of a chat to open four tabs:
 - **This chat**: model, **Thinking**, persona, preset, lorebooks, layout and background picture; plus **Bookmarks**, **Branches**, **Search this chat**, **Export chat** and **Export as a storybook** (EPUB, TXT or long image).
 - **State**: view or edit card state at the current message (turn changes are marked and roll back with branches); older cards list raw variables.
 - Enable **Director runs on its own** to get regular reply suggestions from the **Director**. **The director's notes** stay hidden by default. Turning off automatic runs also stops their previous beat from influencing replies. You can still tap **Ask the director now**. For suggestions alone, turn off **Use the next beat in replies**. This keeps both manual and automatic beats out of this chat's prompt. **Background log** keeps up to 100 state and director runs.
-- **This turn**: inspect the exact payload sent for the current turn.
+- Open **This turn** to see what the model received and which parts were left out. Tap **Over the context budget** to adjust the active preset’s **Context limit**. If you use the defaults, this opens Tavern settings. Changes apply to future requests. The original messages and branches stay intact.
 
 ## Group chats
 

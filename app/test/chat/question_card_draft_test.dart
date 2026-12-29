@@ -287,6 +287,19 @@ void main() {
     });
   }
 
+  testWidgets('tapping a single choice twice leaves a custom-only response', (tester) async {
+    final answers = <QuestionAnswer>[];
+    await _fillCustom(tester, answers);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('SQLite'));
+      await tester.pump();
+    }
+    await tester.tap(find.text('提交'));
+    await tester.pump();
+    expect(answers.single.selected, isEmpty);
+    expect(answers.single.custom, '保留旧数据');
+  });
+
   testWidgets('changing a single choice keeps custom text visible and submits both', (tester) async {
     final answers = <QuestionAnswer>[];
     await _fillCustom(tester, answers);

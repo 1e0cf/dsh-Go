@@ -65,6 +65,15 @@ extension GlassFinishPainters on GlassFinish {
 /// 玻璃内部是半透明的,普通 `BoxShadow` 画在形状下方会透过玻璃、又被模糊
 /// 一次,玻璃中间发灰。这里用 even-odd 裁剪,只在形状**外部**画投影。
 class GlassSurface extends StatelessWidget {
+  /// Extra paint space for scrollable glass and its shadow clip.
+  static double shadowExtent(List<BoxShadow> shadows) {
+    var extent = 0.0;
+    for (final s in shadows) {
+      extent = math.max(extent, s.blurRadius * 2 + s.spreadRadius.abs() + s.offset.distance);
+    }
+    return extent;
+  }
+
   const GlassSurface({
     super.key,
     this.tier = GlassTier.card,
@@ -220,7 +229,10 @@ class GlassSurface extends StatelessWidget {
     if (shape is RoundedSuperellipseBorder) {
       return ClipRSuperellipse(borderRadius: shape.borderRadius, child: child);
     }
-    return ClipPath(clipper: ShapeBorderClipper(shape: shape), child: child);
+    return ClipPath(
+      clipper: ShapeBorderClipper(shape: shape),
+      child: child,
+    );
   }
 
   /// Maximum Gaussian blur sigma used on desktop Skia (20px physical radius at 2x DPR),
@@ -363,7 +375,7 @@ class _GlassEdgePainter extends CustomPainter {
     final desktopSkia = GlassSurface._useDesktopSkiaFilter;
     final exactRRect = desktopSkia ? _exactRRectFor(shape, insetRect, textDirection) : null;
     final path = exactRRect == null ? _cachedOuterPath(shape, insetRect, textDirection) : null;
-    if (hairline.a > 0) {
+    if (hairlineWidth > 0 && hairline.a > 0) {
       final stroke = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = width
@@ -379,11 +391,10 @@ class _GlassEdgePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(width, 0.8)
         ..shader = desktopSkia
-            ? ui.Gradient.linear(
-                Offset(0, rect.top),
-                Offset(0, rect.top + rect.height * 0.45),
-                [rim, rim.withValues(alpha: 0)],
-              )
+            ? ui.Gradient.linear(Offset(0, rect.top), Offset(0, rect.top + rect.height * 0.45), [
+                rim,
+                rim.withValues(alpha: 0),
+              ])
             : LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -419,10 +430,7 @@ class _GlassShadowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final rect = Offset.zero & size;
-    var extent = 0.0;
-    for (final s in shadows) {
-      extent = math.max(extent, s.blurRadius * 2 + s.spreadRadius.abs() + s.offset.distance);
-    }
+    final extent = GlassSurface.shadowExtent(shadows);
     final desktopSkia = GlassSurface._useDesktopSkiaFilter;
     final outside = desktopSkia
         ? _cachedShadowClipPath(shape, rect, extent, textDirection)
@@ -495,9 +503,7 @@ class _SlidingGlassState extends State<SlidingGlass> with SingleTickerProviderSt
   );
 
   bool get _atRest =>
-      widget.motion.value == 1 &&
-      widget.motion.status != AnimationStatus.reverse &&
-      (widget.held?.value ?? 0) == 0;
+      widget.motion.value == 1 && widget.motion.status != AnimationStatus.reverse && (widget.held?.value ?? 0) == 0;
 
   bool _instant(BuildContext context) =>
       AppMotion.reduced(context) ||

@@ -322,5 +322,8 @@
   "autoResumeResumed": "이어서 진행 중",
   "autoResumeUnflushed": "복구되었지만 마지막 출력 일부가 저장되지 않았을 수 있어요",
   "autoResumeFailedItem": "복구하지 못했어요",
-  "autoResumeUntitled": "제목 없는 세션"
+  "autoResumeUntitled": "제목 없는 세션",
+  "shellChooseShareChat": "공유를 받을 때 대화 선택",
+  "shellChooseShareChatHint": "네이티브 화면에서 받은 파일이나 텍스트를 새 대화 또는 기존 대화의 초안에 추가하세요.",
+  "shellChooseShareChatTitle": "어느 대화에 공유 내용을 추가할까요?"
 }

@@ -5933,6 +5933,12 @@ class L10nZh extends L10n {
   String get botsTeamModeUnsupported => '这条连接还切换不了团队模式';
 
   @override
+  String get botsPetAnimateIdle => '待机时持续播放动画';
+
+  @override
+  String get botsPetAnimateIdleHint => '悬浮像素宠物会一直播放待机动作，可能增加耗电。休眠和减弱动画不受影响。';
+
+  @override
   String get brandXiaomi => '小米 / Redmi';
 
   @override
@@ -7895,6 +7901,18 @@ class L10nZh extends L10n {
 
   @override
   String get chatIncompleteToolCall => '模型只返回了不完整的工具调用标记。可以重新生成回复。';
+
+  @override
+  String get chatFoldLongMessages => '长消息折叠';
+
+  @override
+  String get chatFoldLongMessagesHint => '折叠较长的提问和已完成的回答，点按可展开全文。';
+
+  @override
+  String get chatSandboxUnavailable => '沙箱不可用，命令未执行';
+
+  @override
+  String get chatSandboxUnavailableHint => '当前文件策略要求在沙箱中运行命令。此主机无法创建沙箱，审批也无法替代隔离。可以让助手改用文件工具，或换到支持沙箱的主机。';
 
   @override
   String get commonCancel => '取消';
@@ -13569,6 +13587,24 @@ class L10nZh extends L10n {
   String get engineActionCardsHint => '回答下方给出推荐卡片';
 
   @override
+  String get engineProviderSystemRole => '使用 system 角色';
+
+  @override
+  String get engineProviderSystemRoleHint => '兼容不接受 developer 角色的 OpenAI 接口';
+
+  @override
+  String get engineUbuntuTools => '安装常用 Ubuntu 工具';
+
+  @override
+  String get engineUbuntuToolsHint => '在新终端预填 curl、unzip、zstd、jq、less、file 的安装命令。按回车后联网安装。';
+
+  @override
+  String get engineExitUnconfirmed => '引擎已退出，原因未确认';
+
+  @override
+  String get engineExitUnconfirmedHint => '退出码为 0，无法据此判断原因。请重试，若反复出现，可从「诊断」导出日志。';
+
+  @override
   String get featuresCordisSubtitle => '动态插件 · 引擎重启后清空';
 
   @override
@@ -17303,6 +17339,12 @@ class L10nZh extends L10n {
   String get themeApplyFontToUiAndTavern => '界面和酒馆也用此字体';
 
   @override
+  String get hubSessionJumpByTurn => '按轮次跳转';
+
+  @override
+  String get hubSessionTurnNotFound => '没有找到这一轮的提问';
+
+  @override
   String get iosSaveToFiles => '存到「文件」';
 
   @override
@@ -17700,6 +17742,13 @@ class L10nZh extends L10n {
 
   @override
   String get iosPetPipReopen => '重新准备画中画';
+
+  @override
+  String get iosPhoneLinkPickerHelp => '无法选择配对文件？';
+
+  @override
+  String get iosPhoneLinkPickerHelpBody =>
+      '在「文件」中把配对文件复制到「我的 iPhone」或「我的 iPad」下的 DSH Go 文件夹，将副本命名为 pairingFile.plist。返回本页后点「迁移」。迁移成功后会删除这份副本。';
 
   @override
   String get launchScreenTitle => '启动画面';
@@ -23073,6 +23122,15 @@ class L10nZh extends L10n {
   String get seamsDetailPage => '插件详情扩展';
 
   @override
+  String get seamsChatPages => '在对话中显示网页插件';
+
+  @override
+  String get seamsChatPagesNote => '关闭后隐藏聊天页和对话详情中的网页入口，插件仍可在其他页面使用';
+
+  @override
+  String get seamsOpenPluginPages => '查看插件页面';
+
+  @override
   String get pluginsOperationHostChanged => '主机已切换，未执行';
 
   @override
@@ -27056,6 +27114,12 @@ class L10nZh extends L10n {
   String get remoteTransportSkipTurnHint => '下次连接先尝试局域网或 P2P 直连，失败直接使用 Relay。';
 
   @override
+  String get remoteCellularRelay => '蜂窝网络仅用 Relay';
+
+  @override
+  String get remoteCellularRelayHint => '下次用蜂窝网络连接时跳过直连和 TURN。Wi-Fi 和以太网仍自动选路。';
+
+  @override
   String get remotePairEntry => '扫码配对电脑';
 
   @override
@@ -29332,6 +29396,15 @@ class L10nZh extends L10n {
 
   @override
   String get autoResumeUntitled => '未命名会话';
+
+  @override
+  String get shellChooseShareChat => '接收分享时选择对话';
+
+  @override
+  String get shellChooseShareChatHint => '在原生界面接收文件或文字时，选择加入新对话或已有对话的草稿。';
+
+  @override
+  String get shellChooseShareChatTitle => '将分享内容加入哪个对话？';
 
   @override
   String get skydiveTitle => 'Skydive';
@@ -32066,6 +32139,12 @@ class L10nZh extends L10n {
 
   @override
   String get stateForumTlsFailed => '无法与论坛建立安全连接';
+
+  @override
+  String get stateCredentialWriteRejected => '引擎未能写入凭据，请检查凭据文件和写入权限';
+
+  @override
+  String get stateMissingProviderCredential => '缺少 API Key（MISSING_CREDENTIAL）';
 
   @override
   String get systemActionsTitle => '系统操作';
@@ -39001,6 +39080,15 @@ class L10nZh extends L10n {
   String get voiceCloudModelHelper => '例如 whisper-1、FunAudioLLM/SenseVoiceSmall';
 
   @override
+  String get voiceSlideCancel => '上滑取消';
+
+  @override
+  String get voiceSendOnRelease => '松手发送语音转写';
+
+  @override
+  String get voiceSendOnReleaseHint => '空白草稿按住说话，松手后自动发送识别结果。上滑取消。';
+
+  @override
   String get voiceScribeReadFailed => '没能读取语音设置，请重试。';
 
   @override
@@ -39178,7 +39266,7 @@ class L10nZh extends L10n {
   String get webSshAppOnly => '经 SSH 隧道的地址只能在 App 内打开';
 
   @override
-  String get webRelayUnavailable => '经 DSH Remote 中转时打不开网页版，请在那台电脑上打开';
+  String get webRelayUnavailable => '当前平台暂不支持通过 DSH Remote 打开网页版。请在电脑上打开，或用 SSH 连接同一台主机。';
 
   @override
   String get webLegacyEngine => '这个网页内核可能无法加载 DSH 网页版。请更新 Android 系统 WebView，或切回原生界面。';
@@ -39316,6 +39404,9 @@ class L10nZh extends L10n {
 
   @override
   String get webSshUnauthorized => 'SSH 已连接，但网页版未能登录。请核对同一实例的 DSH Web 登录令牌。桌面端的 SSH 令牌可能只适用于原生界面。';
+
+  @override
+  String get webPageBlank => '网页仍未显示内容。可以重试，或切回原生界面。';
 
   @override
   String get workshopTitle => '创意工坊';

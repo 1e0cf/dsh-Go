@@ -4731,7 +4731,11 @@ class _CompanionPageState extends ConsumerState<CompanionPage>
       });
     });
     _queueObserve();
-    final roomTheme = companionRoomThemeOf(context, ref.watch(companionAppearanceProvider));
+    final roomTheme = companionRoomThemeOf(
+      context,
+      ref.watch(companionAppearanceProvider),
+      overStage: _phase == _Phase.stage && _tab == _CompanionTab.room && !_logOpen,
+    );
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dshSystemOverlay(roomTheme.brightness),
       child: Theme(

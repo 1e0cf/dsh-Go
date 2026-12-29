@@ -111,6 +111,20 @@ void main() {
       expect(field.controller!.text, defaultSuggestions[1].prompt);
     });
 
+    testWidgets('suggestions append to an unsent draft and move the caret after the prompt', (tester) async {
+      await _pump(tester, ChatHarness());
+      final field = find.byType(TextField);
+      for (final draft in ['草稿', '草稿\n']) {
+        await tester.enterText(field, draft);
+        await tester.pump();
+        await tester.tap(find.text(defaultSuggestions[1].label));
+        await tester.pump();
+        final controller = tester.widget<TextField>(field).controller!;
+        expect(controller.text, '草稿\n${defaultSuggestions[1].prompt}');
+        expect(controller.selection, TextSelection.collapsed(offset: controller.text.length));
+      }
+    });
+
     testWidgets('disconnected: the chips do nothing', (tester) async {
       await _pump(tester, ChatHarness(connected: false));
       expect(find.text('引擎未连接'), findsOneWidget);

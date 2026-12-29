@@ -38,6 +38,7 @@ import '../../state/settings_state.dart';
 import '../../ui_config/ui_config.dart' show UiDensity, UiHideItem, uiDensityProvider, uiHiddenProvider;
 import '../common/app_dialog.dart';
 import '../common/bleed.dart';
+import '../common/brief_notice.dart';
 import '../hive/second_look_sheet.dart';
 import '../common/fluid_bits.dart';
 import '../common/smooth_size.dart';
@@ -768,7 +769,8 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
 
   void _locateOpeningVersion(ChatState s, ChatReveal reveal) {
     if (s.loading || _readingVersionHistory) return;
-    final key = _openingVersionKey(reveal);
+    final target = reveal.turnNumber == null ? null : s.turns.where((t) => t.turn == reveal.turnNumber).firstOrNull;
+    final key = _openingVersionKey(reveal, target);
     if (key != null && reveal.toTurn) {
       _openingVersion = null;
       _afterFrame(() => unawaited(_landOn(key)));
@@ -800,14 +802,17 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     // advance the log. Once it passes the prompt, older pages cannot help.
     final cursor = chat.events.firstOrNull?.seq;
     final previous = _versionReadCursor;
+    final targetSeq = reveal.promptSeq ?? target?.startSeq;
     if (!s.hasMoreHistory ||
         cursor == null ||
-        (reveal.promptSeq != null && cursor <= reveal.promptSeq!) ||
+        (targetSeq != null && cursor <= targetSeq) ||
         previous != null && cursor >= previous) {
       // Leave the ordinary initial split in place and suppress prefetch for
       // this frame too, so a stalled version request is not retried at once.
       _afterFrame(() {
-        if (_ownsVersionOpen(reveal)) _openingVersion = null;
+        if (!_ownsVersionOpen(reveal)) return;
+        _openingVersion = null;
+        if (reveal.turnNumber != null && s.error == null) showBriefNotice(context, appL10n.hubSessionTurnNotFound);
       });
       return;
     }
@@ -821,7 +826,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     });
   }
 
-  String? _openingVersionKey(ChatReveal reveal) {
+  String? _openingVersionKey(ChatReveal reveal, TurnTrace? target) {
     if (reveal.searchSnippet != null) return _searchKey;
     if (reveal.messageId case final targetId?) {
       for (final row in _rows) {
@@ -844,6 +849,9 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     for (final row in _rows) {
       if (row case UserRow(:final item)) {
         if (key != null) break;
+        if (target != null && item.seq >= target.startSeq && (target.endSeq == null || item.seq <= target.endSeq!)) {
+          return row.key;
+        }
         if (item.seq == reveal.promptSeq) {
           key = row.key;
           if (!reveal.afterReply) break;
@@ -975,6 +983,11 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     }
     final fold = _hers || ref.watch(settingsProvider.select((s) => s.foldCompletedTurns));
     _expandDetails = !fold && ref.watch(settingsProvider.select((s) => s.expandProcessDetails));
+    final lines = _hers ? 0 : ref.watch(settingsProvider.select((s) => s.foldAfterLines));
+    if (_foldAfterLines != lines) {
+      _foldAfterLines = lines;
+      _forgetBuiltRows();
+    }
     if (_openingVersion?.searchSnippet case final snippet?
         when !s.loading && !s.loadingOlder && !_readingVersionHistory) {
       final events = ref.read(chatProvider(widget.sessionId).notifier).events;
@@ -1365,6 +1378,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   bool _hers = false;
   bool _hideCompanionMarks = false;
   bool _expandDetails = false;
+  int _foldAfterLines = 0;
   bool _followWindow = false;
 
   Widget _reply(AssistantChatItem item, bool showActions, TurnTrace? footnote) {
@@ -1389,6 +1403,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       key: _builtFenceKey.isEmpty ? null : ValueKey('dsh-reply|${item.id}|$_builtFenceKey'),
       item: item,
       expandThinking: _expandDetails,
+      foldAfterLines: _foldAfterLines,
       showActions: showActions,
       onBranch: branchable ? () => _branch(item.id, (chat) => chat.branchAfter(item)) : null,
       branching: _forkingId == item.id,
@@ -1727,6 +1742,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     }
     final bubble = UserBubble(
       item: item,
+      foldAfterLines: _foldAfterLines,
       text: withoutAppNotes(item.text),
       attachments: item.images.isEmpty && item.files.isEmpty
           ? null

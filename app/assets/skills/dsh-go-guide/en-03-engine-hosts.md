@@ -141,6 +141,8 @@ On **This computer**, external agents can work while DSH is stopped. In **Settin
 
 ## Add an SSH host
 
+For a Windows host running the built-in OpenSSH server, PowerShell passes the startup script to Git Bash. Install Git for Windows on the host and check that your SSH user can run `dsh` in Git Bash. The WSL launcher alone does not provide the shell this script uses.
+
 The host needs SSH enabled and DSH installed (`npm i -g @deepseek-ai/dsh`).
 
 1. On the remote hosts page, tap **Add SSH host**.
@@ -180,6 +182,8 @@ When the server supports it, you can also choose **Pair a computer by scanning**
 `Settings › Remote host › DSH Remote transport`
 
 **Auto** tries LAN / P2P, then TURN, and finally Relay. Select **Skip TURN** to go straight to Relay after a failed direct connection. If direct attempts regularly time out, **TURN first** skips them and falls back to Relay if TURN is unavailable. **Relay only** uses the server relay for every connection. The change applies on the next connection or automatic reconnect without interrupting the current conversation. Each path requires compatible server and Host support.
+
+If mobile connections often stall, turn on **Relay only on mobile data**. The next connection over mobile data skips direct and TURN attempts. Wi-Fi and Ethernet use automatic routing. Choosing Skip TURN, TURN first or Relay only replaces this combination. Changing the setting leaves an active session running.
 
 Tap the route label on the connection card or beside a Host to see the actual route, connection time, available round-trip latency and fallback reason. WebRTC routes also show the selected ICE candidates' phone/Host IPv4 or IPv6 and UDP or TCP, never raw IP addresses. Unmeasured or unconfirmed values are not presented as known results.
 
@@ -222,6 +226,8 @@ With live activities enabled, Android can show pending requests even when their 
 `Settings › Interface › Open the web app`
 
 Once a DSH Remote host is connected, DSH Web opens the same way as on any host: tap **Switch mode** at the top of the chat list and choose **Switch to Web**, or open it once from here or **Web** in All features (see [Web mode](05-web.md)). The host needs DS Harness Remote plugin 0.6.6 or later with DSH Web running; otherwise the entry tells you what's missing. Android and iPhone use an embedded page without another sign-in, landing on DSH Web's home page.
+
+On Android and iPhone the current connection must also advertise `dsh.web.v1`. Native chat may work even if web plugins cannot open. Start DSH Web on the computer, check the Remote plugin version and reconnect the host. If the web view is still unavailable, open it on the computer or connect to that instance over SSH.
 
 DSH Web travels through the Remote server's web tunnel: the phone reaches the tunnel over HTTPS, but the tunnel decrypts the traffic before passing it to the host, so this part isn't end-to-end encrypted. Native conversations still use the end-to-end encrypted connection; if that matters, use the native interface or connect to that computer over SSH.
 

@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:dsh_client/dsh_client.dart' show jsonEquals;
 import 'package:dsh_tavern/dsh_tavern.dart' show TavernPersona, TavernSPresetPageLifecycle;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -156,6 +157,7 @@ class _TavernCanvasViewState extends ConsumerState<_ChatCanvas> {
   /// answered into the new one (its call ids start again).
   int _document = 0;
   List<TavernCanvasEntry>? _rendered;
+  List<Map<String, Object?>>? _sentScripts;
   bool _rendering = false;
   Map<String, Object>? _reading, _resumeReading;
   String? _pendingJump;
@@ -573,6 +575,7 @@ class _TavernCanvasViewState extends ConsumerState<_ChatCanvas> {
     if (_controller != null) _resumeReading = null;
     _reading = null;
     _document++;
+    _sentScripts = null;
     _ready = false;
     _rendering = false;
     _rendered = null;
@@ -853,8 +856,17 @@ class _TavernCanvasViewState extends ConsumerState<_ChatCanvas> {
     calls.setScripts(chosen);
     final controller = _controller;
     if (!_ready || controller == null) return;
-    final json = jsonEncode([for (final s in chosen.scripts) tavernScriptJson(s)]);
-    unawaited(controller.runJavaScript('window.dsh&&dsh.page===$_document&&dsh.setScripts($json)').catchError((_) {}));
+    // A catalog refresh can repeat megabytes of unchanged source. Compare
+    // the wire fields before encoding or sending them across the WebView.
+    final scripts = [for (final s in chosen.scripts) tavernScriptJson(s)];
+    if (jsonEquals(_sentScripts, scripts)) return;
+    _sentScripts = scripts;
+    final json = jsonEncode(scripts);
+    unawaited(
+      controller.runJavaScript('window.dsh&&dsh.page===$_document&&dsh.setScripts($json)').catchError((_) {
+        if (identical(_sentScripts, scripts)) _sentScripts = null;
+      }),
+    );
   }
 
   /// A dsh.call from the page, answered to the page that asked (not to one

@@ -590,5 +590,7 @@
   "remotePasteSsh": "Pegar dirección SSH",
   "remoteSshPasteFormat": "Pega user@host:2222 o ssh -p 2222 user@host sin contraseña.",
   "remoteTransportSkipTurn": "Sin TURN",
-  "remoteTransportSkipTurnHint": "En la próxima conexión se probará LAN o P2P y, si falla, se usará Relay."
+  "remoteTransportSkipTurnHint": "En la próxima conexión se probará LAN o P2P y, si falla, se usará Relay.",
+  "remoteCellularRelay": "Solo Relay con datos móviles",
+  "remoteCellularRelayHint": "En la próxima conexión con datos móviles se omitirán la conexión directa y TURN. Wi-Fi y Ethernet seguirán en modo automático."
 }

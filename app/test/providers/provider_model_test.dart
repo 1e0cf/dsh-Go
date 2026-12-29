@@ -574,6 +574,7 @@ class _RefusingBackend extends FakeProviderBackend {
     ProviderApi? api,
     String? baseUrl,
     String? apiKeyEnv,
+    bool? useSystemRole,
     List<ProviderModelSpec>? models,
     Map<String, String>? headers,
     int? expectedRevision,

@@ -87,15 +87,22 @@ class _TerminalPageState extends ConsumerState<TerminalPage> {
       // already running in the folder asked for (with nothing to type), or a
       // new one beside those already running.
       String? own;
+      var openingFirst = false;
       var settled = false;
       ref.listenManual(_provider, fireImmediately: true, (_, next) {
         if (settled || next.loading) return;
         if (own == null) {
-          final running = next.tabs.where(
-            (t) => t.phase == TerminalPhase.live || t.phase == TerminalPhase.disconnected,
-          );
-          if (running.isNotEmpty) {
-            final there = input == null ? running.where((t) => t.info?.cwd == cwd).firstOrNull : null;
+          if (next.tabs.isEmpty) {
+            // An empty listing creates its own first tab in TerminalWorkspace.
+            openingFirst = next.environment != null && next.error == null;
+            return;
+          }
+          // A restored terminal initially reports connecting, even if a
+          // command is already running. Never type a prefill into that tab.
+          if (!openingFirst) {
+            final there = input == null
+                ? next.tabs.where((t) => t.info?.running == true && t.info?.cwd == cwd).firstOrNull
+                : null;
             own = '';
             // Not from inside the notification: the tab is selected as soon
             // as it is asked for.

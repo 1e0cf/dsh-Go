@@ -59,6 +59,7 @@ class CustomProvider {
     this.models = const [],
     this.headers = const {},
     this.apiKeyEnv,
+    this.useSystemRole = false,
     this.editable = true,
     this.removable = true,
     this.defaults = const ModelDefaults(),
@@ -72,6 +73,7 @@ class CustomProvider {
     models: profile.models,
     headers: profile.headers,
     apiKeyEnv: profile.apiKeyEnv,
+    useSystemRole: profile.useSystemRole,
     editable: profile.handDeclared,
     removable: removable,
     defaults: ModelDefaults.of(profile),
@@ -90,6 +92,7 @@ class CustomProvider {
 
   /// Credential reference the key lives under; null for a keyless route.
   final String? apiKeyEnv;
+  final bool useSystemRole;
 
   /// Endpoint, protocol and models are all declared in the profile, so the
   /// form can edit it. A catalog route narrowed in the web page is not.
@@ -208,6 +211,7 @@ class ProviderDraft {
     required this.api,
     required this.baseUrl,
     this.apiKey = '',
+    this.useSystemRole,
     this.models = const [],
     this.headers,
   });
@@ -221,6 +225,7 @@ class ProviderDraft {
 
   /// Empty when editing: keep the stored key.
   final String apiKey;
+  final bool? useSystemRole;
   final List<ProviderModelSpec> models;
 
   /// Null keeps the stored map; an empty map explicitly clears it.
@@ -403,7 +408,8 @@ String describeProviderError(Object error) {
     final message = error.message;
     final code = error.code;
     if (code == 'settings/conflict') return appL10n.stateProviderConflict;
-    if (code == 'credential/rejected') return appL10n.stateCredentialFromEnvironment;
+    if (code == 'credential/rejected') return credentialRejectionReason(message);
+    if (code == 'MISSING_CREDENTIAL') return appL10n.stateMissingProviderCredential;
     if (code == 'gateway/method-not-found' || code == 'gateway/not-found') {
       return appL10n.stateProviderUnsupported;
     }
@@ -652,6 +658,7 @@ class ProviderActions {
           api: draft.api.wire,
           baseUrl: draft.baseUrl,
           apiKeyEnv: draft.apiKey.isEmpty ? null : keyRef,
+          useSystemRole: draft.useSystemRole ?? false,
           models: models,
           headers: draft.headers ?? const {},
         ),
@@ -666,6 +673,7 @@ class ProviderActions {
         baseUrl: draft.baseUrl,
         // A keyless route gets its reference once a key is typed.
         apiKeyEnv: existing.apiKeyEnv == null && draft.apiKey.isNotEmpty ? keyRef : null,
+        useSystemRole: draft.useSystemRole,
         models: models,
         headers: draft.headers,
         expectedRevision: before?.revision,

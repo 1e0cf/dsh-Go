@@ -91,6 +91,7 @@ class Composer extends StatefulWidget {
     this.maxLines = 6,
     this.hardwareEnterSends = false,
     this.holdEmptyFieldToTalk = true,
+    this.sendVoiceOnRelease = false,
     this.sendWhenEmpty = false,
     this.emptySendLabel,
     this.sendSound = true,
@@ -186,6 +187,7 @@ class Composer extends StatefulWidget {
   /// Opt-in physical Enter-to-send; never changes the software IME action.
   final bool hardwareEnterSends;
   final bool holdEmptyFieldToTalk;
+  final bool sendVoiceOnRelease;
 
   /// An empty box sends too (the tavern: the character speaks next). The key
   /// is drawn quietly then, and labelled [emptySendLabel]; the mic, when
@@ -562,6 +564,24 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
       );
   }
 
+  void _endVoiceHold(bool interrupted) {
+    final voice = widget.voice;
+    if (voice == null) return;
+    unawaited(
+      voice.releaseHold(
+        interrupted: interrupted,
+        onFinal: !widget.sendVoiceOnRelease
+            ? null
+            : () {
+                // The host/session key remounts this composer on a draft switch.
+                if (!mounted || widget.voice != voice || !widget.sendVoiceOnRelease) return;
+                if (widget.hasAttachments || widget.running || widget.waiting || widget.waitHint != null) return;
+                if (ModalRoute.isCurrentOf(context) != false) _send();
+              },
+      ),
+    );
+  }
+
   void _startVoice({bool hold = false}) {
     final voice = widget.voice;
     if (voice == null) return;
@@ -608,7 +628,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
             final emptySend = empty && widget.sendWhenEmpty && !showStop && !showMic && !dictating;
             final waiting = widget.waiting || widget.waitHint != null;
             final hint = switch (phase) {
-              VoicePhase.listening => l10n.chatListeningEllipsis,
+              VoicePhase.listening => voice?.holding == true ? l10n.voiceSlideCancel : l10n.chatListeningEllipsis,
               VoicePhase.transcribing => l10n.chatTranscribingEllipsis,
               _ =>
                 !widget.connected
@@ -675,7 +695,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                 },
                 child: VoicePressTarget(
                   onStart: holdTarget && !fullscreen ? () => _startVoice(hold: true) : null,
-                  onEnd: (interrupted) => voice?.releaseHold(interrupted: interrupted),
+                  onEnd: _endVoiceHold,
                   child: TextField(
                     groupId: widget.groupId,
                     controller: widget.controller,
@@ -833,7 +853,7 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                 onStart: voice?.holding == true || (mode == _KeyMode.mic && !keyBusy)
                     ? () => _startVoice(hold: true)
                     : null,
-                onEnd: (interrupted) => voice?.releaseHold(interrupted: interrupted),
+                onEnd: _endVoiceHold,
                 child: sendKey,
               ),
             ];

@@ -379,5 +379,11 @@
   "enginePersonaSuffix": "페르소나 접미사",
   "enginePersonaFooter": "시스템 프롬프트의 맨 앞과 맨 뒤에 추가되며 다음 턴부터 적용돼요. 이중 중괄호로 변수를 참조할 수 있으며 변수명이 틀리면 해당 턴이 실패해요.",
   "engineActionCards": "맞춤 추천",
-  "engineActionCardsHint": "답변 아래에 추천 카드를 표시해요"
+  "engineActionCardsHint": "답변 아래에 추천 카드를 표시해요",
+  "engineProviderSystemRole": "system 역할 사용",
+  "engineProviderSystemRoleHint": "developer 역할을 지원하지 않는 OpenAI 호환 API에 사용합니다",
+  "engineUbuntuTools": "자주 쓰는 Ubuntu 도구 설치",
+  "engineUbuntuToolsHint": "새 터미널에 curl, unzip, zstd, jq, less, file 설치 명령이 입력돼요. Enter를 누르면 다운로드와 설치가 시작돼요.",
+  "engineExitUnconfirmed": "엔진이 종료됐어요. 원인은 확인되지 않았어요",
+  "engineExitUnconfirmedHint": "종료 코드 0만으로는 원인을 알 수 없어요. 다시 시도한 후 문제가 반복되면 진단에서 로그를 내보내세요."
 }

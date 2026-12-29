@@ -102,6 +102,32 @@ void main() {
     }
   });
 
+  for (final previous in ['running', 'exited', null]) {
+    testWidgets('a command prefill owns a fresh terminal after listing $previous', (tester) async {
+      final backend = FakeTerminalBackend(
+        terminals: [if (previous != null) infoJson('old', state: previous, exitCode: previous == 'exited' ? 0 : null)],
+      );
+      await pumpTerminalPage(tester, backend, input: 'pwd');
+      await settleTerminal(tester);
+      expect(backend.attaches.where((a) => a.id == 'old').map((a) => a.written), everyElement(isEmpty));
+      final own = backend.created.single['id']! as String;
+      expect(backend.attachOf(own).written, 'pwd');
+    });
+  }
+
+  testWidgets('a directory request can reuse a matching terminal during the initial connection', (tester) async {
+    final backend = FakeTerminalBackend(
+      terminals: [
+        infoJson('old', cwd: '/other'),
+        infoJson('here', cwd: '/work'),
+      ],
+    );
+    await pumpTerminalPage(tester, backend, cwd: '/work');
+    await settleTerminal(tester);
+    expect(backend.created, isEmpty);
+    expect(backend.attachOf('here').written, isEmpty);
+  });
+
   testWidgets('the selected terminal tab exposes its selected semantics', (tester) async {
     final handle = tester.ensureSemantics();
     final backend = FakeTerminalBackend();

@@ -477,5 +477,9 @@
   "chatMarkRegion": "Resaltar área",
   "chatMarkRegionHint": "Arrastra un borde o una esquina del recuadro rojo. Se enviará la imagen completa.",
   "chatPreviousPrompt": "Ir a la pregunta anterior",
-  "chatIncompleteToolCall": "El modelo solo devolvió marcadores incompletos de llamada a una herramienta. Puedes volver a generar la respuesta."
+  "chatIncompleteToolCall": "El modelo solo devolvió marcadores incompletos de llamada a una herramienta. Puedes volver a generar la respuesta.",
+  "chatFoldLongMessages": "Contraer mensajes largos",
+  "chatFoldLongMessagesHint": "Muestra una vista previa de preguntas largas y respuestas completas. Toca para leer el mensaje entero.",
+  "chatSandboxUnavailable": "Entorno aislado no disponible. El comando no se ejecutó",
+  "chatSandboxUnavailableHint": "La política de archivos exige un entorno aislado que este host no puede crear. La aprobación por sí sola no proporciona aislamiento. Pide al asistente que use herramientas de archivos o cambia a un host compatible."
 }
