@@ -451,7 +451,22 @@ class RelayHostLink implements HostLink, NetworkInspectableHostLink {
     if (_status.phase == HostLinkPhase.connected) {
       // The tunnel's health check would notice a dead network only later.
       final client = _client;
-      if (client != null) unawaited(backend.probe(client).then((_) {}, onError: (_) {}));
+      if (client != null) {
+        unawaited(() async {
+          var healthy = false;
+          try {
+            healthy = await backend.probe(client);
+          } on Object {
+            healthy = false;
+          }
+          if (healthy || _closed || !identical(_client, client) || _status.phase != HostLinkPhase.connected) return;
+          _backoff.reset();
+          if (!backend.reconnect(client)) {
+            _client = null;
+            unawaited(open().then((_) {}, onError: (_) {}));
+          }
+        }());
+      }
     } else if (_status.phase == HostLinkPhase.reconnecting) {
       // Cut the wait short: our retry loop's, the relay client's own, or
       // connect afresh when that client is gone.
@@ -479,6 +494,13 @@ class RelayHostLink implements HostLink, NetworkInspectableHostLink {
     }
     if (_status.isBusy) return;
     final client = _client;
+    if (_status.phase == HostLinkPhase.connected) {
+      if (client == null || !backend.reconnect(client)) {
+        _client = null;
+        unawaited(open().then((_) {}, onError: (_) {}));
+      }
+      return;
+    }
     if (_status.phase == HostLinkPhase.failed && client != null && backend.reconnect(client)) {
       _emit(const HostLinkStatus(HostLinkPhase.reconnecting, attempt: 1));
       return;
