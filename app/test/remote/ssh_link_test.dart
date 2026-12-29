@@ -346,6 +346,20 @@ void main() {
     });
   }
 
+  test('attach-only tunnel timeout recovers on a fresh transport', () async {
+    server.remote.pid = 500;
+    server.remote.tunnelErrors.add(TimeoutException('stalled tunnel probe'));
+    final l = link(
+      config: sampleSsh.copyWith(dshMode: SshDshMode.attachOnly, remotePort: server.remote.port),
+      secrets: const SshSecrets(password: 'pw', attachToken: 'existing-token'),
+    );
+    await l.open();
+    expect(l.status.isConnected, isTrue);
+    expect(server.transports, hasLength(2));
+    expect(server.last.scripts, isEmpty);
+    expect(server.remote.launches, 0);
+  });
+
   test('first connect walks every step and logs in through the tunnel', () async {
     final l = link();
     final seen = <HostLinkStatus>[];
