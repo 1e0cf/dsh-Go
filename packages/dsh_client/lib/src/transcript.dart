@@ -158,17 +158,44 @@ final class ToolChatItem extends ChatItem {
 
 /// Turn-level notices: errors, cancellation, retries, max-tokens.
 final class NoticeChatItem extends ChatItem {
-  const NoticeChatItem({required this.seq, required this.kind, required this.text, this.failure});
+  const NoticeChatItem({
+    required this.seq,
+    required this.kind,
+    required this.text,
+    this.failure,
+    this.voiceId,
+  });
 
   final int seq;
 
-  /// `error`, `aborted`, `blocked`, `max-tokens`, `retry`, `interrupted`.
+  /// `error`, `aborted`, `blocked`, `max-tokens`, `retry`, `interrupted`,
+  /// `voice-failed`.
   final String kind;
   final String text;
   final LlmFailure? failure;
 
+  /// Set for `voice-failed`: the failed job that an explicit retry restarts.
+  final String? voiceId;
+
   @override
   String get key => 'n$seq';
+}
+
+/// Human-readable text for one durable `plugin:voice-messages/failed` record.
+/// The record never enters the model-visible surface and never wakes the agent.
+String voiceFailureNoticeText(Map<String, Object?> data) {
+  final message = asString(data['message']) ?? 'Unknown transcription failure';
+  final code = asString(data['code']);
+  final attachment = asMap(data['attachment']);
+  final name = asString(attachment?['name']);
+  final duration = asNum(data['durationSeconds']);
+  final lines = <String>[
+    'Voice message transcription failed.',
+    code == null ? 'Reason: $message' : 'Reason: $message ($code)',
+    if (name != null && name.isNotEmpty)
+      'Audio: $name${duration == null ? '' : ' · ${duration.toStringAsFixed(1)}s'}',
+  ];
+  return lines.join('\n');
 }
 
 class ChatTranscript {
@@ -638,6 +665,7 @@ class _DurableFold {
   /// Whether [apply] can change what [build] gives for [event].
   static bool folds(SessionLogEvent event, bool showSyntheticUserMessages) => switch (event) {
     UserMessageEvent() => event.isHumanPrompt || showSyntheticUserMessages,
+    UnknownEvent(type: 'plugin:voice-messages/failed') => true,
     AssistantMessageEvent() ||
     ToolCallEvent() ||
     ToolResultEvent(isSurfaceReplacement: false) ||
@@ -753,6 +781,15 @@ class _DurableFold {
                 'Retrying model request (${event.retry}${event.maxRetries == null ? '' : '/${event.maxRetries}'})'
                 '${event.failure == null ? '' : ': ${event.failure!.message}'}',
             failure: event.failure,
+          ),
+        );
+      case UnknownEvent(type: 'plugin:voice-messages/failed'):
+        items.add(
+          NoticeChatItem(
+            seq: event.seq,
+            kind: 'voice-failed',
+            text: voiceFailureNoticeText(event.data),
+            voiceId: asString(event.data['voiceId']),
           ),
         );
       default:

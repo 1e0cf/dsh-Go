@@ -2456,6 +2456,22 @@ class ChatController extends Notifier<ChatState> {
     }
   }
 
+  /// Restarts a failed client-visible voice message with its retained audio.
+  /// The retry never sends a model message by itself: a successful transcript
+  /// arrives as a normal user message through session follow, and another
+  /// failure adds a new failure notice record.
+  Future<bool> retryVoiceMessage(String voiceId) async {
+    final client = _client;
+    if (client == null) return false;
+    try {
+      await client.retryVoiceMessage(voiceId);
+      return true;
+    } catch (e) {
+      if (ref.mounted) _showError(chatError(e, action: appL10n.chatVoiceTranscriptionFailed));
+      return false;
+    }
+  }
+
   Future<void> loadOlder() async {
     final client = _client;
     final oldest = _transcript.oldestSeq;

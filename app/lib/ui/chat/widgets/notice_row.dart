@@ -109,6 +109,8 @@ class _NoticeRowState extends State<NoticeRow> {
             ? appL10n.chatRequestRetryAttempt(int.parse(m.group(1)!))
             : appL10n.chatRequestRetryLimit(int.parse(m.group(1)!), int.parse(m.group(2)!));
         return (AppIcons.retry, text);
+      case 'voice-failed':
+        return (AppIcons.error, item.text);
       default:
         return (AppIcons.info, item.text);
     }
@@ -118,7 +120,7 @@ class _NoticeRowState extends State<NoticeRow> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final dsh = DshColors.of(context);
-    final isError = item.kind == 'error';
+    final isError = item.kind == 'error' || item.kind == 'voice-failed';
     final lapsed = isError ? lapsedSubscription(item.failure, item.text) : null;
     final (icon, text) = _content(lapsed);
     final style = StreamRow.detail(context)?.copyWith(height: 1.45, color: isError ? dsh.danger : null);

@@ -1,6 +1,7 @@
 // Dart side of the voice platform channel
 // (`android/.../voice/VoicePlugin.kt`): the system speech recognizer with
-// partial results, and a 16 kHz PCM recorder for the engine's recognizer.
+// partial results, and a 16 kHz PCM recorder for the engine's recognizer or
+// a server-side voice message upload (up to 900 seconds).
 
 import 'dart:async';
 

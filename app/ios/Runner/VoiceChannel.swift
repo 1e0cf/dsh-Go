@@ -69,7 +69,7 @@ final class VoiceChannel: NSObject, FlutterStreamHandler {
     case "openSettings": openAppSettings(UIApplication.openSettingsURLString, result: result)
     case "startRecognizer": startRecognizer(args, result: result)
     case "startRecorder":
-      let seconds = min(max(args["maxSeconds"] as? Int ?? 60, 1), 600)
+      let seconds = min(max(args["maxSeconds"] as? Int ?? 60, 1), 900)
       begin(args, result: result) { RecorderSession(maxSeconds: seconds, emit: $0) }
     case "stop":
       guard let session else { return result(nil) }

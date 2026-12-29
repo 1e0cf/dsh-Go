@@ -27,11 +27,17 @@ import 'voice_controller.dart';
 /// It follows a model download or deletion and the Remote recognizer opt-in
 /// for as long as the page's [ref] lives. Make it in initState, not on first
 /// use: [mounted] is the page's own.
-VoiceInputController chatVoiceInput(WidgetRef ref, TextEditingController input, bool Function() mounted) {
+VoiceInputController chatVoiceInput(
+  WidgetRef ref,
+  TextEditingController input,
+  bool Function() mounted, {
+  String? Function()? voiceSessionId,
+}) {
   final voice = VoiceInputController(
     input: input,
     bridge: ref.read(voiceBridgeProvider),
     allowRemote: ref.read(voiceSettingsProvider.notifier).allowsRemote,
+    voiceSessionId: voiceSessionId,
     mode: () async {
       final mode = await ref.read(voiceSettingsProvider.notifier).ready();
       return mounted() && ref.read(harmonyLocalVoiceProvider) ? voiceModeOnHarmonyLocal(mode) : mode;

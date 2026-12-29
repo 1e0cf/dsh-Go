@@ -442,7 +442,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     WidgetsBinding.instance.addObserver(this);
     _scheduleInteraction();
     ref.listenManual(currentSessionProvider, (_, _) => _scheduleInteraction());
-    _voice = chatVoiceInput(ref, _input, () => mounted);
+    _voice = chatVoiceInput(
+      ref,
+      _input,
+      () => mounted,
+      voiceSessionId: () => ref.read(currentSessionProvider),
+    );
     _voiceFlag = ref.read(voiceInputActiveProvider.notifier);
     _voice.addListener(_reportVoice);
     _draftKey = ref.read(currentSessionProvider) ?? 'new';

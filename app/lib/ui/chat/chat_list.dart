@@ -1515,6 +1515,15 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   /// 引擎拒绝这个模型时给去处:本机引擎太旧就「检查更新」(引擎随 App
   /// 更新),其余「换模型」。上下文超限也先换模型,不原样重发。
   NoticeAction? _noticeAction(NoticeChatItem notice) {
+    if (notice.kind == 'voice-failed' && notice.voiceId != null) {
+      final voiceId = notice.voiceId!;
+      return (
+        label: appL10n.commonRetry,
+        onPressed: () {
+          unawaited(ref.read(chatProvider(widget.sessionId).notifier).retryVoiceMessage(voiceId));
+        },
+      );
+    }
     final s = ref.read(chatProvider(widget.sessionId));
     if (s.running) return null;
     final code = notice.failure?.code ?? '';

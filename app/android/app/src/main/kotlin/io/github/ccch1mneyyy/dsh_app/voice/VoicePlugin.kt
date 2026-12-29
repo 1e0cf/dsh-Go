@@ -294,7 +294,7 @@ class VoicePlugin :
         val ownGeneration = generation
         lateinit var r: WavRecorder
         r = WavRecorder(
-            maxSeconds = maxSeconds.coerceIn(1, 600),
+            maxSeconds = maxSeconds.coerceIn(1, 900),
             isCurrentCapture = { generation == ownGeneration && recorder === r },
             onLevel = { level -> main.post {
                 if (generation == ownGeneration && recorder === r) emit(sessionId, mapOf("type" to "level", "value" to level))
